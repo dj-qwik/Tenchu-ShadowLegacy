@@ -1,0 +1,46 @@
+# Game compatibility
+
+## Supported input dumps
+Only these exact dumps are accepted (`tools/known_inputs.json`). Other revisions/regions are
+rejected with instructions; we never patch or convert a user's image.
+
+| Game | Serial | Revision | Tracks | Raw size | SHA-1 (track 01) | Boot EXE |
+|---|---|---|---|---|---|---|
+| Tenchu: Stealth Assassins (USA) | SLUS-00706 | Rev 1 | 1 × MODE2/2352 | 692,960,352 | `a33ca500872e3471b8d096b21eff3d30a310284c` | SLUS_007.06 (sha256 `58512c71…`) |
+| Tenchu 2: Birth of the Stealth Assassins (USA) | SLUS-00939 | original | 1 × MODE2/2352 | 744,034,032 | `0caa6a59a1d7bf16ff01acc471134f400c2df303` | SLUS_009.39 (sha256 `576ed6d3…`) |
+
+BIOS: SCPH-1001 (USA), 524,288 bytes, SHA-256 `71af94d1…ff1e99d3`. Required by both titles
+(upstream sets `openbios=false`, i.e. a verified OpenBIOS incompatibility or untested route).
+
+Not supported (yet): Japanese/European releases, Tenchu 1 original (Rev 0) USA pressing,
+CHD/PBP formats. Adding one requires its own recompilation identity and testing.
+
+## Compatibility matrices
+Legend: ✅ verified (level noted: B/A/M) · ⚠️ issues · ❌ broken · — untested
+
+### Tenchu: Stealth Assassins
+| Area | Status | Evidence |
+|---|---|---|
+| Build | — | |
+| Boot / title | — | |
+| Menus / character select | — | |
+| Missions (each) | — | |
+| Cutscenes / FMV | — | |
+| Audio (music, voice, SFX) | — | |
+| Save / load (memory card) | — | |
+| Unlockables / rankings | — | |
+
+### Tenchu 2: Birth of the Stealth Assassins
+| Area | Status | Evidence |
+|---|---|---|
+| Build | — | |
+| Boot / title | — | |
+| Menus / character select | — | |
+| Campaigns (Rikimaru, Ayame, Tatsumaru) | — | |
+| Cutscenes / FMV | — | |
+| Audio | — | |
+| Save / load | — | |
+| Mission editor (create/save/load/play) | — | |
+
+## Optional gameplay changes
+None. (Any future optional change is listed here with its default and its effect.)

@@ -1,0 +1,68 @@
+# Roadmap
+
+Phases follow the build bible §10. Each phase has explicit acceptance criteria; a phase is done
+only when every criterion has recorded evidence in `TESTING.md` / `PROGRESS.md`.
+Verification levels: **B** build success · **A** automated runtime success ·
+**M** manual gameplay verification (needs the user) · **U** untested.
+
+## Phase 0 — Research & validation  ✅ (see PROGRESS.md for evidence)
+- [x] Both CUE/BIN sets located, every referenced file present and readable.
+- [x] Hashes, sector headers (sync/mode/MSF), ISO9660, SYSTEM.CNF, boot EXE verified; match
+      known-good upstream identities.
+- [x] BIOS requirement established (SCPH-1001) and the user's BIOS verified.
+- [x] Upstream projects evaluated: availability, maturity, licenses, dependencies, pins.
+- [x] Toolchain installed and proven by building the pinned recompiler + its tests.
+- [x] Repo hygiene: .gitignore + content-scanning pre-commit guard; documentation set.
+- [x] Concrete implementation plan (this file + ARCHITECTURE.md).
+
+## Phase 1 — Tenchu 1 native Windows build
+1. Add `framework/psxrecomp` and `games/tenchu1` submodules at the pins; junction the shared
+   framework. Install DuckStation (reference) locally.
+2. Build emitters; `generate` T1 from the user's disc into ignored `generated/`.
+3. Build `psx-runtime` (Release) → T1 executable.
+4. Automated boot test: launch, reach title screen, capture screenshots via the debug/TCP
+   tooling; compare against DuckStation captures of the same disc.
+5. Run upstream's replay check(s) locally.
+Acceptance: **B** clean build from a fresh clone + local disc; **A** boots to title/menu and
+runs the replay route to completion without crash; screenshots recorded; **M** user confirms
+a first mission is playable (request at that point). Known issues logged.
+
+## Phase 2 — Tenchu 2 native Windows build
+Same steps/criteria as Phase 1 for SLUS-00939 (plus: reach the mission editor menu).
+
+## Phase 3 — Unification
+Shadow Legacy launcher: game selection, per-game pages, disc import/verify/generate/build/repair,
+shared config + controller services, separate saves/profiles, diagnostics & crash logs.
+Acceptance: fresh install → import either game alone → build → launch from launcher (**A**),
+user walkthrough (**M**).
+
+## Phase 4 — Fidelity
+Campaign coverage for both games (every mission), cutscenes, audio, saves/memory cards,
+unlockables, Tenchu 2 mission editor create/save/load/play. Deterministic input replays and
+screenshot comparisons vs DuckStation where practical. Compatibility matrices filled.
+
+## Phase 5 — Enhanced mode
+Internal resolution scaling (1080p/1440p/4K/opt. 8K), widescreen/ultrawide without breaking
+framing/gameplay, texture filtering/AA, jitter/warp reduction, draw distance/fog, HUD scaling,
+validated 60 FPS (identify frame-rate-dependent logic first; original timing stays as fallback).
+Input: DualSense/Xbox/KBM, remap, dead zones, vibration, optional modern camera.
+
+## Phase 6 — Remastered mode
+HD texture/model replacement system, lighting/shadows/AO, fog/particles/weather, water,
+bloom/tone mapping, optional RT and upscalers, high refresh rate.
+
+## Phase 7 — Release engineering
+Mod manager, packaging (no retail data), updates & rollback, comprehensive QA.
+
+## Deviations from the bible
+| Date | Bible item | Deviation | Reason |
+|---|---|---|---|
+| 2026-11-29 | §3 "one cohesive application" | One launcher + one native executable per game | Explicitly allowed by bible; matches upstream runtime shape; isolates crashes/saves. |
+| 2026-11-29 | §13 licensing assumption | Collection is noncommercial-only | Required by PolyForm NC on PSXRecomp + title repos. Our own code remains MIT. |
+
+## Risks
+- **Disk space**: ~23 GB free; upstream caps local generated output at 20 GiB per title. Monitor
+  sizes in Phase 1; may need the user to free space.
+- **Upstream maturity**: neither title has been play-tested end to end upstream. Expect runtime
+  bugs; fixes go into the framework (faithful-core) or title patches, upstreamed when possible.
+- **Upstream churn**: frequent framework pins; we bump deliberately only.

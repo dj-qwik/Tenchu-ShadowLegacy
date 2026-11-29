@@ -1,0 +1,38 @@
+{
+  "_comment": "Known-good identities of user-supplied inputs. Facts (hashes, sizes) only; no retail data. Sources: upstream per-title game.toml / disc_probe.json (alexbeavs-ps1-ports, pin I 0.1.23) and verification of the maintainer's own dumps on 2026-11-29.",
+  "discs": [
+    {
+      "game_id": "tenchu1",
+      "title": "Tenchu: Stealth Assassins (USA)",
+      "serial": "SLUS-00706",
+      "revision": "Rev 1 (user file label 'v1.1')",
+      "tracks": 1,
+      "size": 692960352,
+      "md5": "dde023c243dbd25b42a9f89d7321e104",
+      "sha1": "a33ca500872e3471b8d096b21eff3d30a310284c",
+      "sha256": "6834c77860ec3d16bc7ed4ba2fd409573e1584adb92c63c0a1e55669963c768a",
+      "crc32": "50e32c0f",
+      "boot_exe_sha256": "58512c711fff42e09b99e9b95daa80c4e967d0d7e934d2122b69ff0ea2e6dadb"
+    },
+    {
+      "game_id": "tenchu2",
+      "title": "Tenchu 2: Birth of the Stealth Assassins (USA)",
+      "serial": "SLUS-00939",
+      "revision": "original",
+      "tracks": 1,
+      "size": 744034032,
+      "md5": "327420ecbe9945bc334cfea8f6938ab4",
+      "sha1": "0caa6a59a1d7bf16ff01acc471134f400c2df303",
+      "crc32": "297ea5c3",
+      "boot_exe_sha256": "576ed6d36b86cd17d5fd65859099d8de48cde828d61da1ed0ac5b23c283dde50"
+    }
+  ],
+  "bios": [
+    {
+      "profile": "SCPH-1001 (USA, v2.2 1995-12-04)",
+      "size": 524288,
+      "sha256": "71af94d1e47a68c11e8fdb9f8368040601514a42a5a399cda48c7d3bff1e99d3",
+      "required_by": ["tenchu1", "tenchu2"]
+    }
+  ]
+}

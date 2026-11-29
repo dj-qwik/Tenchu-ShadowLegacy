@@ -1,0 +1,147 @@
+# ==========================================================================
+# TENCHU: SHADOW LEGACY - repository exclusion policy
+# Only legally distributable project code, docs and permitted dependency
+# references may be committed. See docs/LEGAL_DATA_POLICY in CLAUDE.md.
+# Verify with:  python tools/check_repo_clean.py   (run before every push)
+# ==========================================================================
+
+# ---- 1. Original disc images (any format) --------------------------------
+*.bin
+*.BIN
+*.cue
+*.CUE
+*.iso
+*.ISO
+*.img
+*.IMG
+*.chd
+*.CHD
+*.pbp
+*.PBP
+*.ecm
+*.ape
+*.mds
+*.mdf
+*.ccd
+*.sub
+*.toc
+*.m3u
+*.ecm
+*.cso
+*.7z
+*.zip
+*.rar
+disc/
+discs/
+
+# ---- 2. Proprietary BIOS images -------------------------------------------
+scph*
+SCPH*
+*bios*.bin
+*BIOS*.BIN
+*.rom
+*.ROM
+bios/
+
+# ---- 3. Extracted retail executables and game assets ----------------------
+SLUS_*
+SLPS_*
+SCUS_*
+SLES_*
+*.EXE
+*.exe
+*.VOL
+*.vol
+*.TIM
+*.TMD
+*.VAB
+*.STR
+*.XA
+extracted/
+assets_extracted/
+game_data/
+
+# ---- 4. Generated retail game code (output of recompilation) --------------
+generated/
+**/generated/
+*_full_*.c
+*_dispatch.c
+*_decls.h
+overlay_cache/
+.overlay_cache/
+
+# ---- 5. Saves, memory cards, save states, user profiles -------------------
+saves/
+*.mcd
+*.mcr
+*.gme
+*.srm
+*.sav
+*.state
+*.sstate
+
+# ---- 6. Local-only workspace (reports, captures, upstream review clones) --
+local/
+_upstream/
+.local-context/
+out/
+captures/
+traces/
+*.log
+*.dmp
+crash_reports/
+
+# ---- 7. Build artifacts -----------------------------------------------------
+build/
+/build-*/
+games/*/build-*/
+launcher/build-*/
+cmake-build-*/
+dist/
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.pdb
+*.ilk
+*.exp
+*.so
+*.dylib
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+
+# ---- 8. Credentials and secrets --------------------------------------------
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+credentials*
+secrets*
+*.token
+.git-credentials
+.netrc
+.claude/settings.local.json
+
+# ---- 9. Editor / OS noise ---------------------------------------------------
+.vs/
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---- 10. User's original copy of the bible in the root (tracked copy lives in docs/build-bible/)
+/Tenchu_Shadow_Legacy_Master_Plan_BIN_CUE.pdf
+
+# ---- Allow-list: project files that would otherwise match a rule above ----
+!tools/known_inputs.json
