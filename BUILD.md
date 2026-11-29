@@ -75,5 +75,17 @@ $env:MSYSTEM='MINGW64'; $env:CHERE_INVOKING='1'; $m = 'C:\msys64\usr\bin\bash.ex
    DLLs in `<exe>/cache` (KI-011).
 5. Automated test: see TESTING.md (`tools/boot_gate.py`).
 
+## Tenchu 2 (verified 2026-11-29)
+Same flow with `games/tenchu2` (upstream @dab97c4, identical framework/ui/rbengine pins):
+```powershell
+git submodule update --init games/tenchu2
+git -C games/tenchu2 submodule update --init psxrecomp recomp-ui
+git -C games/tenchu2/psxrecomp submodule update --init lib/retcomm-rbengine
+cd games/tenchu2; & $m -l ../../scripts/msys.sh python3 psxrecomp/psxrecomp_cli.py generate --config game.toml --project-root . --disc "<path>\Tenchu 2 - Birth of the Stealth Assassins (USA).cue" --no-toolchain-download; cd ../..
+& $m -l scripts/build_game.sh tenchu2 RelWithDebInfo
+```
+Output: `local/b/tenchu2-RelWithDebInfo/tenchu_2_birth_of_the_stealth_assassins.exe`.
+Play: `powershell -ExecutionPolicy Bypass -File scripts\play_tenchu2.ps1` (or `scripts\play.ps1 -Game tenchu2`).
+
 The framework lives inside each title repo (`games/<id>/psxrecomp`), the layout upstream's CLI and
 `game.toml` paths assume. Both titles pin the same framework commit.

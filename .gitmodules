@@ -1,3 +1,6 @@
 [submodule "games/tenchu1"]
 	path = games/tenchu1
 	url = https://github.com/alexbeavs-ps1-ports/tenchu-stealth-assassins-recomp.git
+[submodule "games/tenchu2"]
+	path = games/tenchu2
+	url = https://github.com/alexbeavs-ps1-ports/tenchu-2-birth-of-the-stealth-assassins-recomp.git

@@ -165,8 +165,13 @@ def main() -> int:
     else:
         try:
             report["events"].append({"t": round(time.time() - t0, 2), "ping": dbg.call({"cmd": "ping"})})
-            pending = sorted(inputs, key=lambda e: e["at"])
+            # Events fire at wall-clock seconds ("at") or at a guest frame ("at_frame").
+            # Guest-frame timing is reproducible across runs; wall-clock drifts by ~1-2 s.
+            pending = [e for e in inputs if "at" in e]
+            pending.sort(key=lambda e: e["at"])
+            pending_f = sorted([e for e in inputs if "at_frame" in e], key=lambda e: e["at_frame"])
             next_shot = t0 + a.interval
+            next_fpoll = 0.0
             n = 0
             while time.time() - t0 < a.seconds:
                 if proc.poll() is not None:
@@ -178,11 +183,19 @@ def main() -> int:
                     ev = pending.pop(0)
                     report["events"].append({"t": round(now - t0, 2), "sent": ev["cmd"],
                                              "reply": dbg.call(ev["cmd"])})
+                if pending_f and now >= next_fpoll:
+                    next_fpoll = now + 0.05
+                    fr = dbg.call({"cmd": "frame"}).get("frame", -1)
+                    while pending_f and fr >= pending_f[0]["at_frame"]:
+                        ev = pending_f.pop(0)
+                        report["events"].append({"t": round(time.time() - t0, 2), "frame": fr,
+                                                 "sent": ev["cmd"], "reply": dbg.call(ev["cmd"])})
                 if now >= next_shot:
                     n += 1
                     p = out / f"shot_{n:03d}_{int(now - t0):04d}s.png"
                     rep = dbg.call({"cmd": "screenshot", "path": str(p)})
-                    entry = {"t": round(now - t0, 2), "file": p.name, "reply": rep}
+                    entry = {"t": round(now - t0, 2), "file": p.name, "reply": rep,
+                             "frame": dbg.call({"cmd": "frame"}).get("frame")}
                     if p.is_file():
                         entry.update(png_stats(p))
                     for pr in probes:

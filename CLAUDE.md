@@ -61,7 +61,12 @@ when evidence warrants, as long as its *goals* are met — record every deviatio
   and the generated retail C — never commit or copy them out.
 - `scripts/` — `msys.sh` (run in MINGW64), `build_game.sh`, `play_tenchu1.ps1`, `toolchain_check.sh`.
 - `tests/inputs/` — scripted pad inputs for `tools/boot_gate.py`.
-- Planned: `games/tenchu2` (Phase 2), `launcher/`, `patches/`.
+- `games/tenchu2` — same layout as tenchu1 (upstream @dab97c4).
+- `patches/common/` — our patch layer, injected by `build_game.sh` via `CMAKE_PROJECT_INCLUDE`.
+- Play: `scripts\play.ps1 -Game tenchu1|tenchu2` (defaults 2× internal resolution, KI-012).
+- Testing tip: time menu inputs by guest frame (`at_frame`) and use held `set_input`; T2's title
+  has a press-any-button stage before its menu (KI-014).
+- Planned: `launcher/` (Phase 3).
 - DuckStation reference: winget package dir, **portable mode** (`portable.txt`, its own `bios/`).
 
 ## Doc set to keep current

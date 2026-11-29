@@ -30,8 +30,10 @@ Upstream also uses Beetle PSX oracles; we may use those tools too.
 C:\msys64\mingw64\bin\python3.exe -I tools\boot_gate.py --exe local\b\tenchu1-RelWithDebInfo\Tenchu_Stealth_Assassins_Recompiled.exe --game games\tenchu1\game.toml --disc "games\tenchu1\disc\Tenchu - Stealth Assassins (USA) (Rev 1).cue" --bios scph1001.bin --out local\reports\tenchu1\run --seconds 260 --interval 4 --window hidden --memcard-dir local\saves\tenchu1-test --inputs tests\inputs\tenchu1_mission1_start.json
 ```
 PASS = process alive for the whole budget, debug server reachable, ≥1 non-blank screenshot,
-screenshots change. Input scripts are wall-clock timed (not frame-exact) — they're smoke tests,
-not deterministic replays. Pad buttons use the PS1 inverted mask (0 = pressed): Start 0xFFF7,
+screenshots change. Input events use `"at"` (wall-clock seconds; drifts 1–2 s between runs) or
+`"at_frame"` (guest frame counter; reproducible — prefer it). Menus may ignore very short
+presses; a held `set_input` + `clear_input` pair is more reliable. Every screenshot records the
+guest frame number. These are smoke tests, not frame-exact deterministic replays. Pad buttons use the PS1 inverted mask (0 = pressed): Start 0xFFF7,
 Cross 0xBFFF, Square 0x7FFF, Up 0xFFEF, Right 0xFFDF, Down 0xFFBF.
 
 ## Results log
@@ -49,5 +51,10 @@ Cross 0xBFFF, Square 0x7FFF, Up 0xFFEF, Right 0xFFDF, Down 0xFFBF.
 | 2026-11-29 | same | RTX 4050, per-setting menu windows (32 s) | A | 2×: 0 underruns (16.66 ms); native: 0; 3×: 3,055; 4×: ~20k/15 s | `local/reports/tenchu1/clean_*`, `visible1` |
 | 2026-11-29 | same | RTX 4050 + `PSX_INTERNAL_RESOLUTION=2x`, visible window, boot → menus → Level 1 (260 s) | A | PASS — 0 underruns in every phase; min buffer 99 ms | `local/reports/tenchu1/fix_2x_full` |
 | 2026-11-29 | 763bb5f | User replay with `play_tenchu1.ps1` (RTX 4050, 2×) | M | PASS — user: "Audio is clean" | user report |
+| 2026-11-29 | T2 dab97c4 / fw 578bd3b | T2 generate | B | PASS — 19 files, 18.9 MB, 586 dispatch entries | `local/reports/tenchu2/generate.log` |
+| 2026-11-29 | same | T2 build RelWithDebInfo + patch layer | B | PASS — 385 s | `local/reports/tenchu2/build-RelWithDebInfo.log` |
+| 2026-11-29 | same | T2 boot_gate 150 s, 2× | A | PASS — RTX 4050; BIOS → game entry at frame 641; FMVs; 0 underruns | `local/reports/tenchu2/boot1` |
+| 2026-11-29 | same | T2 `tenchu2_story_start.json` | A | PASS — prologue, mission select, cutscene, Training Course gameplay with movement; 0 underruns | `local/reports/tenchu2/story2` |
+| 2026-11-29 | same | T2 `tenchu2_mission_editor.json` (frame-timed) | A | PASS — Mission Editor → Run Mission → Custom Missions → briefing → mission plays; timer 0:11→0:35 over 24 s wall; 0 underruns | `local/reports/tenchu2/editor8` |
 | 2026-11-29 | DuckStation 0.1.11894 | Reference emulator boots T1 disc (portable mode) | A | PASS — reached Activision FMV at 30 s | session log |
 | 2026-11-29 | psxrecomp 578bd3b | Recompiler ctest | A | PARTIAL — 370/393 pass, 5 fail, 18 not run (see KI-005); executed in this run, no cache | `local/reports/rc_ctest.log` |

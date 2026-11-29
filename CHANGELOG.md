@@ -2,6 +2,16 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.2.0] — 2026-11-29 — Phase 2 checkpoint: Tenchu 2 builds and runs natively
+### Added
+- `games/tenchu2` submodule (upstream T2 recomp @dab97c4; same framework pins as Tenchu 1).
+- `scripts/play.ps1 -Game tenchu1|tenchu2` (+ `play_tenchu2.ps1`; `play_tenchu1.ps1` now wraps it).
+- `tools/boot_gate.py`: `at_frame` (guest-frame-timed) input events; frame number per screenshot.
+- `tests/inputs/tenchu2_story_start.json`, `tests/inputs/tenchu2_mission_editor.json`.
+### Verified
+- Tenchu 2 build (B); boot → title → story gameplay with movement, and Mission Editor → custom
+  mission playing in real time, with 0 audio underruns (A).
+
 ## [0.1.1] — 2026-11-29 — Tenchu 1 menu audio fix
 ### Fixed
 - Glitchy audio from the title screen on (KI-012): the runtime ran below 60 Hz, starving audio.

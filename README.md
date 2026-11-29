@@ -8,7 +8,7 @@ one launcher:
 | Game | Serial | Status |
 |---|---|---|
 | Tenchu: Stealth Assassins (1998) | SLUS-00706 | Native build boots to Level 1 gameplay in automated tests; manual play test pending |
-| Tenchu 2: Birth of the Stealth Assassins (2000) | SLUS-00939 | Not yet built here (Phase 2) |
+| Tenchu 2: Birth of the Stealth Assassins (2000) | SLUS-00939 | Native build reaches story gameplay and runs Mission Editor custom missions in automated tests; manual play test pending |
 
 **There is no release yet** — only developer builds made from your own disc. See [PROGRESS.md](PROGRESS.md) for verified status and
 [ROADMAP.md](ROADMAP.md) for the plan.

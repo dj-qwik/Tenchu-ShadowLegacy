@@ -34,14 +34,15 @@ Legend: ✅ verified (level noted: B/A/M) · ⚠️ issues · ❌ broken · — 
 ### Tenchu 2: Birth of the Stealth Assassins
 | Area | Status | Evidence |
 |---|---|---|
-| Build | — | |
-| Boot / title | — | |
-| Menus / character select | — | |
-| Campaigns (Rikimaru, Ayame, Tatsumaru) | — | |
-| Cutscenes / FMV | — | |
-| Audio | — | |
+| Build | ✅ B | RelWithDebInfo, 2026-11-29 |
+| Boot / title | ✅ A | BIOS → Activision → intro FMV → title (START / MISSION EDITOR / OPTIONS) |
+| Menus / mission select | ✅ A | Rikimaru, "The Training Course" |
+| Campaigns (Rikimaru, Ayame, Tatsumaru) | ⚠️ A (partial) | Rikimaru training course loads, cutscene + gameplay with movement. Not played through. |
+| Cutscenes / FMV | ✅ A (partial) | Intro FMV, prologue scroll (Japanese text — KI-013), in-engine cutscene |
+| Audio | ✅ A | 0 underruns in every automated run (2×, RTX 4050). Not yet heard by user. |
 | Save / load | — | |
-| Mission editor (create/save/load/play) | — | |
+| Mission editor: Run Mission (built-in custom missions) | ✅ A | Shiunsai's First Test briefing → plays; timer matches wall clock |
+| Mission editor: Edit / create / save / load | — | |
 
 ## Optional gameplay changes
 None. (Any future optional change is listed here with its default and its effect.)

@@ -1,0 +1,15 @@
+[
+  {"at_frame": 8950,  "cmd": {"cmd": "press", "buttons": 65527, "frames": 8}, "note": "Start: skip intro FMV"},
+  {"at_frame": 9670,  "cmd": {"cmd": "press", "buttons": 65527, "frames": 8}, "note": "Start: skip to title (press-any-button stage from ~9819)"},
+  {"at_frame": 9900,  "cmd": {"cmd": "press", "buttons": 65527, "frames": 8}, "note": "Start: open title menu (START / MISSION EDITOR / OPTIONS)"},
+  {"at_frame": 10020, "cmd": {"cmd": "set_input", "buttons": "0xFFBF"}, "note": "hold Down: MISSION EDITOR"},
+  {"at_frame": 10080, "cmd": {"cmd": "clear_input"}},
+  {"at_frame": 10140, "cmd": {"cmd": "press", "buttons": 49151, "frames": 10}, "note": "Cross: open Mission Editor"},
+  {"at_frame": 10800, "cmd": {"cmd": "press", "buttons": 49151, "frames": 10}, "note": "Cross"},
+  {"at_frame": 11400, "cmd": {"cmd": "press", "buttons": 49151, "frames": 10}, "note": "Cross"},
+  {"at_frame": 12000, "cmd": {"cmd": "press", "buttons": 49151, "frames": 10}, "note": "Cross: Mission Briefing (Shiunsai's First Test)"},
+  {"at_frame": 12800, "cmd": {"cmd": "set_input", "buttons": "0xBFFF"}, "note": "hold Cross ('(X) START' on the briefing): run the custom mission"},
+  {"at_frame": 12860, "cmd": {"cmd": "clear_input"}},
+  {"at_frame": 14600, "cmd": {"cmd": "set_input", "buttons": "0xFFEF"}, "note": "hold Up (move)"},
+  {"at_frame": 14780, "cmd": {"cmd": "clear_input"}}
+]

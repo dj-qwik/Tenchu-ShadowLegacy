@@ -1,36 +1,36 @@
 # Progress
 
-_Last updated: 2026-11-29 (session 1). Current phase: **Phase 1 (Tenchu 1) — automated criteria met; awaiting manual play test.**_
+_Last updated: 2026-11-29 (session 1). Phases 1 and 2: automated criteria met; manual play tests pending._
+
+## Phase 2 — Tenchu 2 native Windows build
+
+| Criterion | Status | Level | Evidence |
+|---|---|---|---|
+| Pinned submodules (title @dab97c4, same framework/ui/rbengine pins as T1) | Done | — | `.gitmodules`, BUILD.md |
+| Generate native C from the user's disc | Done — 19 files / 18.9 MB, 586 dispatch entries | B | `local/reports/tenchu2/generate.log` |
+| Build Windows x64 executable (with patch layer) | Done — 382 steps, 385 s | B | `local/reports/tenchu2/build-RelWithDebInfo.log` |
+| Boot: BIOS → Activision → intro FMV → title; RTX 4050; audio | Done — 0 audio underruns / 150 s | A | `local/reports/tenchu2/boot1/` |
+| Title menu START / MISSION EDITOR / OPTIONS | Done | A | `local/reports/tenchu2/menu1/` |
+| Story: prologue → mission select (Rikimaru, The Training Course) → cutscene → gameplay with movement | Done | A | `local/reports/tenchu2/story1/`, `story2/` |
+| Mission Editor: Run Mission → Custom Missions (built-in Shiunsai tests) → briefing → mission plays; in-game timer matches wall clock (24 s ↔ 24 s) | Done | A | `local/reports/tenchu2/editor5/`, `editor8/` |
+| Mission Editor: Edit Mission / create / save / load | Not yet tested | U | Phase 4 |
+| **Manual play test** | **Pending — user** | M | — |
 
 ## Phase 1 — Tenchu 1 native Windows build
 
 | Criterion | Status | Level | Evidence |
 |---|---|---|---|
-| Pinned submodules (title, framework, recomp-ui, rbengine) | Done | — | `.gitmodules`, BUILD.md |
-| Generate native C locally from the user's disc | Done — 27 shards / 1.01 M lines | B | `local/reports/t1/generate.log` |
-| Build Windows x64 executable | Done — 403/403, 380 s | B | `local/reports/tenchu1/build-RelWithDebInfo.log` |
-| Boots through BIOS, logos, FMV to title | Done | A | `local/reports/tenchu1/boot3/` |
-| Reaches menus, stage select, items | Done | A | `local/reports/tenchu1/menu1/` |
-| Enters Level 1 gameplay; character responds to input; stable | Done (~60 s of gameplay) | A | `local/reports/tenchu1/mission1b/` |
-| Upstream replay route | Not available upstream (KI-009) | — | — |
-| DuckStation reference installed (portable) and boots the disc | Done | A | TESTING.md |
-| **Manual play test of mission 1 (controls, audio, stealth kills, completion)** | **Pending — user** | M | — |
-
-User play test 1 (2026-11-29): "audio seems glitchy at the startup menu". Diagnosed as audio
-underruns from the runtime running below 60 Hz on the iGPU at 4× resolution (KI-012). Fixed by
-forcing the discrete GPU (KI-007) and defaulting to 2× in the play script; automated run
-boot → menus → Level 1 showed 0 underruns. User re-test: "Audio is clean" (M, 2026-11-29).
-
-Not yet verified: saving/loading, mission completion, other missions,
-cutscenes beyond the intro, Release build. Open perf item: KI-011 (overlay interpreter fallback).
+| Pinned submodules, generate (27 shards), build (403/403) | Done | B | BUILD.md, `local/reports/t1/`, `local/reports/tenchu1/` |
+| Boot → title → menus → Level 1 gameplay with movement | Done | A | `local/reports/tenchu1/{boot3,menu1,mission1b}/` |
+| Menu audio glitch (KI-012) fixed: discrete GPU + 2× | Done | A + M | user: "Audio is clean" |
+| DuckStation reference (portable) boots the disc | Done | A | TESTING.md |
+| Mission 1 played through; save/load | **Pending — user** | M | — |
 
 ## Phase 0 — COMPLETE (2026-11-29)
-Disc/BIOS verification (both dumps match known-good, 0 bad sectors), upstream evaluation
-(PSXRecomp chosen), licensing (noncommercial collection, our code MIT), MSYS2 toolchain proven,
-repo hygiene guard, documentation set. Details: `docs/phase0/`, TESTING.md.
+Disc/BIOS verification, upstream evaluation (PSXRecomp), licensing, toolchain, repo hygiene, docs.
 
 ## Next steps
-1. User: play mission 1 with `scripts\play_tenchu1.ps1`; report audio, controls, any glitches/crashes.
-2. Release build (`scripts/build_game.sh tenchu1 Release`) + timing/perf notes.
-3. Address KI-007 (discrete GPU) and KI-011 (overlay interpreter tier) if they affect play.
-4. Start Phase 2 (Tenchu 2) in parallel: same flow with `games/tenchu2`.
+1. User: play Tenchu 2 (`scripts\play_tenchu2.ps1`) and finish Tenchu 1 mission 1 + a save/load.
+2. Confirm the Japanese prologue text in Tenchu 2 against DuckStation (KI-013).
+3. Phase 3: Shadow Legacy launcher (game selection, import/verify/generate/build, shared config).
+4. KI-011 overlay interpreter fallback investigation (performance headroom for Phase 5).

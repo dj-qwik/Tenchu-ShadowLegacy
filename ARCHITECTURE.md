@@ -40,8 +40,10 @@ Tenchu-ShadowLegacy/            (this repo, MIT for our files)
 ├─ games/tenchu1                submodule → tenchu-stealth-assassins-recomp @ 9831d33 (PolyForm NC)  [Phase 1: added]
 │     ├─ psxrecomp              nested submodule @ 578bd3b (+ lib/retcomm-rbengine @ b29bdde, MIT)
 │     └─ recomp-ui              nested submodule @ 5302f1f (MIT)
-├─ games/tenchu2                submodule → tenchu-2-...-recomp @ dab97c4 (PolyForm NC)  [Phase 2]
-│     └─ psxrecomp              nested submodule @ 578bd3b (same pin as Tenchu 1)
+├─ games/tenchu2                submodule → tenchu-2-...-recomp @ dab97c4 (PolyForm NC)  [Phase 2: added]
+│     ├─ psxrecomp              nested submodule @ 578bd3b (same pin as Tenchu 1, + rbengine @ b29bdde)
+│     └─ recomp-ui              nested submodule @ 5302f1f
+├─ patches/common               our MIT patch layer injected via CMAKE_PROJECT_INCLUDE (e.g. GPU preference)
 ├─ launcher/                    our Shadow Legacy launcher (MIT), C++20
 ├─ patches/<game>/              our game-specific compatibility & enhancement modules
 ├─ tools/                       MIT Python tools: verify_inputs, check_repo_clean, …

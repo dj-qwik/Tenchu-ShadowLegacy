@@ -1,0 +1,16 @@
+[
+  {"at": 150, "cmd": {"cmd": "press", "buttons": 65527, "frames": 8}, "note": "Start: skip intro FMV"},
+  {"at": 162, "cmd": {"cmd": "press", "buttons": 65527, "frames": 8}, "note": "Start: title shows START / MISSION EDITOR / OPTIONS"},
+  {"at": 180, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross: START"},
+  {"at": 190, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross"},
+  {"at": 200, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross"},
+  {"at": 210, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross"},
+  {"at": 220, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross"},
+  {"at": 230, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross"},
+  {"at": 240, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross"},
+  {"at": 250, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross (gameplay reached ~245 s)"},
+  {"at": 262, "cmd": {"cmd": "press", "buttons": 65519, "frames": 180}, "note": "hold Up ~3 s"},
+  {"at": 274, "cmd": {"cmd": "press", "buttons": 65503, "frames": 45}, "note": "hold Right"},
+  {"at": 280, "cmd": {"cmd": "press", "buttons": 65519, "frames": 180}, "note": "hold Up ~3 s"},
+  {"at": 292, "cmd": {"cmd": "press", "buttons": 32767, "frames": 10}, "note": "Square (attack)"}
+]
