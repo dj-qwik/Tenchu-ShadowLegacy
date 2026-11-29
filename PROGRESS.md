@@ -13,7 +13,7 @@ _Last updated: 2026-11-29 (session 1). Phase 3 launcher: automated criteria met;
 | Separate profiles with separate saves; save listing and backup | Done (UI); backup not exercised | A/U | Saves page shot |
 | Launch either game from the launcher; session + exit recorded | Done | A | `launcher_e2e.py` ×2 |
 | Crash reporting + diagnostics page | Done | A | `tenchu2_kill.json` |
-| Premium Japanese dark-fantasy look (original art, no copyrighted assets) | First pass | — | screenshots; user feedback wanted |
+| Premium Japanese dark-fantasy look | Redesigned to the user's mockup with supplied art; **user approved 2026-11-29 ("Looks great")** | M | `local/reports/launcher/shots/final_*` |
 | **User walkthrough of the launcher** | **Pending — user** | M | — |
 | Deferred: shared controller config (Phase 5), mods/texture packs (Phase 6/7), updates/rollback (Phase 7) | — | — | KI-015 |
 
