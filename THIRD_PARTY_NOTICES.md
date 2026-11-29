@@ -9,6 +9,8 @@ authoritative once added as submodules (Phase 1); until then they record the eva
 | tenchu-stealth-assassins-recomp | `9831d3362a322f15d6121abed91b893ba1fa45b1` | PolyForm Noncommercial 1.0.0 | Tenchu 1 title project | Same as above |
 | tenchu-2-birth-of-the-stealth-assassins-recomp | `dab97c447eec61658a4f7d94f344ebf931d395dc` | PolyForm Noncommercial 1.0.0 | Tenchu 2 title project | Same as above |
 | recomp-ui (RetroPortingToolKit) | `5302f1fc0823afb1a9c4554036902bb5b48fd896` | MIT | Runtime launcher UI (pulled by title repos) | Keep copyright + license |
+| retcomm-rbengine (TechnicallyComputers) | `b29bdde642bc087f21303b827fadba40496b502d` | MIT | Rewind/snap-ring backend (nested in psxrecomp) | Keep copyright + license |
+| Dear ImGui | via recomp-ui | MIT | In-game menu | Notice |
 | SDL 3.4.10 / SDL2 | via psxrecomp (SHA-pinned) | zlib | Window/input/audio | Notice |
 | fmt, toml11, ELFIO, rabbitizer, libchdr | vendored in psxrecomp | MIT / BSD-style (see each) | Recompiler/runtime | Notices |
 | OpenBIOS (pcsx-redux) | bundled by psxrecomp | MIT | Bundled; not used by Tenchu builds | Notice |
@@ -20,6 +22,11 @@ Tools (not distributed): MSYS2 / MinGW-w64 GCC (GPL with runtime exception), CMa
 Ninja (Apache-2.0), Python (PSF). If a release bundles a compiler toolchain for local
 generation (as upstream kits do), its GPL/source-offer obligations apply and will be handled
 in Phase 7.
+
+Note on upstream content: the pinned psxrecomp repository itself commits recompiled C generated
+from retail BIOS images (`psxrecomp/generated/SCPH*_full.c`). This repo contains only a submodule
+pointer (gitlink) to that upstream commit; we do not copy, modify or re-host those files, and our
+release packaging (Phase 7) must decide whether to build players' BIOS backends locally instead.
 
 Not covered by any license here: Tenchu game data, disc images, BIOS images, generated retail
 code, artwork, names or trademarks.

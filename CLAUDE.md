@@ -56,8 +56,13 @@ when evidence warrants, as long as its *goals* are met — record every deviatio
 - `docs/` — bible, Phase reports, research notes.
 - `_upstream/` (ignored) — shallow review clones of candidate upstream repos.
 - `local/` (ignored) — build trees (`local/b/...`), reports, logs, generated code.
-- Planned (Phase 1+): `framework/psxrecomp` (shared pinned checkout), `games/tenchu1`,
-  `games/tenchu2` (pinned upstream title repos), `launcher/`, `patches/`.
+- `games/tenchu1` — pinned upstream title repo (submodule) with nested `psxrecomp`, `recomp-ui`,
+  `psxrecomp/lib/retcomm-rbengine`. Its ignored `disc/` and `generated/` hold the user's disc copy
+  and the generated retail C — never commit or copy them out.
+- `scripts/` — `msys.sh` (run in MINGW64), `build_game.sh`, `play_tenchu1.ps1`, `toolchain_check.sh`.
+- `tests/inputs/` — scripted pad inputs for `tools/boot_gate.py`.
+- Planned: `games/tenchu2` (Phase 2), `launcher/`, `patches/`.
+- DuckStation reference: winget package dir, **portable mode** (`portable.txt`, its own `bios/`).
 
 ## Doc set to keep current
 README, ARCHITECTURE, ROADMAP, PROGRESS, BUILD, TESTING, GAME_COMPATIBILITY, RENDERER,

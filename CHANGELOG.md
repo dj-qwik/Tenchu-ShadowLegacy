@@ -2,6 +2,18 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.1.0] — 2026-11-29 — Phase 1 checkpoint: Tenchu 1 builds and boots natively
+### Added
+- `games/tenchu1` submodule (upstream T1 recomp @9831d33) with nested psxrecomp @578bd3b,
+  recomp-ui @5302f1f, retcomm-rbengine @b29bdde.
+- `scripts/msys.sh`, `scripts/build_game.sh`, `scripts/play_tenchu1.ps1`.
+- `tools/boot_gate.py`: automated launch + debug-server screenshots + scripted pad input + verdict.
+- `tests/inputs/tenchu1_menu_walk.json`, `tests/inputs/tenchu1_mission1_start.json`.
+### Verified
+- Tenchu 1 native x64 build (B); boots to title, menus, and Level 1 gameplay with input (A).
+### Changed
+- Framework is a nested submodule per title (same pin) instead of a shared junctioned checkout.
+
 ## [0.0.1] — 2026-11-29 — Phase 0 checkpoint
 ### Added
 - Build bible stored at `docs/build-bible/`.

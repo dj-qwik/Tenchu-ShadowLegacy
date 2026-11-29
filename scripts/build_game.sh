@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Configure + build one title's runtime from its already-generated C.
+# Usage: scripts/build_game.sh <game-id> [Release|RelWithDebInfo]
+#   game-id: tenchu1 | tenchu2   (source: games/<id>, build: local/b/<id>-<type>)
+# Logs: local/reports/<id>/configure-<type>.log, build-<type>.log
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ID="${1:?game id}"; TYPE="${2:-RelWithDebInfo}"
+SRC="$ROOT/games/$ID"; B="$ROOT/local/b/$ID-$TYPE"; R="$ROOT/local/reports/$ID"
+export PATH="/mingw64/bin:$PATH:/c/Program Files/Git/cmd"
+mkdir -p "$B" "$R"
+start=$(date +%s)
+cmake -S "$SRC" -B "$B" -G Ninja -DCMAKE_BUILD_TYPE="$TYPE" > "$R/configure-$TYPE.log" 2>&1
+echo "configure=$?"
+cmake --build "$B" --target psx-runtime -j 12 > "$R/build-$TYPE.log" 2>&1
+rc=$?
+echo "build=$rc seconds=$(( $(date +%s) - start ))"
+ls -la "$B"/*.exe 2>/dev/null
+exit $rc

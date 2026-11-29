@@ -37,11 +37,11 @@ Rejected / reference-only:
 
 ```
 Tenchu-ShadowLegacy/            (this repo, MIT for our files)
-├─ framework/psxrecomp          submodule, pinned 578bd3b (PolyForm NC) — ONE shared checkout
-├─ games/tenchu1                submodule → tenchu-stealth-assassins-recomp @ 9831d33 (PolyForm NC)
-│     └─ psxrecomp              junction → ../../framework/psxrecomp (upstream-supported dev setup)
-├─ games/tenchu2                submodule → tenchu-2-...-recomp @ dab97c4 (PolyForm NC)
-│     └─ psxrecomp              junction → ../../framework/psxrecomp
+├─ games/tenchu1                submodule → tenchu-stealth-assassins-recomp @ 9831d33 (PolyForm NC)  [Phase 1: added]
+│     ├─ psxrecomp              nested submodule @ 578bd3b (+ lib/retcomm-rbengine @ b29bdde, MIT)
+│     └─ recomp-ui              nested submodule @ 5302f1f (MIT)
+├─ games/tenchu2                submodule → tenchu-2-...-recomp @ dab97c4 (PolyForm NC)  [Phase 2]
+│     └─ psxrecomp              nested submodule @ 578bd3b (same pin as Tenchu 1)
 ├─ launcher/                    our Shadow Legacy launcher (MIT), C++20
 ├─ patches/<game>/              our game-specific compatibility & enhancement modules
 ├─ tools/                       MIT Python tools: verify_inputs, check_repo_clean, …

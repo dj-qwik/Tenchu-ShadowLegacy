@@ -1,0 +1,3 @@
+[submodule "games/tenchu1"]
+	path = games/tenchu1
+	url = https://github.com/alexbeavs-ps1-ports/tenchu-stealth-assassins-recomp.git

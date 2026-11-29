@@ -21,12 +21,13 @@ Legend: ✅ verified (level noted: B/A/M) · ⚠️ issues · ❌ broken · — 
 ### Tenchu: Stealth Assassins
 | Area | Status | Evidence |
 |---|---|---|
-| Build | — | |
-| Boot / title | — | |
-| Menus / character select | — | |
-| Missions (each) | — | |
-| Cutscenes / FMV | — | |
-| Audio (music, voice, SFX) | — | |
+| Build | ✅ B | RelWithDebInfo, 2026-11-29 (TESTING.md) |
+| Boot / title | ✅ A | BIOS intro → logos → intro FMV → title screen |
+| Menus / stage select / items | ✅ A | Select Stage + Items loadout reached by scripted input |
+| Mission 1 "Punish The Evil Merchant" | ⚠️ A (partial) | Loads; character moves on input. Not played through. |
+| Other missions | — | |
+| Cutscenes / FMV | ✅ A (partial) | Activision, Sony Music, intro FMVs render. Others untested. |
+| Audio (music, voice, SFX) | — | Not verified (KI-010) |
 | Save / load (memory card) | — | |
 | Unlockables / rankings | — | |
 

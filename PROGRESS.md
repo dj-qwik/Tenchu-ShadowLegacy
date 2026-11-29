@@ -1,30 +1,31 @@
 # Progress
 
-_Last updated: 2026-11-29 (session 1). Current phase: **Phase 0 complete → Phase 1 next.**_
+_Last updated: 2026-11-29 (session 1). Current phase: **Phase 1 (Tenchu 1) — automated criteria met; awaiting manual play test.**_
 
-## Phase 0 — Research & validation: COMPLETE
+## Phase 1 — Tenchu 1 native Windows build
 
-| Criterion | Result | Level | Evidence |
+| Criterion | Status | Level | Evidence |
 |---|---|---|---|
-| Locate both CUE/BIN sets; every referenced track present/readable | Each CUE has 1 FILE / 1 TRACK MODE2/2352; both BINs present | A | `tools/verify_inputs.py` |
-| Hashes / revision | T1 = SLUS-00706 **Rev 1** (FS date 1999-07-14; file labelled "v1.1"), T2 = SLUS-00939; size/MD5/SHA-1/CRC32 and boot-EXE SHA-256 match upstream known-good identities exactly | A | `local/reports/input_verification.json` |
-| Sector format / completeness | 294,626 and 316,341 sectors; 0 bad sync, 0 bad mode, 0 bad MSF; filesystem size ≤ image size | A | same |
-| Filesystem / boot | ISO9660 OK; `SYSTEM.CNF` → `SLUS_007.06` / `SLUS_009.39`; PS-X EXE headers match upstream `game.toml` | A | same |
-| BIOS requirement | Both upstream titles require retail **SCPH-1001** (OpenBIOS disabled). User's `scph1001.bin` SHA-256 `71af94d1…` matches | A | same |
-| Upstream projects | Evaluated all 6 sources; chose PSXRecomp shared pin `578bd3b` | — | `docs/phase0/UPSTREAM_EVALUATION.md`, `ARCHITECTURE.md` |
-| Licenses | PolyForm NC (framework + titles) → noncommercial collection; our code MIT; two repos unlicensed → facts only | — | `THIRD_PARTY_NOTICES.md` |
-| Dev environment | MSYS2 MINGW64 installed; pinned recompiler builds; binary loads; ctest 370/393 pass (KI-005) | B/A | `local/reports/toolchain.txt` |
-| Repo hygiene | `.gitignore` verified with `git check-ignore`; content-scanning pre-commit guard negative-tested | A | `TESTING.md` |
-| Implementation plan | Phases 1–7 with acceptance criteria | — | `ROADMAP.md` |
+| Pinned submodules (title, framework, recomp-ui, rbengine) | Done | — | `.gitmodules`, BUILD.md |
+| Generate native C locally from the user's disc | Done — 27 shards / 1.01 M lines | B | `local/reports/t1/generate.log` |
+| Build Windows x64 executable | Done — 403/403, 380 s | B | `local/reports/tenchu1/build-RelWithDebInfo.log` |
+| Boots through BIOS, logos, FMV to title | Done | A | `local/reports/tenchu1/boot3/` |
+| Reaches menus, stage select, items | Done | A | `local/reports/tenchu1/menu1/` |
+| Enters Level 1 gameplay; character responds to input; stable | Done (~60 s of gameplay) | A | `local/reports/tenchu1/mission1b/` |
+| Upstream replay route | Not available upstream (KI-009) | — | — |
+| DuckStation reference installed (portable) and boots the disc | Done | A | TESTING.md |
+| **Manual play test of mission 1 (controls, audio, stealth kills, completion)** | **Pending — user** | M | — |
 
-Original user files were only read, never modified.
+Not yet verified: audio, saving/loading, mission completion, other missions, cutscenes beyond the
+intro, performance on the RTX GPU (the runtime picked the Intel iGPU, KI-007), Release build.
 
-## Next session: start Phase 1 (Tenchu 1)
-1. Add submodules: `framework/psxrecomp` @578bd3b, `games/tenchu1` @9831d33 (+ junction).
-2. `tools/ci/build_emitters.sh`; regenerate SCPH-1001 BIOS backend (`tools/regen_bios.sh`
-   with the user's BIOS copied/linked into an ignored `bios/` path).
-3. `psxrecomp_cli.py generate --config game.toml --project-root . --disc <T1 cue>`; record
-   generated size (disk budget, KI-001).
-4. Configure + build `psx-runtime` Release; launch; automated boot gate + screenshots.
-5. Install DuckStation for reference captures.
-6. Triage KI-005 tests that touch the game path.
+## Phase 0 — COMPLETE (2026-11-29)
+Disc/BIOS verification (both dumps match known-good, 0 bad sectors), upstream evaluation
+(PSXRecomp chosen), licensing (noncommercial collection, our code MIT), MSYS2 toolchain proven,
+repo hygiene guard, documentation set. Details: `docs/phase0/`, TESTING.md.
+
+## Next steps
+1. User: play mission 1 with `scripts\play_tenchu1.ps1`; report audio, controls, any glitches/crashes.
+2. Release build (`scripts/build_game.sh tenchu1 Release`) + timing/perf notes.
+3. Address KI-007 (discrete GPU) and KI-011 (overlay interpreter tier) if they affect play.
+4. Start Phase 2 (Tenchu 2) in parallel: same flow with `games/tenchu2`.

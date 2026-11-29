@@ -25,10 +25,25 @@ Upstream also uses Beetle PSX oracles; we may use those tools too.
 | Save compatibility | 4 | memory card created in one, loaded in the other |
 | Mission editor | 4 | T2 create/save/load/play scripted |
 
+## Automated boot/input gate
+```powershell
+C:\msys64\mingw64\bin\python3.exe -I tools\boot_gate.py --exe local\b\tenchu1-RelWithDebInfo\Tenchu_Stealth_Assassins_Recompiled.exe --game games\tenchu1\game.toml --disc "games\tenchu1\disc\Tenchu - Stealth Assassins (USA) (Rev 1).cue" --bios scph1001.bin --out local\reports\tenchu1\run --seconds 260 --interval 4 --window hidden --memcard-dir local\saves\tenchu1-test --inputs tests\inputs\tenchu1_mission1_start.json
+```
+PASS = process alive for the whole budget, debug server reachable, ≥1 non-blank screenshot,
+screenshots change. Input scripts are wall-clock timed (not frame-exact) — they're smoke tests,
+not deterministic replays. Pad buttons use the PS1 inverted mask (0 = pressed): Start 0xFFF7,
+Cross 0xBFFF, Square 0x7FFF, Up 0xFFEF, Right 0xFFDF, Down 0xFFBF.
+
 ## Results log
 | Date | Commit | Test | Level | Result | Evidence |
 |---|---|---|---|---|---|
 | 2026-11-29 | (first commit) | verify_inputs: T1, T2, BIOS | A | PASS ×3 — 0 bad sectors, hashes match known-good | `local/reports/input_verification.json` |
 | 2026-11-29 | (first commit) | check_repo_clean negative test (synthetic `.cue` + fake PS-X EXE header force-added) | A | PASS — both blocked, exit 1 | session log |
 | 2026-11-29 | psxrecomp 578bd3b | Recompiler build (MSYS2 GCC 16.2, Release) | B | PASS — 718/718 steps; `psxrecomp-game --help` exit 0 | `local/reports/rc_build.log`, `rc_help.log` |
+| 2026-11-29 | T1 9831d33 / fw 578bd3b | T1 generate from disc | B | PASS — 27 shards, 1,012,088 lines, 1,333 dispatch entries | `local/reports/t1/generate.log` |
+| 2026-11-29 | T1 9831d33 / fw 578bd3b | T1 runtime build RelWithDebInfo (MSYS2 GCC 16.2) | B | PASS — 403/403, 380 s, links generated game C + SCPH1001 backend | `local/reports/tenchu1/build-RelWithDebInfo.log` |
+| 2026-11-29 | same | boot_gate 90 s, no input (`boot3`) | A | PASS — alive 90 s; BIOS LLE intro → game entry at guest frame 666; Sony logo, Activision + Sony Music FMVs, intro FMV; 12 distinct non-blank frames | `local/reports/tenchu1/boot3/` |
+| 2026-11-29 | same | boot_gate 200 s + `tenchu1_menu_walk.json` (`menu1`) | A | PASS — title screen, Select Stage (Level 1 "Punish The Evil Merchant"), Items loadout reached | `local/reports/tenchu1/menu1/` |
+| 2026-11-29 | same | boot_gate 260 s + `tenchu1_mission1_start.json` (`mission1b`) | A | PASS — Level 1 gameplay loaded (~195 s); character walks/turns on scripted d-pad input; HUD, health 100, ki meter; process stable to end | `local/reports/tenchu1/mission1b/` |
+| 2026-11-29 | DuckStation 0.1.11894 | Reference emulator boots T1 disc (portable mode) | A | PASS — reached Activision FMV at 30 s | session log |
 | 2026-11-29 | psxrecomp 578bd3b | Recompiler ctest | A | PARTIAL — 370/393 pass, 5 fail, 18 not run (see KI-005); executed in this run, no cache | `local/reports/rc_ctest.log` |

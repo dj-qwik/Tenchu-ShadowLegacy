@@ -44,7 +44,31 @@ C:\msys64\mingw64\bin\python3.exe -I tools\check_repo_clean.py --install   # onc
 C:\msys64\mingw64\bin\python3.exe -I tools\check_repo_clean.py
 ```
 
-## Games (Phase 1+)
-Planned: submodules → emitters → `psxrecomp_cli.py generate --config game.toml --disc <cue>` →
-`cmake -S games/tenchu1 -B local/b/t1 -G Ninja -DCMAKE_BUILD_TYPE=Release` →
-`cmake --build local/b/t1 --target psx-runtime`. Documented here once verified.
+## Tenchu 1 (verified 2026-11-29)
+All commands from the repo root in PowerShell. `$m` runs a command in MINGW64 with the PATH policy:
+```powershell
+$env:MSYSTEM='MINGW64'; $env:CHERE_INVOKING='1'; $m = 'C:\msys64\usr\bin\bash.exe'
+```
+1. Submodules (pinned): `games/tenchu1` @9831d33 → its `psxrecomp` @578bd3b, `recomp-ui` @5302f1f,
+   and the framework's `lib/retcomm-rbengine` @b29bdde (required: PSX_REWIND is ON).
+   ```powershell
+   git submodule update --init games/tenchu1
+   git -C games/tenchu1 submodule update --init psxrecomp recomp-ui
+   git -C games/tenchu1/psxrecomp submodule update --init lib/retcomm-rbengine
+   ```
+2. Generate native C from your disc (builds the emitters on first run; copies the disc into the
+   ignored `games/tenchu1/disc/`; writes ignored `games/tenchu1/generated/`, ~33 MB, 27 shards):
+   ```powershell
+   cd games/tenchu1; & $m -l ../../scripts/msys.sh python3 psxrecomp/psxrecomp_cli.py generate --config game.toml --project-root . --disc "<path>\Tenchu - Stealth Assassins (USA) (v1.1).cue" --no-toolchain-download; cd ../..
+   ```
+3. Build (RelWithDebInfo = debug TCP server on, needed by tests; ~6.5 min on this machine):
+   ```powershell
+   & $m -l scripts/build_game.sh tenchu1 RelWithDebInfo
+   ```
+   Output: `local/b/tenchu1-RelWithDebInfo/Tenchu_Stealth_Assassins_Recompiled.exe`.
+4. Play: `powershell -ExecutionPolicy Bypass -File scripts\play_tenchu1.ps1`
+   (developer builds need `C:\msys64\mingw64\bin` on PATH for MinGW DLLs; the script sets it).
+5. Automated test: see TESTING.md (`tools/boot_gate.py`).
+
+The framework lives inside each title repo (`games/<id>/psxrecomp`), the layout upstream's CLI and
+`game.toml` paths assume. Both titles pin the same framework commit.

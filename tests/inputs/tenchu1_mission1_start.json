@@ -1,0 +1,16 @@
+[
+  {"at": 95,  "cmd": {"cmd": "press", "buttons": 65527, "frames": 8}, "note": "Start: skip intro FMV"},
+  {"at": 105, "cmd": {"cmd": "press", "buttons": 65527, "frames": 8}, "note": "Start: title -> main menu"},
+  {"at": 115, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross"},
+  {"at": 125, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross"},
+  {"at": 135, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross"},
+  {"at": 145, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross: select stage 1"},
+  {"at": 155, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross"},
+  {"at": 165, "cmd": {"cmd": "press", "buttons": 49151, "frames": 8}, "note": "Cross: items screen"},
+  {"at": 180, "cmd": {"cmd": "press", "buttons": 65527, "frames": 8}, "note": "Start: begin mission (gameplay ~195s)"},
+  {"at": 210, "cmd": {"cmd": "press", "buttons": 65519, "frames": 180}, "note": "hold Up ~3s (move forward)"},
+  {"at": 222, "cmd": {"cmd": "press", "buttons": 65503, "frames": 45}, "note": "hold Right (turn)"},
+  {"at": 228, "cmd": {"cmd": "press", "buttons": 65519, "frames": 180}, "note": "hold Up ~3s"},
+  {"at": 240, "cmd": {"cmd": "press", "buttons": 49151, "frames": 10}, "note": "Cross (jump)"},
+  {"at": 248, "cmd": {"cmd": "press", "buttons": 32767, "frames": 10}, "note": "Square (attack)"}
+]
