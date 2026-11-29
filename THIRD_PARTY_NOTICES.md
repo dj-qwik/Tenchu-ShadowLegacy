@@ -10,10 +10,14 @@ authoritative once added as submodules (Phase 1); until then they record the eva
 | tenchu-2-birth-of-the-stealth-assassins-recomp | `dab97c447eec61658a4f7d94f344ebf931d395dc` | PolyForm Noncommercial 1.0.0 | Tenchu 2 title project | Same as above |
 | recomp-ui (RetroPortingToolKit) | `5302f1fc0823afb1a9c4554036902bb5b48fd896` | MIT | Runtime launcher UI (pulled by title repos) | Keep copyright + license |
 | retcomm-rbengine (TechnicallyComputers) | `b29bdde642bc087f21303b827fadba40496b502d` | MIT | Rewind/snap-ring backend (nested in psxrecomp) | Keep copyright + license |
-| Dear ImGui | via recomp-ui | MIT | In-game menu | Notice |
+| Dear ImGui | via recomp-ui (runtime); `third_party/imgui` submodule `c1aaac65e896` = v1.93.0 (launcher) | MIT (© Omar Cornut) | In-game menu; Shadow Legacy launcher UI | Keep copyright + license |
+| SDL2 | MSYS2 `mingw-w64-x86_64-SDL2` (launcher) | zlib | Launcher window/input | Notice |
 | SDL 3.4.10 / SDL2 | via psxrecomp (SHA-pinned) | zlib | Window/input/audio | Notice |
 | fmt, toml11, ELFIO, rabbitizer, libchdr | vendored in psxrecomp | MIT / BSD-style (see each) | Recompiler/runtime | Notices |
 | OpenBIOS (pcsx-redux) | bundled by psxrecomp | MIT | Bundled; not used by Tenchu builds | Notice |
+
+Launcher fonts (Segoe UI, Constantia, Yu Gothic) are read from the user's own Windows
+installation at runtime and are not redistributed. Launcher artwork is procedurally drawn in code.
 
 Reference-only, **no code used** (no license → all rights reserved):
 Fuuzetsu/tenchu-decomp, Heromachine/Tenchu-SA-Recomp.

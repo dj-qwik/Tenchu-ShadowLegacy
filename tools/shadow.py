@@ -1,0 +1,425 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Monkey Business Software
+"""shadow — orchestration CLI behind the TENCHU: SHADOW LEGACY launcher.
+
+All heavy lifting the launcher offers goes through here, so every action is also scriptable:
+
+  shadow.py status                         JSON: config, BIOS, per-game import/generate/build state
+  shadow.py import-bios <bin>              verify + register a BIOS dump
+  shadow.py import-disc <game> <cue>       verify + register a disc dump for one game
+  shadow.py build <game> [--repair]        generate native C (from the registered disc) + compile
+  shadow.py launch <game> [--wait]         start the game with the active profile and graphics mode
+  shadow.py config get|set <key> [value]   shared configuration
+  shadow.py profile list|add|use|remove <name>  profiles (separate save folders per profile)
+  shadow.py diagnostics                    JSON: tool versions, disk, recent crashes
+
+Streaming protocol (stdout, one line each): ordinary log lines, plus
+  @@progress <stage> <percent>      @@result <json>
+Exit code 0 = success. The user's original dumps are only ever read.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import verify_inputs  # noqa: E402  (our own module, same directory)
+
+MSYS_BASH = Path(r"C:\msys64\usr\bin\bash.exe")
+MINGW_BIN = Path(r"C:\msys64\mingw64\bin")
+STATE = ROOT / "local" / "launcher"
+CONFIG = STATE / "config.json"
+CRASHES = STATE / "crashes"
+BUILD_TYPE = "RelWithDebInfo"
+
+GAMES = {
+    "tenchu1": {
+        "title": "Tenchu: Stealth Assassins", "year": 1998, "serial": "SLUS-00706",
+        "kanji": "天誅", "exe": "Tenchu_Stealth_Assassins_Recompiled.exe",
+        "tagline": "Rikimaru and Ayame of the Azuma ninja clan move unseen through feudal Japan.",
+        "staged_cue": "Tenchu - Stealth Assassins (USA) (Rev 1).cue",
+        "dispatch": "SLUS_007.06_dispatch.c",
+    },
+    "tenchu2": {
+        "title": "Tenchu 2: Birth of the Stealth Assassins", "year": 2000, "serial": "SLUS-00939",
+        "kanji": "天誅弐", "exe": "tenchu_2_birth_of_the_stealth_assassins.exe",
+        "tagline": "The prequel: campaigns for Rikimaru, Ayame and Tatsumaru, plus the Mission Editor.",
+        "staged_cue": "Tenchu 2 - Birth of the Stealth Assassins (USA).cue",
+        "dispatch": "SLUS_009.39_dispatch.c",
+    },
+}
+GRAPHICS_MODES = {
+    # mode -> internal resolution passed to the runtime (PSX_INTERNAL_RESOLUTION)
+    "classic": "native",        # original resolution, the fidelity baseline
+    "enhanced": None,           # uses config "internal_resolution" (default 2x, KI-012)
+}
+DEFAULT_CONFIG = {
+    "version": 1,
+    "bios": None,
+    "profile": "default",
+    "profiles": ["default"],
+    "graphics_mode": "enhanced",
+    "internal_resolution": "2x",
+    "games": {},
+}
+
+
+# ---------------------------------------------------------------- helpers
+def winpath(p) -> str:
+    """Display/pass-through form with Windows separators (MSYS2 Python keeps '/')."""
+    return os.path.normpath(str(p)).replace("/", "\\")
+
+
+def emit(line: str) -> None:
+    print(line, flush=True)
+
+
+def progress(stage: str, pct: float) -> None:
+    emit(f"@@progress {stage} {max(0, min(100, int(pct)))}")
+
+
+def result(obj: dict, code: int = 0) -> int:
+    emit("@@result " + json.dumps(obj))
+    return code
+
+
+def load_config() -> dict:
+    cfg = json.loads(json.dumps(DEFAULT_CONFIG))
+    if CONFIG.is_file():
+        try:
+            cfg.update(json.loads(CONFIG.read_text(encoding="utf-8")))
+        except json.JSONDecodeError:
+            backup = CONFIG.with_suffix(f".corrupt-{int(time.time())}.json")
+            shutil.copy2(CONFIG, backup)
+            emit(f"warning: config was unreadable; kept a copy at {backup}")
+    return cfg
+
+
+def save_config(cfg: dict) -> None:
+    STATE.mkdir(parents=True, exist_ok=True)
+    tmp = CONFIG.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    tmp.replace(CONFIG)
+
+
+def build_dir(game: str) -> Path:
+    return ROOT / "local" / "b" / f"{game}-{BUILD_TYPE}"
+
+
+def saves_dir(cfg: dict, game: str) -> Path:
+    # "default" keeps the pre-launcher location so existing saves stay where they are.
+    if cfg["profile"] == "default":
+        return ROOT / "local" / "saves" / game
+    return ROOT / "local" / "saves" / "profiles" / cfg["profile"] / game
+
+
+def game_state(cfg: dict, game: str) -> dict:
+    g = GAMES[game]
+    gd = ROOT / "games" / game
+    entry = cfg["games"].get(game, {})
+    exe = build_dir(game) / g["exe"]
+    st = {
+        "id": game, "title": g["title"], "year": g["year"], "serial": g["serial"], "kanji": g["kanji"],
+        "tagline": g["tagline"],
+        "source_present": (gd / "game.toml").is_file(),
+        "disc_registered": bool(entry.get("cue")),
+        "disc_verified": bool(entry.get("verified")),
+        "disc_cue": entry.get("cue"),
+        "staged": (gd / "disc" / g["staged_cue"]).is_file(),
+        "generated": (gd / "generated" / g["dispatch"]).is_file(),
+        "built": exe.is_file(),
+        "exe": winpath(exe),
+        "saves": winpath(saves_dir(cfg, game)),
+        "last_run": entry.get("last_run"),
+    }
+    st["ready"] = st["built"] and st["staged"] and bool(cfg.get("bios"))
+    if not st["source_present"]:
+        st["state"] = "unavailable"
+    elif st["ready"]:
+        st["state"] = "ready"
+    elif st["disc_verified"] or st["staged"]:
+        st["state"] = "needs_build"
+    else:
+        st["state"] = "needs_disc"
+    return st
+
+
+def stream(cmd: list[str], cwd: Path, stage: str, log: Path, env: dict | None = None) -> int:
+    """Run a command, stream its output, translate ninja '[n/m]' into progress."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    emit(f"$ {' '.join(cmd)}")
+    with log.open("w", encoding="utf-8") as lf:
+        p = subprocess.Popen(cmd, cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             env=env, encoding="utf-8", errors="replace")
+        assert p.stdout is not None
+        for line in p.stdout:
+            line = line.rstrip()
+            lf.write(line + "\n")
+            m = re.match(r"\[(\d+)/(\d+)\]", line)
+            if m:
+                progress(stage, 100 * int(m.group(1)) / int(m.group(2)))
+            emit(line)
+        return p.wait()
+
+
+def msys(args: list[str]) -> list[str]:
+    return [str(MSYS_BASH), "-l", str(ROOT / "scripts" / "msys.sh"), *args]
+
+
+def msys_env() -> dict:
+    env = dict(os.environ)
+    env["MSYSTEM"] = "MINGW64"
+    env["CHERE_INVOKING"] = "1"
+    return env
+
+
+# ---------------------------------------------------------------- commands
+def cmd_status(_a) -> int:
+    cfg = load_config()
+    bios_ok = bool(cfg.get("bios")) and Path(cfg["bios"]).is_file()
+    out = {"root": winpath(ROOT), "config": cfg, "bios_ok": bios_ok,
+           "games": [game_state(cfg, g) for g in GAMES],
+           "graphics_modes": ["classic", "enhanced"]}
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+def cmd_import_bios(a) -> int:
+    cfg = load_config()
+    progress("verify", 10)
+    r = verify_inputs.verify_bios(Path(a.path))
+    for e in r["errors"]:
+        emit(f"ERROR: {e}")
+    if not r["ok"]:
+        return result({"ok": False, "errors": r["errors"]}, 1)
+    cfg["bios"] = str(Path(a.path).resolve())
+    save_config(cfg)
+    progress("verify", 100)
+    emit(f"BIOS accepted: {r.get('identified_as')}")
+    return result({"ok": True, "bios": cfg["bios"], "identified_as": r.get("identified_as")})
+
+
+def cmd_import_disc(a) -> int:
+    cfg = load_config()
+    if a.game not in GAMES:
+        return result({"ok": False, "errors": [f"unknown game {a.game}"]}, 2)
+    emit(f"Verifying {a.cue} (reads the whole image; ~10-20 s) ...")
+    progress("verify", 5)
+    r = verify_inputs.verify_disc(Path(a.cue))
+    progress("verify", 100)
+    errors = list(r["errors"])
+    ident = r.get("identified_as", {})
+    if r["ok"] and ident.get("game_id") != a.game:
+        errors.append(f"This disc is {ident.get('title')}, not {GAMES[a.game]['title']}.")
+    for e in errors:
+        emit(f"ERROR: {e}")
+    if errors:
+        return result({"ok": False, "errors": errors}, 1)
+    cfg["games"].setdefault(a.game, {})
+    cfg["games"][a.game].update({"cue": str(Path(a.cue).resolve()),
+                                  "verified": {"sha1": r["hashes"]["sha1"], "revision": ident["revision"],
+                                               "date": dt.datetime.now().isoformat(timespec="seconds")}})
+    save_config(cfg)
+    emit(f"Disc accepted: {ident['title']} {ident['serial']} {ident['revision']}")
+    return result({"ok": True, "game": a.game, "identified_as": ident})
+
+
+def cmd_build(a) -> int:
+    cfg = load_config()
+    g = GAMES.get(a.game)
+    if not g:
+        return result({"ok": False, "errors": [f"unknown game {a.game}"]}, 2)
+    gd = ROOT / "games" / a.game
+    rep = ROOT / "local" / "reports" / a.game
+    entry = cfg["games"].get(a.game, {})
+    if not (gd / "game.toml").is_file():
+        return result({"ok": False, "errors": ["game sources missing: run git submodule update --init --recursive"]}, 1)
+    if not MSYS_BASH.is_file():
+        return result({"ok": False, "errors": ["MSYS2 toolchain not found at C:\\msys64 (see BUILD.md)"]}, 1)
+    staged = gd / "disc" / g["staged_cue"]
+    if not entry.get("cue") and not staged.is_file():
+        return result({"ok": False, "errors": ["import the disc first"]}, 1)
+    t0 = time.time()
+    need_gen = a.repair or not (gd / "generated" / g["dispatch"]).is_file() or not staged.is_file()
+    if need_gen:
+        disc = entry.get("cue") or str(staged)
+        emit("Generating native code from your disc (stage 1/2) ...")
+        progress("generate", 1)
+        rc = stream(msys(["python3", "psxrecomp/psxrecomp_cli.py", "generate", "--config", "game.toml",
+                          "--project-root", ".", "--disc", disc, "--no-toolchain-download"]),
+                    gd, "generate", rep / "generate.log", msys_env())
+        if rc != 0:
+            return result({"ok": False, "errors": [f"generate failed (exit {rc}); see {rep / 'generate.log'}"]}, 1)
+    progress("generate", 100)
+    b = build_dir(a.game)
+    if a.repair and b.exists():
+        emit(f"Repair: removing build directory {b}")
+        shutil.rmtree(b)
+    emit("Compiling (stage 2/2) ...")
+    rc = stream(msys(["cmake", "-S", str(gd), "-B", str(b), "-G", "Ninja", f"-DCMAKE_BUILD_TYPE={BUILD_TYPE}",
+                      f"-DCMAKE_PROJECT_INCLUDE={ROOT / 'patches' / 'common' / 'inject.cmake'}"]),
+                ROOT, "configure", rep / f"configure-{BUILD_TYPE}.log", msys_env())
+    if rc == 0:
+        rc = stream(msys(["cmake", "--build", str(b), "--target", "psx-runtime", "-j", str(os.cpu_count() or 8)]),
+                    ROOT, "compile", rep / f"build-{BUILD_TYPE}.log", msys_env())
+    if rc != 0:
+        return result({"ok": False, "errors": [f"build failed (exit {rc}); see {rep}"]}, 1)
+    progress("compile", 100)
+    secs = int(time.time() - t0)
+    emit(f"Build complete in {secs} s")
+    return result({"ok": True, "game": a.game, "exe": str(b / g["exe"]), "seconds": secs})
+
+
+def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
+    g = GAMES[game]
+    gd = ROOT / "games" / game
+    exe = build_dir(game) / g["exe"]
+    saves = saves_dir(cfg, game)
+    saves.mkdir(parents=True, exist_ok=True)
+    args = [str(exe), "--game", str(gd / "game.toml"), "--disc", str(gd / "disc" / g["staged_cue"]),
+            "--bios", cfg["bios"], "--memcard-dir", str(saves), "--no-launcher"]
+    env = dict(os.environ)
+    env["PATH"] = f"{MINGW_BIN};{env.get('PATH', '')}"  # MinGW runtime DLLs (developer builds, KI-008)
+    mode = cfg.get("graphics_mode", "enhanced")
+    env["PSX_INTERNAL_RESOLUTION"] = GRAPHICS_MODES.get(mode) or cfg.get("internal_resolution", "2x")
+    return args, env, exe.parent
+
+
+def cmd_launch(a) -> int:
+    cfg = load_config()
+    st = game_state(cfg, a.game)
+    if not st["ready"]:
+        missing = [k for k in ("built", "staged") if not st[k]] + ([] if cfg.get("bios") else ["bios"])
+        return result({"ok": False, "errors": [f"not ready: missing {', '.join(missing)}"]}, 1)
+    args, env, cwd = launch_args(cfg, a.game)
+    CRASHES.mkdir(parents=True, exist_ok=True)
+    log = STATE / f"last_run_{a.game}.log"
+    emit(f"Launching {GAMES[a.game]['title']} (profile {cfg['profile']}, {cfg['graphics_mode']}, "
+         f"internal resolution {env['PSX_INTERNAL_RESOLUTION']})")
+    t0 = time.time()
+    with log.open("wb") as lf:
+        p = subprocess.Popen(args, cwd=str(cwd), env=env, stdout=lf, stderr=subprocess.STDOUT)
+    started = dt.datetime.now().isoformat(timespec="seconds")
+    cfg["games"].setdefault(a.game, {})["last_run"] = {"started": started, "profile": cfg["profile"]}
+    save_config(cfg)
+    if not a.wait:
+        return result({"ok": True, "pid": p.pid})
+    code = p.wait()
+    secs = round(time.time() - t0, 1)
+    info = {"ok": code == 0, "game": a.game, "exit_code": code, "seconds": secs, "log": str(log)}
+    cfg = load_config()
+    cfg["games"].setdefault(a.game, {})["last_run"] = {"started": started, "profile": cfg["profile"],
+                                                        "exit_code": code, "seconds": secs}
+    save_config(cfg)
+    if code != 0:
+        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        report = {"game": a.game, "exit_code": code, "exit_hex": f"0x{code & 0xffffffff:08X}",
+                  "seconds": secs, "argv": args,
+                  "log_tail": log.read_text(encoding="utf-8", errors="replace").splitlines()[-60:]}
+        rr = cwd / "psx_last_run_report.json"
+        if rr.is_file():
+            report["run_report"] = rr.read_text(encoding="utf-8", errors="replace")[:20000]
+        path = CRASHES / f"{stamp}_{a.game}.json"
+        path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        info["crash_report"] = str(path)
+        emit(f"Game exited with code {report['exit_hex']}; crash report saved to {path}")
+    return result(info, 0 if code == 0 else 1)
+
+
+def cmd_config(a) -> int:
+    cfg = load_config()
+    if a.op == "get":
+        print(json.dumps(cfg.get(a.key)))
+        return 0
+    allowed = {"graphics_mode": set(GRAPHICS_MODES), "internal_resolution": None}
+    if a.key not in allowed:
+        return result({"ok": False, "errors": [f"unsupported key {a.key}"]}, 2)
+    if allowed[a.key] and a.value not in allowed[a.key]:
+        return result({"ok": False, "errors": [f"{a.key} must be one of {sorted(allowed[a.key])}"]}, 2)
+    if a.key == "internal_resolution" and not re.fullmatch(r"(native|\d{1,2}x|720p|1080p|1440p|4k)", a.value):
+        return result({"ok": False, "errors": ["internal_resolution: native, Nx, 720p, 1080p, 1440p or 4k"]}, 2)
+    cfg[a.key] = a.value
+    save_config(cfg)
+    return result({"ok": True, a.key: a.value})
+
+
+def cmd_profile(a) -> int:
+    cfg = load_config()
+    if a.op == "list":
+        print(json.dumps({"active": cfg["profile"], "profiles": cfg["profiles"]}))
+        return 0
+    name = (a.name or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9 _-]{1,24}", name):
+        return result({"ok": False, "errors": ["profile names: 1-24 letters, digits, space, _ or -"]}, 2)
+    if a.op == "add" and name not in cfg["profiles"]:
+        cfg["profiles"].append(name)
+    if a.op == "use":
+        if name not in cfg["profiles"]:
+            return result({"ok": False, "errors": [f"no profile {name}"]}, 1)
+        cfg["profile"] = name
+    if a.op == "remove":
+        # Only unregisters the profile; its save folder is left on disk untouched.
+        if name == "default" or name not in cfg["profiles"]:
+            return result({"ok": False, "errors": ["cannot remove that profile"]}, 1)
+        cfg["profiles"].remove(name)
+        if cfg["profile"] == name:
+            cfg["profile"] = "default"
+    save_config(cfg)
+    return result({"ok": True, "active": cfg["profile"], "profiles": cfg["profiles"]})
+
+
+def cmd_diagnostics(_a) -> int:
+    def ver(cmd):
+        try:
+            return subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace",
+                                  timeout=20).stdout.splitlines()[0]
+        except Exception as e:  # report, don't fail
+            return f"unavailable ({e.__class__.__name__})"
+    free = shutil.disk_usage(ROOT).free
+    crashes = sorted(CRASHES.glob("*.json"), reverse=True)[:10] if CRASHES.is_dir() else []
+    out = {
+        "root": str(ROOT), "python": sys.version.split()[0],
+        "gcc": ver([str(MINGW_BIN / "gcc.exe"), "--version"]),
+        "cmake": ver([str(MINGW_BIN / "cmake.exe"), "--version"]),
+        "git": ver([shutil.which("git") or r"C:\Program Files\Git\cmd\git.exe", "--version"]),
+        "disk_free_gb": round(free / 2**30, 1),
+        "crashes": [{"file": c.name, **{k: v for k, v in json.loads(c.read_text(encoding="utf-8")).items()
+                                         if k in ("game", "exit_hex", "seconds")}} for c in crashes],
+        "logs": winpath(ROOT / "local" / "reports"),
+    }
+    print(json.dumps(out, indent=2))
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status").set_defaults(fn=cmd_status)
+    p = sub.add_parser("import-bios"); p.add_argument("path"); p.set_defaults(fn=cmd_import_bios)
+    p = sub.add_parser("import-disc"); p.add_argument("game", choices=GAMES); p.add_argument("cue")
+    p.set_defaults(fn=cmd_import_disc)
+    p = sub.add_parser("build"); p.add_argument("game", choices=GAMES); p.add_argument("--repair", action="store_true")
+    p.set_defaults(fn=cmd_build)
+    p = sub.add_parser("launch"); p.add_argument("game", choices=GAMES); p.add_argument("--wait", action="store_true")
+    p.set_defaults(fn=cmd_launch)
+    p = sub.add_parser("config"); p.add_argument("op", choices=["get", "set"]); p.add_argument("key")
+    p.add_argument("value", nargs="?"); p.set_defaults(fn=cmd_config)
+    p = sub.add_parser("profile"); p.add_argument("op", choices=["list", "add", "use", "remove"]); p.add_argument("name", nargs="?")
+    p.set_defaults(fn=cmd_profile)
+    sub.add_parser("diagnostics").set_defaults(fn=cmd_diagnostics)
+    a = ap.parse_args()
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

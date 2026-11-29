@@ -4,3 +4,6 @@
 [submodule "games/tenchu2"]
 	path = games/tenchu2
 	url = https://github.com/alexbeavs-ps1-ports/tenchu-2-birth-of-the-stealth-assassins-recomp.git
+[submodule "third_party/imgui"]
+	path = third_party/imgui
+	url = https://github.com/ocornut/imgui.git

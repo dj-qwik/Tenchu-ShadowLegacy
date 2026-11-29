@@ -2,6 +2,17 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.3.0] — 2026-11-29 — Phase 3 checkpoint: Shadow Legacy launcher
+### Added
+- `launcher/`: ShadowLegacy.exe (C++20, SDL2, OpenGL 3.3, Dear ImGui v1.93.0 pinned at
+  `third_party/imgui`). Pages: Games, per-game setup, Settings (Classic/Enhanced, internal
+  resolution, profiles), Saves (list, open, back up), Diagnostics (toolchain, disk, crashes,
+  logs), Credits & Legal. Procedural ink/moon/castle/torii scenery; Windows fonts at runtime.
+- `tools/shadow.py`: orchestration CLI (status, import-bios, import-disc, build/repair, launch,
+  config, profiles, diagnostics) with a streamed progress protocol and crash reports.
+- `tools/launcher_e2e.py`: launcher → CLI → game end-to-end test (clean exit and crash paths).
+- `scripts/build_launcher.sh`, `scripts/launch.ps1`.
+
 ## [0.2.0] — 2026-11-29 — Phase 2 checkpoint: Tenchu 2 builds and runs natively
 ### Added
 - `games/tenchu2` submodule (upstream T2 recomp @dab97c4; same framework pins as Tenchu 1).

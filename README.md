@@ -22,6 +22,13 @@ one launcher:
 This project never ships or downloads game data or BIOS files. Native game code is generated
 locally on your PC from your own disc.
 
+## The launcher (developer build)
+After building (see [BUILD.md](BUILD.md)):
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\launch.ps1
+```
+Import your BIOS and disc(s), build each game locally, then play — all from one window.
+
 ## Verify your dumps
 ```powershell
 python tools/verify_inputs.py --cue "path\to\game.cue" --bios "path\to\scph1001.bin"

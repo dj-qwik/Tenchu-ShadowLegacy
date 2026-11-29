@@ -87,5 +87,15 @@ cd games/tenchu2; & $m -l ../../scripts/msys.sh python3 psxrecomp/psxrecomp_cli.
 Output: `local/b/tenchu2-RelWithDebInfo/tenchu_2_birth_of_the_stealth_assassins.exe`.
 Play: `powershell -ExecutionPolicy Bypass -File scripts\play_tenchu2.ps1` (or `scripts\play.ps1 -Game tenchu2`).
 
+## Launcher (verified 2026-11-29)
+```powershell
+git submodule update --init third_party/imgui
+& $m -l scripts/build_launcher.sh            # -> local/b/launcher/ShadowLegacy.exe (~4 MB, ~1 min)
+powershell -ExecutionPolicy Bypass -File scripts\launch.ps1
+```
+The launcher drives `tools/shadow.py`, which you can also use directly, e.g.
+`C:\msys64\mingw64\bin\python3.exe -I tools\shadow.py status`.
+First-run flow in the launcher: Import BIOS → Import Disc (per game, verified) → Build → Play.
+
 The framework lives inside each title repo (`games/<id>/psxrecomp`), the layout upstream's CLI and
 `game.toml` paths assume. Both titles pin the same framework commit.

@@ -36,6 +36,16 @@ presses; a held `set_input` + `clear_input` pair is more reliable. Every screens
 guest frame number. These are smoke tests, not frame-exact deterministic replays. Pad buttons use the PS1 inverted mask (0 = pressed): Start 0xFFF7,
 Cross 0xBFFF, Square 0x7FFF, Up 0xFFEF, Right 0xFFDF, Down 0xFFBF.
 
+## Launcher tests
+```powershell
+C:\msys64\mingw64\bin\python3.exe -I tools\launcher_e2e.py tenchu1 --end quit   # clean session
+C:\msys64\mingw64\bin\python3.exe -I tools\launcher_e2e.py tenchu2 --end kill   # crash reporting
+local\b\launcher\ShadowLegacy.exe --screenshot local\reports\launcher\shots\games.png --page games
+```
+(`--page`: games, game:tenchu1, game:tenchu2, settings, saves, diagnostics, about; needs
+`C:\msys64\mingw64\bin` on PATH.) A `kill` run writes a crash report: move it out of
+`local/launcher/crashes/` afterwards so Diagnostics isn't polluted by simulated crashes.
+
 ## Results log
 | Date | Commit | Test | Level | Result | Evidence |
 |---|---|---|---|---|---|
@@ -56,5 +66,12 @@ Cross 0xBFFF, Square 0x7FFF, Up 0xFFEF, Right 0xFFDF, Down 0xFFBF.
 | 2026-11-29 | same | T2 boot_gate 150 s, 2× | A | PASS — RTX 4050; BIOS → game entry at frame 641; FMVs; 0 underruns | `local/reports/tenchu2/boot1` |
 | 2026-11-29 | same | T2 `tenchu2_story_start.json` | A | PASS — prologue, mission select, cutscene, Training Course gameplay with movement; 0 underruns | `local/reports/tenchu2/story2` |
 | 2026-11-29 | same | T2 `tenchu2_mission_editor.json` (frame-timed) | A | PASS — Mission Editor → Run Mission → Custom Missions → briefing → mission plays; timer 0:11→0:35 over 24 s wall; 0 underruns | `local/reports/tenchu2/editor8` |
+| 2026-11-29 | launcher 0.3.0-dev | `shadow.py` import-bios, import-disc ×2 (+ wrong-disc rejection), config validation, profile add/remove, status, diagnostics | A | PASS — T2 disc offered as T1 rejected with a clear message; invalid graphics_mode refused | session log |
+| 2026-11-29 | same | `shadow.py build tenchu2` (incremental) streams `@@progress` and `@@result` | A | PASS — 13 s | session log |
+| 2026-11-29 | same | Launcher build (MSYS2 GCC 16.2, ImGui v1.93.0, SDL2) | B | PASS | `local/reports/launcher/build.log` |
+| 2026-11-29 | same | Launcher `--screenshot` of all 6 pages | A | PASS — reviewed visually (kanji, fonts, theme, real save files listed) | `local/reports/launcher/shots/` |
+| 2026-11-29 | same | `tools/launcher_e2e.py tenchu1 --end quit` | A | PASS — game up in 1.3 s, frame captured, clean exit recorded ok:true | `local/reports/launcher/e2e/tenchu1_quit.json` |
+| 2026-11-29 | same | `tools/launcher_e2e.py tenchu2 --end kill` | A | PASS — forced kill reported ok:false with crash report written | `local/reports/launcher/e2e/tenchu2_kill.json` |
+| 2026-11-29 | same | Classic mode → runtime "internal resolution Native … 1x" | A | PASS | `local/launcher/last_run_tenchu1.log` |
 | 2026-11-29 | DuckStation 0.1.11894 | Reference emulator boots T1 disc (portable mode) | A | PASS — reached Activision FMV at 30 s | session log |
 | 2026-11-29 | psxrecomp 578bd3b | Recompiler ctest | A | PARTIAL — 370/393 pass, 5 fail, 18 not run (see KI-005); executed in this run, no cache | `local/reports/rc_ctest.log` |

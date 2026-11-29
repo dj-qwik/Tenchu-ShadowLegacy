@@ -30,7 +30,7 @@ a first mission is playable (request at that point). Known issues logged.
 ## Phase 2 — Tenchu 2 native Windows build
 Same steps/criteria as Phase 1 for SLUS-00939 (plus: reach the mission editor menu).
 
-## Phase 3 — Unification
+## Phase 3 — Unification  (automated criteria met 2026-11-29; user walkthrough pending)
 Shadow Legacy launcher: game selection, per-game pages, disc import/verify/generate/build/repair,
 shared config + controller services, separate saves/profiles, diagnostics & crash logs.
 Acceptance: fresh install → import either game alone → build → launch from launcher (**A**),

@@ -44,7 +44,8 @@ Tenchu-ShadowLegacy/            (this repo, MIT for our files)
 │     ├─ psxrecomp              nested submodule @ 578bd3b (same pin as Tenchu 1, + rbengine @ b29bdde)
 │     └─ recomp-ui              nested submodule @ 5302f1f
 ├─ patches/common               our MIT patch layer injected via CMAKE_PROJECT_INCLUDE (e.g. GPU preference)
-├─ launcher/                    our Shadow Legacy launcher (MIT), C++20
+├─ launcher/                    our Shadow Legacy launcher (MIT), C++20 — Phase 3: added
+├─ third_party/imgui            submodule, Dear ImGui v1.93.0 (MIT)
 ├─ patches/<game>/              our game-specific compatibility & enhancement modules
 ├─ tools/                       MIT Python tools: verify_inputs, check_repo_clean, …
 └─ local/ (ignored)             user discs/BIOS links, generated C, builds, saves, reports
@@ -67,6 +68,28 @@ submodule, keeping the upstream commit as the fork base.
   Classic = native res, 4:3, original timing (default, the fidelity baseline);
   Enhanced = internal-res scaling, widescreen, texture filtering, validated 60 FPS;
   Remastered = HD texture packs + advanced passes. See `RENDERER.md`.
+
+## 3b. Launcher (Phase 3, implemented)
+```
+ShadowLegacy.exe (C++20, SDL2 + OpenGL 3.3 + Dear ImGui v1.93.0, MIT)
+   │  UI only: pages, theme, task panel. Spawns the CLI and parses its stream.
+   ▼
+tools/shadow.py (Python, MIT) — the single source of truth for actions
+   status · import-bios · import-disc · build [--repair] · launch [--wait]
+   config get|set · profile list|add|use|remove · diagnostics
+   │  streams log lines + "@@progress <stage> <pct>" + "@@result <json>"
+   ▼
+verify_inputs.py · psxrecomp_cli.py generate · cmake/ninja (MSYS2) · game exe
+```
+- State: `local/launcher/config.json` (BIOS path, registered discs + verification record, profile,
+  graphics mode, internal resolution, last session per game); crash reports in
+  `local/launcher/crashes/`; per-run game log `local/launcher/last_run_<game>.log`.
+- Profiles: `default` → `local/saves/<game>`; others → `local/saves/profiles/<name>/<game>`.
+- Graphics modes: Classic → `PSX_INTERNAL_RESOLUTION=native`; Enhanced → configured value
+  (default 2x); Remastered shown as planned.
+- Art: all scenery drawn procedurally; fonts loaded from the user's Windows install at runtime.
+- Test hooks: `--screenshot <png> --page <p>` (render + exit), `--auto play:<game>
+  --exit-after-task` (drives the real launch path).
 
 ## 4. Owned-input pipeline (per game, on the player's PC)
 1. Import CUE → `verify_inputs` (serial, hashes, sectors, filesystem, boot EXE, track count).

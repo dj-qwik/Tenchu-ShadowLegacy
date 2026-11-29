@@ -1,6 +1,21 @@
 # Progress
 
-_Last updated: 2026-11-29 (session 1). Phases 1 and 2: automated criteria met; manual play tests pending._
+_Last updated: 2026-11-29 (session 1). Phase 3 launcher: automated criteria met; user walkthrough pending. Phases 1–2 manual play tests pending._
+
+## Phase 3 — Unification (launcher + shared configuration)
+
+| Criterion | Status | Level | Evidence |
+|---|---|---|---|
+| One launcher for both games: game selection, per-game pages | Done | A | `local/reports/launcher/shots/` |
+| Disc import + verification per game (rejects the wrong disc), BIOS import | Done | A | TESTING.md |
+| Local generate/build and Repair (clean regenerate + rebuild) with streamed progress | Done (build path verified; full repair not re-run) | A | TESTING.md |
+| Shared configuration: graphics mode Classic/Enhanced, internal resolution | Done — Classic verified to pass native | A | TESTING.md |
+| Separate profiles with separate saves; save listing and backup | Done (UI); backup not exercised | A/U | Saves page shot |
+| Launch either game from the launcher; session + exit recorded | Done | A | `launcher_e2e.py` ×2 |
+| Crash reporting + diagnostics page | Done | A | `tenchu2_kill.json` |
+| Premium Japanese dark-fantasy look (original art, no copyrighted assets) | First pass | — | screenshots; user feedback wanted |
+| **User walkthrough of the launcher** | **Pending — user** | M | — |
+| Deferred: shared controller config (Phase 5), mods/texture packs (Phase 6/7), updates/rollback (Phase 7) | — | — | KI-015 |
 
 ## Phase 2 — Tenchu 2 native Windows build
 
@@ -30,7 +45,8 @@ _Last updated: 2026-11-29 (session 1). Phases 1 and 2: automated criteria met; m
 Disc/BIOS verification, upstream evaluation (PSXRecomp), licensing, toolchain, repo hygiene, docs.
 
 ## Next steps
-1. User: play Tenchu 2 (`scripts\play_tenchu2.ps1`) and finish Tenchu 1 mission 1 + a save/load.
-2. Confirm the Japanese prologue text in Tenchu 2 against DuckStation (KI-013).
-3. Phase 3: Shadow Legacy launcher (game selection, import/verify/generate/build, shared config).
-4. KI-011 overlay interpreter fallback investigation (performance headroom for Phase 5).
+1. User: try the launcher (`scripts\launch.ps1`), play both games from it, and give design feedback.
+2. User: finish Tenchu 1 mission 1 + a save/load; play Tenchu 2.
+3. Confirm the Japanese prologue text in Tenchu 2 against DuckStation (KI-013).
+4. Phase 4 (fidelity): mission-by-mission coverage, saves, Tenchu 2 editor create/save/load,
+   deterministic replays; KI-011 overlay interpreter fallback investigation.
