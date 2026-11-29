@@ -2,6 +2,18 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.3.1] — 2026-11-29 — Launcher redesign to the approved mockup
+### Changed
+- Layout rebuilt on a 1672×941 design canvas, scaled to any window: brush-calligraphy 天誅 +
+  TENCHU / SHADOW LEGACY / THE RECOMPILED COLLECTION lockup; left stone nav panel with vector
+  icons, a red brush-stroke highlight, and Exit; full-bleed art cards in ornate gold frames
+  with Continue/Details; feature badges (Native Build, 4K/HD, Enhanced, Remastered); studio
+  logo; build/profile footer. Content pages use a compact lockup and a framed panel.
+- Different background art per page (home, each game's details, settings, saves, diagnostics, credits).
+### Added
+- `launcher/art/` (processed art + manifest), `tools/prepare_art.py`, stb_image (pinned).
+- Procedural fallback is kept when art is missing.
+
 ## [0.3.0] — 2026-11-29 — Phase 3 checkpoint: Shadow Legacy launcher
 ### Added
 - `launcher/`: ShadowLegacy.exe (C++20, SDL2, OpenGL 3.3, Dear ImGui v1.93.0 pinned at

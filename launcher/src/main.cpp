@@ -9,6 +9,7 @@
 #include <SDL_opengl.h>
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -82,7 +83,7 @@ static bool write_png(const char* path, int w, int h, const std::vector<unsigned
 int main(int argc, char** argv) {
     std::string shot, page = "games", auto_action;
     bool exit_after_task = false;
-    int frames = 90, win_w = 1360, win_h = 800;
+    int frames = 90, win_w = 1672, win_h = 941;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--screenshot") && i + 1 < argc) shot = argv[++i];
         else if (!strcmp(argv[i], "--auto") && i + 1 < argc) auto_action = argv[++i];
@@ -105,7 +106,15 @@ int main(int argc, char** argv) {
     SDL_Window* win = SDL_CreateWindow("TENCHU: SHADOW LEGACY", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                        win_w, win_h, flags);
     if (!win) { MessageBoxA(nullptr, SDL_GetError(), "Shadow Legacy", MB_ICONERROR); return 1; }
-    SDL_SetWindowMinimumSize(win, 1180, 720);
+    SDL_SetWindowMinimumSize(win, 1280, 720);
+    if (shot.empty()) {  // fit the design size to the usable desktop area
+        SDL_Rect usable;
+        if (SDL_GetDisplayUsableBounds(0, &usable) == 0 && (usable.w < win_w + 40 || usable.h < win_h + 60)) {
+            float k = std::min((usable.w - 40) / (float)win_w, (usable.h - 60) / (float)win_h);
+            SDL_SetWindowSize(win, (int)(win_w * k), (int)(win_h * k));
+            SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        }
+    }
     SDL_GLContext gl = SDL_GL_CreateContext(win);
     SDL_GL_MakeCurrent(win, gl);
     SDL_GL_SetSwapInterval(1);
@@ -121,7 +130,7 @@ int main(int argc, char** argv) {
     ImGui_ImplOpenGL3_Init("#version 330");
 
     Env env = locate_env(argv[0]);
-    App app(env, fonts);
+    App app(env, fonts, load_art(env.root));
     if (page.rfind("game:", 0) == 0) app.set_page(Page::Game, page.substr(5));
     else if (page == "settings") app.set_page(Page::Settings);
     else if (page == "saves") app.set_page(Page::Saves);
@@ -160,6 +169,7 @@ int main(int argc, char** argv) {
         glClearColor(0.04f, 0.035f, 0.05f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        if (app.quit_requested()) quit = true;
         if (exit_after_task && app.task_done()) {
             fprintf(stdout, "task result: %s\n", app.last_result().c_str());
             fflush(stdout);

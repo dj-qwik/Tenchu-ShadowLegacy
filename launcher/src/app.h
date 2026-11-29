@@ -3,6 +3,7 @@
 #pragma once
 #include <string>
 
+#include "art.h"
 #include "json.h"
 #include "runner.h"
 #include "theme.h"
@@ -11,11 +12,12 @@ enum class Page { Games, Game, Settings, Saves, Diagnostics, About };
 
 class App {
 public:
-    explicit App(const Env& env, theme::Fonts fonts);
+    App(const Env& env, theme::Fonts fonts, Art art);
     void frame(float t);                         // draw one UI frame
     void set_page(Page p, const std::string& game = "");
     void refresh();                              // reload status from shadow.py
     bool wants_low_power() const { return !task_.running(); }
+    bool quit_requested() const { return quit_; }
     // Test hook: "play:<id>" | "build:<id>" | "repair:<id>". Returns false if unknown.
     bool run_action(const std::string& action);
     bool task_running() const { return task_.running(); }
@@ -23,17 +25,25 @@ public:
     std::string last_result() const { return last_result_; }
 
 private:
-    void nav(float x, float y, float h);
-    void header(float x, float y, float w);
-    void page_games(float x, float y, float w, float h);
-    void page_game(float x, float y, float w, float h);
-    void page_settings(float x, float y, float w, float h);
-    void page_saves(float x, float y, float w, float h);
-    void page_diagnostics(float x, float y, float w, float h);
-    void page_about(float x, float y, float w, float h);
-    void task_panel(float x, float y, float w, float h);
-    void game_card(const JVal& g, float x, float y, float w, float h);
-    bool primary_button(const char* label, ImVec2 size, bool enabled = true);
+    // Layout: positions are authored on a 1672x941 reference canvas and scaled to the window.
+    ImVec2 P(float x, float y) const { return ImVec2(o_.x + x * s_, o_.y + y * s_); }
+    float S(float v) const { return v * s_; }
+
+    void background(ImDrawList* dl, ImVec2 vo, ImVec2 vs, float t);
+    void title_block(ImDrawList* dl, bool compact);
+    void nav(ImDrawList* dl);
+    void footer(ImDrawList* dl);
+    void badges(ImDrawList* dl);
+    void page_games();
+    void page_game(ImVec2 a, ImVec2 b);
+    void page_settings(ImVec2 a, ImVec2 b);
+    void page_saves(ImVec2 a, ImVec2 b);
+    void page_diagnostics(ImVec2 a, ImVec2 b);
+    void page_about(ImVec2 a, ImVec2 b);
+    void task_panel(ImVec2 a, ImVec2 b);
+    void game_card(const JVal& g, ImVec2 a, ImVec2 b);
+    bool primary_button(const char* label, ImVec2 size, bool enabled = true, bool play_glyph = false);
+    bool outline_button(const char* label, ImVec2 size, bool enabled = true);
     void start_task(const std::string& title, const std::string& args);
     void action_import_disc(const std::string& game);
     void action_import_bios();
@@ -44,6 +54,7 @@ private:
 
     Env env_;
     theme::Fonts f_;
+    Art art_;
     JVal status_, diag_;
     Task task_;
     Page page_ = Page::Games;
@@ -53,5 +64,8 @@ private:
     char new_profile_[32] = {};
     bool diag_loaded_ = false;
     bool task_done_ = false;
+    bool quit_ = false;
     std::string last_result_;
+    ImVec2 o_{0, 0};
+    float s_ = 1.0f;
 };

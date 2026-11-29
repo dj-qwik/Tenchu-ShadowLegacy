@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "backgrounds": [
+    "bg_home_1.jpg"
+  ],
+  "pages": {
+    "game:tenchu1": "bg_game_tenchu1.jpg",
+    "game:tenchu2": "bg_game_tenchu2.jpg",
+    "settings": "bg_settings.jpg",
+    "saves": "bg_saves.jpg",
+    "diagnostics": "bg_diagnostics.jpg",
+    "about": "bg_about.jpg"
+  },
+  "cards": {
+    "tenchu1": "card_tenchu1.jpg",
+    "tenchu2": "card_tenchu2.jpg"
+  },
+  "rotate": false,
+  "logo": "logo_tenchu.png",
+  "studio": "studio_logo.png"
+}

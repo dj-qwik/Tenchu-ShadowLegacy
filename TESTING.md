@@ -73,5 +73,7 @@ local\b\launcher\ShadowLegacy.exe --screenshot local\reports\launcher\shots\game
 | 2026-11-29 | same | `tools/launcher_e2e.py tenchu1 --end quit` | A | PASS — game up in 1.3 s, frame captured, clean exit recorded ok:true | `local/reports/launcher/e2e/tenchu1_quit.json` |
 | 2026-11-29 | same | `tools/launcher_e2e.py tenchu2 --end kill` | A | PASS — forced kill reported ok:false with crash report written | `local/reports/launcher/e2e/tenchu2_kill.json` |
 | 2026-11-29 | same | Classic mode → runtime "internal resolution Native … 1x" | A | PASS | `local/launcher/last_run_tenchu1.log` |
+| 2026-11-29 | launcher 0.3.1-dev (redesign) | Screenshots of all pages at 1672×941, plus Games at 1280×720 and without art | A | PASS — reviewed; blended against the mockup to check alignment | `local/reports/launcher/shots/final_*`, `v2_overlay.png` |
+| 2026-11-29 | same | `launcher_e2e.py tenchu2 --end quit` / `tenchu1 --end kill` | A | PASS / PASS | `local/reports/launcher/e2e/` |
 | 2026-11-29 | DuckStation 0.1.11894 | Reference emulator boots T1 disc (portable mode) | A | PASS — reached Activision FMV at 30 s | session log |
 | 2026-11-29 | psxrecomp 578bd3b | Recompiler ctest | A | PARTIAL — 370/393 pass, 5 fail, 18 not run (see KI-005); executed in this run, no cache | `local/reports/rc_ctest.log` |

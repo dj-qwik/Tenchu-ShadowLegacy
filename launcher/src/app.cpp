@@ -16,15 +16,15 @@
 #include "imgui_internal.h"  // ImTextCharFromUtf8
 
 namespace fs = std::filesystem;
+using namespace theme;
+
+static const char* kVersion = "0.3.1-dev";
+static const float kRefW = 1672.0f, kRefH = 941.0f;  // design canvas (the approved mockup)
 
 static std::string u8(const fs::path& p) {
     auto s = p.u8string();
     return std::string(s.begin(), s.end());
 }
-using namespace theme;
-
-static const char* kVersion = "0.3.0-dev";
-
 static std::wstring W(const std::string& s) {
     int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
     std::wstring w(n ? n - 1 : 0, L'\0');
@@ -38,6 +38,7 @@ static std::string U(const std::wstring& w) {
     return s;
 }
 static std::string quote(const std::string& s) { return "\"" + s + "\""; }
+static ImVec4 C4(ImU32 c) { return ImGui::ColorConvertU32ToFloat4(c); }
 
 static bool open_file_dialog(const wchar_t* title, const wchar_t* filter, std::string& out) {
     wchar_t file[MAX_PATH * 4] = {};
@@ -53,7 +54,18 @@ static bool open_file_dialog(const wchar_t* title, const wchar_t* filter, std::s
     return true;
 }
 
-App::App(const Env& env, Fonts fonts) : env_(env), f_(fonts) { refresh(); }
+// Text with a soft dark drop shadow (readable over artwork).
+static void shadow_text(ImDrawList* dl, ImFont* f, float size, ImVec2 p, ImU32 col, const char* t,
+                        float wrap = 0.0f) {
+    for (int i = 0; i < 4; ++i) {
+        float dx = (i % 2 ? 1.5f : -1.0f) * size * 0.04f, dy = (i < 2 ? 1.8f : 0.8f) * size * 0.04f;
+        dl->AddText(f, size, ImVec2(p.x + dx, p.y + dy), IM_COL32(0, 0, 0, 120), t, nullptr, wrap);
+    }
+    dl->AddText(f, size, p, col, t, nullptr, wrap);
+}
+static float text_w(ImFont* f, float size, const char* t) { return f->CalcTextSizeA(size, 1e9f, 0, t).x; }
+
+App::App(const Env& env, Fonts fonts, Art art) : env_(env), f_(fonts), art_(std::move(art)) { refresh(); }
 
 void App::refresh() {
     std::string out;
@@ -126,34 +138,250 @@ void App::open_path(const std::string& path) {
     ShellExecuteW(nullptr, L"open", W(path).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
 
-bool App::primary_button(const char* label, ImVec2 size, bool enabled) {
+bool App::primary_button(const char* label, ImVec2 size, bool enabled, bool play_glyph) {
     ImGui::BeginDisabled(!enabled);
-    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(kCrimson));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::ColorConvertU32ToFloat4(kCrimsonHi));
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImGui::ColorConvertU32ToFloat4(IM_COL32(120, 20, 28, 255)));
-    ImGui::PushStyleColor(ImGuiCol_Border, ImGui::ColorConvertU32ToFloat4(kGold));
-    ImGui::PushFont(f_.serif_b, 20.0f);
-    bool r = ImGui::Button(label, size);
-    ImGui::PopFont();
-    ImGui::PopStyleColor(4);
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    bool r = ImGui::InvisibleButton(label, size);
+    bool hov = ImGui::IsItemHovered(), act = ImGui::IsItemActive();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImU32 top = act ? IM_COL32(150, 20, 26, 255) : hov ? IM_COL32(214, 38, 44, 255) : IM_COL32(196, 28, 34, 255);
+    ImU32 bot = act ? IM_COL32(110, 12, 18, 255) : IM_COL32(132, 14, 20, 255);
+    if (!enabled) { top = IM_COL32(90, 40, 40, 200); bot = IM_COL32(60, 26, 28, 200); }
+    ImVec2 q(p.x + size.x, p.y + size.y);
+    dl->AddRectFilledMultiColor(p, q, top, top, bot, bot);
+    dl->AddRect(p, q, IM_COL32(230, 80, 80, 120), 0, 0, 1.0f);
+    float fs = size.y * 0.46f;
+    float tw = text_w(f_.serif_b, fs, label) + (play_glyph ? fs * 0.9f : 0);
+    float x = p.x + (size.x - tw) * 0.5f, y = p.y + (size.y - fs) * 0.5f - fs * 0.04f;
+    if (play_glyph) {
+        float h = fs * 0.62f;
+        dl->AddTriangleFilled(ImVec2(x, y + fs * 0.2f), ImVec2(x, y + fs * 0.2f + h), ImVec2(x + h * 0.85f, y + fs * 0.2f + h * 0.5f),
+                              IM_COL32(255, 244, 236, 255));
+        x += fs * 0.9f;
+    }
+    dl->AddText(f_.serif_b, fs, ImVec2(x, y), IM_COL32(255, 244, 236, 255), label);
     ImGui::EndDisabled();
-    return r;
+    return r && enabled;
+}
+
+bool App::outline_button(const char* label, ImVec2 size, bool enabled) {
+    ImGui::BeginDisabled(!enabled);
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    bool r = ImGui::InvisibleButton(label, size);
+    bool hov = ImGui::IsItemHovered();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 q(p.x + size.x, p.y + size.y);
+    dl->AddRectFilled(p, q, hov ? IM_COL32(40, 30, 26, 200) : IM_COL32(8, 7, 9, 170));
+    dl->AddRect(p, q, hov ? IM_COL32(220, 190, 140, 255) : IM_COL32(200, 190, 170, 200), 0, 0, 1.2f);
+    float fs = size.y * 0.42f;
+    float tw = text_w(f_.ui, fs, label);
+    dl->AddText(f_.ui, fs, ImVec2(p.x + (size.x - tw) * 0.5f, p.y + (size.y - fs) * 0.5f - fs * 0.06f),
+                IM_COL32(240, 232, 220, 255), label);
+    ImGui::EndDisabled();
+    return r && enabled;
 }
 
 // ---------------------------------------------------------------- frame
+static const char* page_key(Page p) {
+    switch (p) {
+        case Page::Games: return "games";
+        case Page::Game: return "game";
+        case Page::Settings: return "settings";
+        case Page::Saves: return "saves";
+        case Page::Diagnostics: return "diagnostics";
+        case Page::About: return "about";
+    }
+    return "games";
+}
+
+void App::background(ImDrawList* dl, ImVec2 vo, ImVec2 vs, float t) {
+    std::string key = page_key(page_);
+    if (page_ == Page::Game && !game_id_.empty() && art_.pages.count("game:" + game_id_)) key = "game:" + game_id_;
+    const Texture& bg = art_.background(key);
+    if (bg) {
+        auto fx = art_.focus_x.find(key);
+        draw_cover(dl, bg, vo, ImVec2(vo.x + vs.x, vo.y + vs.y), IM_COL32_WHITE,
+                   fx != art_.focus_x.end() ? fx->second : 0.5f, 0.5f);
+        // Legibility: darken toward the bottom (cards, badges) and the edges.
+        dl->AddRectFilledMultiColor(ImVec2(vo.x, vo.y + vs.y * 0.40f), ImVec2(vo.x + vs.x, vo.y + vs.y),
+                                    IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 190),
+                                    IM_COL32(0, 0, 0, 190));
+        dl->AddRectFilledMultiColor(vo, ImVec2(vo.x + vs.x, vo.y + vs.y * 0.18f), IM_COL32(0, 0, 0, 90),
+                                    IM_COL32(0, 0, 0, 90), IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 0));
+        float v = vs.x * 0.22f;
+        dl->AddRectFilledMultiColor(vo, ImVec2(vo.x + v, vo.y + vs.y), IM_COL32(0, 0, 0, 120), IM_COL32(0, 0, 0, 0),
+                                    IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 120));
+    } else {
+        draw_background(dl, vo, vs, t);  // procedural fallback (no art installed)
+    }
+}
+
+void App::title_block(ImDrawList* dl, bool compact) {
+    const float cx = 836.0f;
+    if (compact) {  // content pages: smaller lockup so the panel gets the room
+        for (int i = 0; i < 8; ++i) {
+            float k = 1.0f - i / 8.0f;
+            dl->AddEllipseFilled(P(cx, 120), ImVec2(S(260 * k + 30), S(115 * k + 15)), IM_COL32(0, 0, 0, 14), 0, 48);
+        }
+        if (art_.logo) {
+            draw_contain(dl, art_.logo, P(cx - 98, 15), P(cx + 102, 117), IM_COL32(0, 0, 0, 150));
+            draw_contain(dl, art_.logo, P(cx - 100, 12), P(cx + 100, 114));
+        }
+        float fs = S(62), sp = S(4);
+        float w = text_spaced_width(f_.serif_b, fs, "TENCHU", sp);
+        ImVec2 p(P(cx, 0).x - w * 0.5f, P(0, 112).y);
+        text_spaced(dl, f_.serif_b, fs, ImVec2(p.x + S(2), p.y + S(3)), IM_COL32(0, 0, 0, 170), "TENCHU", sp);
+        text_spaced(dl, f_.serif_b, fs, p, IM_COL32(232, 228, 222, 255), "TENCHU", sp);
+        fs = S(32); sp = S(2);
+        w = text_spaced_width(f_.serif_b, fs, "SHADOW LEGACY", sp);
+        p = ImVec2(P(cx, 0).x - w * 0.5f, P(0, 174).y);
+        for (int k = 0; k < 8; ++k) {
+            float ang = k * 0.785f;
+            text_spaced(dl, f_.serif_b, fs, ImVec2(p.x + std::cos(ang) * S(1.6f), p.y + std::sin(ang) * S(1.6f)),
+                        IM_COL32(8, 4, 6, 230), "SHADOW LEGACY", sp);
+        }
+        text_spaced(dl, f_.serif_b, fs, p, IM_COL32(214, 30, 38, 255), "SHADOW LEGACY", sp);
+        fs = S(14); sp = S(3.5f);
+        w = text_spaced_width(f_.serif_b, fs, "THE RECOMPILED COLLECTION", sp);
+        p = ImVec2(P(cx, 0).x - w * 0.5f, P(0, 214).y);
+        text_spaced(dl, f_.serif_b, fs, ImVec2(p.x + 1, p.y + 2), IM_COL32(0, 0, 0, 200), "THE RECOMPILED COLLECTION", sp);
+        text_spaced(dl, f_.serif_b, fs, p, IM_COL32(236, 230, 220, 255), "THE RECOMPILED COLLECTION", sp);
+        return;
+    }
+    // soft dark halo behind the title block for legibility over busy art
+    for (int i = 0; i < 10; ++i) {
+        float k = 1.0f - i / 10.0f;
+        dl->AddEllipseFilled(P(cx, 200), ImVec2(S(380 * k + 40), S(190 * k + 20)), IM_COL32(0, 0, 0, 14), 0, 48);
+    }
+    if (art_.logo) {
+        draw_contain(dl, art_.logo, P(cx - 171, 27), P(cx + 179, 217), IM_COL32(0, 0, 0, 150));  // shadow
+        draw_contain(dl, art_.logo, P(cx - 175, 22), P(cx + 175, 212));
+    } else {
+        dl->AddCircleFilled(P(cx, 118), S(84), IM_COL32(150, 18, 24, 200), 64);
+        float fs = S(118);
+        const char* k = "天誅";
+        shadow_text(dl, f_.serif_b, fs, ImVec2(P(cx, 0).x - text_w(f_.serif_b, fs, k) * 0.5f, P(0, 52).y),
+                    IM_COL32(245, 240, 232, 255), k);
+    }
+    // TENCHU: large silver capitals
+    float fs = S(96), sp = S(6);
+    float w = text_spaced_width(f_.serif_b, fs, "TENCHU", sp);
+    ImVec2 p(P(cx, 0).x - w * 0.5f, P(0, 196).y);
+    text_spaced(dl, f_.serif_b, fs, ImVec2(p.x + S(3), p.y + S(4)), IM_COL32(0, 0, 0, 170), "TENCHU", sp);
+    text_spaced(dl, f_.serif_b, fs, p, IM_COL32(232, 228, 222, 255), "TENCHU", sp);
+    // SHADOW LEGACY: crimson
+    fs = S(52); sp = S(3);
+    w = text_spaced_width(f_.serif_b, fs, "SHADOW LEGACY", sp);
+    p = ImVec2(P(cx, 0).x - w * 0.5f, P(0, 290).y);
+    for (int k = 0; k < 8; ++k) {  // dark outline so crimson reads over red foliage
+        float ang = k * 0.785f;
+        text_spaced(dl, f_.serif_b, fs, ImVec2(p.x + std::cos(ang) * S(2.2f), p.y + std::sin(ang) * S(2.2f)),
+                    IM_COL32(8, 4, 6, 230), "SHADOW LEGACY", sp);
+    }
+    text_spaced(dl, f_.serif_b, fs, ImVec2(p.x + S(2), p.y + S(4)), IM_COL32(0, 0, 0, 160), "SHADOW LEGACY", sp);
+    text_spaced(dl, f_.serif_b, fs, p, IM_COL32(214, 30, 38, 255), "SHADOW LEGACY", sp);
+    // rule with diamond
+    float ry = P(0, 347).y;
+    dl->AddLine(ImVec2(P(cx - 290, 0).x, ry), ImVec2(P(cx - 10, 0).x, ry), IM_COL32(176, 40, 40, 220), S(1.6f));
+    dl->AddLine(ImVec2(P(cx + 10, 0).x, ry), ImVec2(P(cx + 290, 0).x, ry), IM_COL32(176, 40, 40, 220), S(1.6f));
+    ImVec2 d(P(cx, 0).x, ry);
+    dl->AddQuadFilled(ImVec2(d.x, d.y - S(5)), ImVec2(d.x + S(5), d.y), ImVec2(d.x, d.y + S(5)), ImVec2(d.x - S(5), d.y),
+                      IM_COL32(200, 160, 100, 255));
+    fs = S(21); sp = S(4.5f);
+    w = text_spaced_width(f_.serif_b, fs, "THE RECOMPILED COLLECTION", sp);
+    p = ImVec2(P(cx, 0).x - w * 0.5f, P(0, 355).y);
+    text_spaced(dl, f_.serif_b, fs, ImVec2(p.x + 1, p.y + 2), IM_COL32(0, 0, 0, 200), "THE RECOMPILED COLLECTION", sp);
+    text_spaced(dl, f_.serif_b, fs, p, IM_COL32(236, 230, 220, 255), "THE RECOMPILED COLLECTION", sp);
+}
+
+void App::nav(ImDrawList* dl) {
+    struct Item { const char* label; Icon icon; int page; };
+    const Item items[] = {{"Games", IconShuriken, (int)Page::Games},      {"Settings", IconGear, (int)Page::Settings},
+                          {"Saves", IconFolder, (int)Page::Saves},        {"Diagnostics", IconPulse, (int)Page::Diagnostics},
+                          {"Credits & Legal", IconScroll, (int)Page::About}, {"Exit", IconPower, -1}};
+    // stone panel
+    ImVec2 a = P(18, 356), b = P(300, 812);
+    dl->AddRectFilled(a, b, IM_COL32(10, 9, 11, 215), S(4));
+    dl->AddRectFilledMultiColor(a, ImVec2(b.x, a.y + S(60)), IM_COL32(40, 38, 40, 90), IM_COL32(40, 38, 40, 90),
+                                IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 0));
+    dl->AddRect(a, b, IM_COL32(70, 64, 60, 160), S(4), 0, 1.0f);
+    for (int i = 0; i < 6; ++i) {
+        const Item& it = items[i];
+        float y = 383 + i * 68.0f;
+        bool active = it.page >= 0 && ((int)page_ == it.page || (it.page == (int)Page::Games && page_ == Page::Game));
+        ImGui::SetCursorScreenPos(P(30, y));
+        ImGui::PushID(i);
+        bool clicked = ImGui::InvisibleButton("nav", ImVec2(S(250), S(50)));
+        bool hov = ImGui::IsItemHovered();
+        ImGui::PopID();
+        if (clicked) {
+            if (it.page < 0) quit_ = true;
+            else set_page((Page)it.page);
+        }
+        if (active) brush_stroke(dl, P(18, y - 2), P(308, y + 52), 3.0f + i);
+        ImU32 col = active ? IM_COL32(255, 248, 240, 255) : hov ? IM_COL32(255, 248, 240, 255) : IM_COL32(226, 220, 210, 235);
+        ImU32 icol = active ? IM_COL32(255, 248, 240, 255) : IM_COL32(200, 194, 184, 220);
+        icon(dl, it.icon, P(72, y + 25), S(16), icol, active ? IM_COL32(170, 24, 30, 255) : IM_COL32(12, 10, 12, 255));
+        shadow_text(dl, f_.serif, S(23), P(112, y + 12), col, it.label);
+    }
+}
+
+void App::footer(ImDrawList* dl) {
+    char buf[96];
+    snprintf(buf, sizeof(buf), "Build v%s", kVersion);
+    shadow_text(dl, f_.ui, S(15), P(35, 872), IM_COL32(226, 220, 210, 230), buf);
+    snprintf(buf, sizeof(buf), "Profile: %s", status_["config"]["profile"].s("default").c_str());
+    shadow_text(dl, f_.ui, S(15), P(35, 894), IM_COL32(226, 220, 210, 230), buf);
+    if (art_.studio) {
+        draw_contain(dl, art_.studio, P(1380, 818), P(1660, 938));
+    } else {
+        const float right = P(1640, 0).x;
+        float w1 = text_w(f_.serif_b, S(24), "MONKEY BUSINESS");
+        shadow_text(dl, f_.serif_b, S(24), ImVec2(right - w1, P(0, 860).y), IM_COL32(236, 230, 220, 255), "MONKEY BUSINESS");
+        float w2 = text_spaced_width(f_.ui, S(13), "SOFTWARE", S(8));
+        text_spaced(dl, f_.ui, S(13), ImVec2(right - (w1 + w2) * 0.5f, P(0, 892).y), IM_COL32(200, 190, 175, 230),
+                    "SOFTWARE", S(8));
+    }
+}
+
+void App::badges(ImDrawList* dl) {
+    struct Badge { Icon icon; const char* label; const char* tip; bool lit; };
+    const std::string mode = status_["config"]["graphics_mode"].s("enhanced");
+    const Badge bs[] = {
+        {IconGamepad, "Native Build", "Each game is recompiled to native Windows x64 code on this PC from your own disc.", true},
+        {IconMonitor, "4K / HD", "Internal resolution up to 4K in Enhanced mode. 2x is recommended on laptop GPUs.", true},
+        {IconAtom, "Enhanced", "Enhanced presentation (higher internal resolution). Classic keeps the original look.",
+         mode == "enhanced"},
+        {IconSparkle, "Remastered", "HD assets and modern lighting: planned (Phase 6), not available yet.", false}};
+    const float xs[4] = {555, 742, 899, 1062}, ws[4] = {178, 148, 154, 176};
+    for (int i = 0; i < 4; ++i) {
+        ImVec2 a = P(xs[i], 852), b = P(xs[i] + ws[i], 908);
+        dl->AddRectFilled(a, b, IM_COL32(12, 11, 13, 190), S(3));
+        dl->AddRect(a, b, IM_COL32(80, 74, 70, 120), S(3), 0, 1.0f);
+        ImU32 c = bs[i].lit ? IM_COL32(236, 228, 214, 255) : IM_COL32(150, 144, 136, 170);
+        icon(dl, bs[i].icon, P(xs[i] + 40, 880), S(13), bs[i].lit ? IM_COL32(220, 190, 140, 255) : IM_COL32(130, 120, 110, 170));
+        dl->AddText(f_.ui, S(18.5f), P(xs[i] + 66, 868), c, bs[i].label);
+        ImGui::SetCursorScreenPos(a);
+        ImGui::PushID(100 + i);
+        if (ImGui::InvisibleButton("badge", ImVec2(b.x - a.x, b.y - a.y))) set_page(Page::Settings);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", bs[i].tip);
+        ImGui::PopID();
+    }
+}
+
 void App::frame(float t) {
     ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImVec2 o = vp->Pos, s = vp->Size;
-    ImDrawList* bg = ImGui::GetBackgroundDrawList();
-    draw_background(bg, o, s, t);
+    ImVec2 vo = vp->Pos, vs = vp->Size;
+    s_ = std::min(vs.x / kRefW, vs.y / kRefH);
+    o_ = ImVec2(vo.x + (vs.x - kRefW * s_) * 0.5f, vo.y + (vs.y - kRefH * s_) * 0.5f);
+    ImGui::GetStyle().FontScaleMain = std::max(0.75f, s_);
 
-    // task completion -> message + refresh
     if (task_.finished()) {
         task_.acknowledge();
         task_done_ = true;
         last_result_ = task_.result_json();
         JVal r;
-        if (json_parse(task_.result_json(), r) && r.type == JVal::Obj) {
+        if (json_parse(last_result_, r) && r.type == JVal::Obj) {
             message_error_ = !r["ok"].truthy();
             if (message_error_) {
                 message_ = task_.title() + " failed: ";
@@ -162,260 +390,204 @@ void App::frame(float t) {
                 if (r.has("exit_code") && !r.has("errors"))
                     message_ += "the game exited with code " + std::to_string((long long)r["exit_code"].num) + ".";
             } else {
-                message_ = task_.title() + " — done.";
+                message_ = task_.title() + " \xE2\x80\x94 done.";
             }
         } else {
             message_error_ = task_.exit_code() != 0;
-            message_ = task_.title() + (message_error_ ? " ended unexpectedly." : " — done.");
+            message_ = task_.title() + (message_error_ ? " ended unexpectedly." : " \xE2\x80\x94 done.");
         }
         refresh();
     }
 
-    ImGui::SetNextWindowPos(o);
-    ImGui::SetNextWindowSize(s);
+    ImDrawList* bgdl = ImGui::GetBackgroundDrawList();
+    background(bgdl, vo, vs, t);
+
+    ImGui::SetNextWindowPos(vo);
+    ImGui::SetNextWindowSize(vs);
     ImGui::Begin("##root", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground);
-    const float nav_w = 230.0f, head_h = 118.0f;
-    header(o.x, o.y, s.x);
-    nav(o.x, o.y + head_h, s.y - head_h);
-    float cx = o.x + nav_w + 24, cy = o.y + head_h + 8, cw = s.x - nav_w - 48;
-    float panel_h = (task_.running() || !task_.lines(1).empty()) ? 190.0f : 0.0f;
-    float ch = s.y - head_h - 32 - panel_h - (message_.empty() ? 0 : 40);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const bool home = page_ == Page::Games;
+    title_block(dl, !home);
+    nav(dl);
+    footer(dl);
+    const bool show_task = task_.running() || !task_.lines(1).empty();
+    const ImVec2 ca = P(350, home ? 404 : 252), cb = P(1640, show_task ? 724 : 832);
     if (!env_.ok) {
-        ImGui::SetCursorScreenPos(ImVec2(cx, cy));
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kCrimsonHi), "Setup problem: %s", env_.error.c_str());
+        ImGui::SetCursorScreenPos(ca);
+        ImGui::TextColored(C4(kCrimsonHi), "Setup problem: %s", env_.error.c_str());
     } else {
         switch (page_) {
-            case Page::Games: page_games(cx, cy, cw, ch); break;
-            case Page::Game: page_game(cx, cy, cw, ch); break;
-            case Page::Settings: page_settings(cx, cy, cw, ch); break;
-            case Page::Saves: page_saves(cx, cy, cw, ch); break;
-            case Page::Diagnostics: page_diagnostics(cx, cy, cw, ch); break;
-            case Page::About: page_about(cx, cy, cw, ch); break;
+            case Page::Games: page_games(); break;
+            case Page::Game: page_game(ca, cb); break;
+            case Page::Settings: page_settings(ca, cb); break;
+            case Page::Saves: page_saves(ca, cb); break;
+            case Page::Diagnostics: page_diagnostics(ca, cb); break;
+            case Page::About: page_about(ca, cb); break;
         }
     }
-    if (!message_.empty()) {
-        ImGui::SetCursorScreenPos(ImVec2(cx, cy + ch + 4));
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(message_error_ ? kCrimsonHi : kOk));
-        ImGui::PushTextWrapPos(cx + cw);
-        ImGui::TextUnformatted(message_.c_str());
-        ImGui::PopTextWrapPos();
-        ImGui::PopStyleColor();
+    if (show_task) {
+        task_panel(P(350, 734), P(1640, 936));
+    } else {
+        if (page_ == Page::Games) badges(dl);
+        if (!message_.empty()) {
+            ImVec2 mp = page_ == Page::Games ? P(350, 818) : P(350, 846);
+            shadow_text(dl, f_.ui, S(16), mp, message_error_ ? IM_COL32(236, 90, 90, 255) : IM_COL32(150, 200, 140, 255),
+                        message_.c_str(), S(1290));
+        }
     }
-    if (panel_h > 0) task_panel(cx, o.y + s.y - panel_h - 12, cw, panel_h);
     ImGui::End();
 }
 
-void App::header(float x, float y, float w) {
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    float tx = x + 36, ty = y + 22;
-    text_spaced(dl, f_.serif_b, 46.0f, ImVec2(tx, ty), kPaper, "TENCHU", 9.0f);
-    float tw = text_spaced_width(f_.serif_b, 46.0f, "TENCHU", 9.0f);
-    text_spaced(dl, f_.serif, 22.0f, ImVec2(tx + tw + 22, ty + 8), kGold, "SHADOW LEGACY", 6.0f);
-    text_spaced(dl, f_.serif, 14.0f, ImVec2(tx + tw + 24, ty + 38), kPaperDim, "THE RECOMPILED COLLECTION", 3.0f);
-    hanko(dl, f_.serif_b, ImVec2(x + w - 70, y + 58), 64.0f, "影");
-    dl->AddText(f_.serif_b, 20.0f, ImVec2(x + w - 186, y + 34), IM_COL32(176, 141, 87, 200), "影ノ遺産");
-    dl->AddLine(ImVec2(x + 36, y + 104), ImVec2(x + w - 36, y + 104), IM_COL32(176, 141, 87, 90), 1.0f);
-    dl->AddLine(ImVec2(x + 36, y + 106), ImVec2(x + 180, y + 106), kCrimson, 2.0f);
-}
-
-void App::nav(float x, float y, float h) {
-    struct Item { const char* label; const char* jp; Page page; };
-    const Item items[] = {{"Games", "遊戯", Page::Games},       {"Settings", "設定", Page::Settings},
-                          {"Saves", "記録", Page::Saves},       {"Diagnostics", "診断", Page::Diagnostics},
-                          {"Credits & Legal", "謝辞", Page::About}};
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    float iy = y + 16;
-    for (const Item& it : items) {
-        bool active = page_ == it.page || (it.page == Page::Games && page_ == Page::Game);
-        ImGui::SetCursorScreenPos(ImVec2(x + 24, iy));
-        ImGui::PushID(it.label);
-        bool clicked = ImGui::InvisibleButton("nav", ImVec2(190, 40));
-        bool hov = ImGui::IsItemHovered();
-        ImGui::PopID();
-        if (clicked) set_page(it.page);
-        if (active) dl->AddRectFilled(ImVec2(x + 24, iy + 6), ImVec2(x + 27, iy + 34), kCrimson);
-        ImU32 col = active ? kGold : (hov ? kPaper : kPaperDim);
-        dl->AddText(f_.serif_b, 13.0f, ImVec2(x + 38, iy + 12), IM_COL32(176, 141, 87, active ? 220 : 110), it.jp);
-        dl->AddText(f_.serif, 20.0f, ImVec2(x + 74, iy + 9), col, it.label);
-        iy += 48;
-    }
-    // profile + version footer
-    const char* prof = status_["config"]["profile"].type == JVal::Str ? status_["config"]["profile"].str.c_str() : "-";
-    char buf[128];
-    snprintf(buf, sizeof(buf), "Profile: %s", prof);
-    dl->AddText(f_.ui, 15.0f, ImVec2(x + 38, y + h - 70), kPaperDim, buf);
-    snprintf(buf, sizeof(buf), "v%s  ·  unofficial fan project", kVersion);
-    dl->AddText(f_.ui, 13.0f, ImVec2(x + 38, y + h - 46), IM_COL32(170, 160, 142, 140), buf);
-}
-
 // ---------------------------------------------------------------- games
-static const char* state_label(const std::string& st, ImU32& col) {
-    if (st == "ready") { col = kOk; return "READY"; }
-    if (st == "needs_build") { col = kWarn; return "NEEDS BUILD"; }
-    if (st == "needs_disc") { col = kPaperDim; return "IMPORT YOUR DISC"; }
-    col = kCrimsonHi;
-    return "UNAVAILABLE";
-}
-
-void App::game_card(const JVal& g, float x, float y, float w, float h) {
+void App::game_card(const JVal& g, ImVec2 a, ImVec2 b) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImVec2 a(x, y), b(x + w, y + h);
-    dl->AddRectFilled(a, b, IM_COL32(12, 10, 14, 205), 4.0f);
-    gold_frame(dl, a, b, 9.0f);
-    // vertical kanji column
-    const std::string kanji = g["kanji"].s();
-    float ky = y + 34;
-    for (const char* p = kanji.c_str(); *p;) {
-        unsigned int cp;
-        int len = ImTextCharFromUtf8(&cp, p, nullptr);
-        std::string ch(p, (size_t)len);
-        dl->AddText(f_.serif_b, 72.0f, ImVec2(x + 30, ky), IM_COL32(226, 216, 196, 235), ch.c_str());
-        ky += 80;
-        p += len;
-    }
-    dl->AddLine(ImVec2(x + 122, y + 30), ImVec2(x + 122, y + h - 30), IM_COL32(176, 141, 87, 90), 1.0f);
-    float tx = x + 146;
-    ImGui::PushTextWrapPos(x + w - 24);
-    ImGui::SetCursorScreenPos(ImVec2(tx, y + 30));
-    ImGui::PushFont(f_.serif_b, 28.0f);
-    ImGui::TextWrapped("%s", g["title"].s().c_str());
-    ImGui::PopFont();
-    ImGui::SetCursorScreenPos(ImVec2(tx, ImGui::GetCursorScreenPos().y + 2));
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(kPaperDim));
-    ImGui::Text("%d  ·  %s  ·  PlayStation", (int)g["year"].num, g["serial"].s().c_str());
-    ImGui::PopStyleColor();
-    ImGui::PopTextWrapPos();
-    ImU32 col;
-    const char* lab = state_label(g["state"].s(), col);
-    ImVec2 pp(tx, ImGui::GetCursorScreenPos().y + 10);
-    ImVec2 ts = f_.ui->CalcTextSizeA(14.0f, 1e9f, 0, lab);
-    dl->AddRect(pp, ImVec2(pp.x + ts.x + 20, pp.y + 26), col, 13.0f, 0, 1.2f);
-    dl->AddText(f_.ui, 14.0f, ImVec2(pp.x + 10, pp.y + 5), col, lab);
-    // tagline (original text) + setup checklist
-    ImGui::SetCursorScreenPos(ImVec2(tx, pp.y + 44));
-    ImGui::PushTextWrapPos(x + w - 28);
-    ImGui::PushFont(f_.serif, 18.0f);
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(IM_COL32(226, 216, 196, 200)));
-    ImGui::TextWrapped("%s", g["tagline"].s().c_str());
-    ImGui::PopStyleColor();
-    ImGui::PopFont();
-    ImGui::PopTextWrapPos();
-    struct Step { const char* name; bool ok; };
-    const Step steps[] = {{"BIOS", status_["bios_ok"].truthy()},
-                          {"Disc", g["disc_verified"].truthy() || g["staged"].truthy()},
-                          {"Native build", g["built"].truthy()}};
-    float sx = tx, sy = ImGui::GetCursorScreenPos().y + 12;
-    for (const Step& st : steps) {
-        dl->AddText(f_.ui, 15.0f, ImVec2(sx, sy), st.ok ? kOk : kPaperDim, st.ok ? "◆" : "◇");
-        dl->AddText(f_.ui, 15.0f, ImVec2(sx + 18, sy), st.ok ? kPaper : kPaperDim, st.name);
-        sx += 26 + f_.ui->CalcTextSizeA(15.0f, 1e9f, 0, st.name).x + 18;
-    }
-
     const std::string id = g["id"].s(), st = g["state"].s();
+    ImVec2 ia(a.x + S(8), a.y + S(8)), ib(b.x - S(8), b.y - S(8));
+    const Texture& art = art_.card(id);
+    if (art) {
+        draw_cover(dl, art, ia, ib);
+    } else {
+        dl->AddRectFilledMultiColor(ia, ib, IM_COL32(30, 26, 34, 255), IM_COL32(18, 16, 22, 255), IM_COL32(8, 7, 9, 255),
+                                    IM_COL32(10, 9, 12, 255));
+        float fs = S(150);
+        const std::string k = g["kanji"].s();
+        dl->AddText(f_.serif_b, fs, ImVec2(ib.x - text_w(f_.serif_b, fs, k.c_str()) - S(30), ia.y + S(20)),
+                    IM_COL32(150, 24, 30, 70), k.c_str());
+    }
+    // legibility gradient: dark at the bottom-left where the text sits
+    dl->AddRectFilledMultiColor(ImVec2(ia.x, ia.y + (ib.y - ia.y) * 0.35f), ib, IM_COL32(0, 0, 0, 0),
+                                IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 150), IM_COL32(0, 0, 0, 215));
+    dl->AddRectFilledMultiColor(ia, ImVec2(ia.x + (ib.x - ia.x) * 0.6f, ib.y), IM_COL32(0, 0, 0, 110),
+                                IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 110));
+    ornate_frame(dl, a, b, s_);
+
+    // title (wrap after the colon like the mockup), meta, buttons
+    std::string title = g["title"].s();
+    size_t colon = title.find(": ");
+    if (colon != std::string::npos) title = title.substr(0, colon + 1) + "\n" + title.substr(colon + 2);
+    const float fs = S(36), tx = a.x + S(46), wrap = S(300);
+    ImVec2 ts = f_.serif_b->CalcTextSizeA(fs, 1e9f, wrap, title.c_str());
+    float meta_y = b.y - S(122);
+    shadow_text(dl, f_.serif_b, fs, ImVec2(tx, meta_y - ts.y - S(4)), IM_COL32(246, 240, 230, 255), title.c_str(), wrap);
+    char meta[96];
+    snprintf(meta, sizeof(meta), "%d  \xC2\xB7  %s  \xC2\xB7  PlayStation", (int)g["year"].num, g["serial"].s().c_str());
+    shadow_text(dl, f_.ui, S(19), ImVec2(tx, meta_y + S(2)), IM_COL32(246, 240, 232, 255), meta);
+    if (st != "ready") {  // status chip only when action is needed
+        const char* lab = st == "needs_build" ? "NEEDS BUILD" : st == "needs_disc" ? "IMPORT YOUR DISC" : "UNAVAILABLE";
+        float w = text_w(f_.ui, S(14), lab) + S(20);
+        ImVec2 pa(ia.x + S(28), ia.y + S(22));
+        dl->AddRectFilled(pa, ImVec2(pa.x + w, pa.y + S(26)), IM_COL32(10, 8, 10, 200), S(13));
+        dl->AddRect(pa, ImVec2(pa.x + w, pa.y + S(26)), IM_COL32(220, 170, 90, 255), S(13));
+        dl->AddText(f_.ui, S(14), ImVec2(pa.x + S(10), pa.y + S(5)), IM_COL32(230, 190, 120, 255), lab);
+    }
     ImGui::PushID(id.c_str());
-    float by = y + h - 70;
-    ImGui::SetCursorScreenPos(ImVec2(tx, by));
-    bool busy = task_.running();
+    ImGui::SetCursorScreenPos(ImVec2(tx, b.y - S(73)));
+    const bool busy = task_.running();
+    const ImVec2 pb(S(200), S(46));
     if (st == "ready") {
-        if (primary_button(has_saves(g) ? "Continue" : "Play", ImVec2(150, 44), !busy)) action_play(id);
-        if (has_saves(g) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        bool cont = has_saves(g);
+        if (primary_button(cont ? "Continue" : "Play", pb, !busy, true)) action_play(id);
+        if (cont && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("Starts the game with your %s profile's memory card.\nChoose your save from the game's own Load menu.",
                               status_["config"]["profile"].s().c_str());
     } else if (st == "needs_build") {
-        if (primary_button("Build", ImVec2(150, 44), !busy)) start_task("Building " + g["title"].s(), "build " + id);
+        if (primary_button("Build", pb, !busy)) start_task("Building " + g["title"].s(), "build " + id);
     } else if (st == "needs_disc") {
-        if (primary_button("Import Disc…", ImVec2(150, 44), !busy)) action_import_disc(id);
+        if (primary_button("Import Disc", pb, !busy)) action_import_disc(id);
     }
-    ImGui::SameLine();
-    if (ImGui::Button("Details", ImVec2(110, 44))) set_page(Page::Game, id);
+    ImGui::SameLine(0, S(16));
+    if (outline_button("Details", ImVec2(S(132), S(46)))) set_page(Page::Game, id);
     ImGui::PopID();
 }
 
-void App::page_games(float x, float y, float w, float h) {
+void App::page_games() {
     const JVal& gs = status_["games"];
-    if (gs.size() == 0) {
-        ImGui::SetCursorScreenPos(ImVec2(x, y));
+    if (gs.size() < 2) {
+        ImGui::SetCursorScreenPos(P(350, 420));
         ImGui::Text("No status available. Check Diagnostics.");
         return;
     }
-    float gap = 28, cw = (w - gap) / 2, chh = std::min(h - 20, 380.0f);
-    for (size_t i = 0; i < gs.size() && i < 2; ++i) game_card(gs[i], x + i * (cw + gap), y + 10, cw, chh);
+    game_card(gs[(size_t)0], P(350, 412), P(966, 808));
+    game_card(gs[(size_t)1], P(1015, 412), P(1640, 808));
     if (!status_["bios_ok"].truthy()) {
-        ImGui::SetCursorScreenPos(ImVec2(x, y + chh + 26));
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kWarn), "A legally dumped SCPH-1001 PlayStation BIOS is required.");
-        ImGui::SameLine();
-        if (ImGui::Button("Import BIOS…")) action_import_bios();
+        ImGui::SetCursorScreenPos(P(1260, 818));
+        if (outline_button("Import BIOS", ImVec2(S(150), S(28)))) action_import_bios();
     }
 }
 
-void App::page_game(float x, float y, float w, float h) {
+// ---------------------------------------------------------------- content pages (panel over the art)
+static void panel_begin(const char* id, ImVec2 a, ImVec2 b, float s) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(a, b, IM_COL32(8, 7, 9, 222));
+    ornate_frame(dl, a, b, s);
+    ImGui::SetCursorScreenPos(ImVec2(a.x + 30 * s, a.y + 24 * s));
+    ImGui::BeginChild(id, ImVec2(b.x - a.x - 60 * s, b.y - a.y - 44 * s), ImGuiChildFlags_None,
+                      ImGuiWindowFlags_NoBackground);
+}
+
+void App::page_game(ImVec2 a, ImVec2 b) {
     const JVal& g = game(game_id_);
     if (g.type != JVal::Obj) { set_page(Page::Games); return; }
-    ImGui::SetCursorScreenPos(ImVec2(x, y));
-    ImGui::BeginChild("game", ImVec2(w, h), ImGuiChildFlags_Borders);
+    panel_begin("game", a, b, s_);
+    float w = ImGui::GetContentRegionAvail().x;
     ImGui::PushFont(f_.serif_b, 30.0f);
     ImGui::Text("%s  %s", g["kanji"].s().c_str(), g["title"].s().c_str());
     ImGui::PopFont();
-    ImGui::TextDisabled("%d  ·  %s", (int)g["year"].num, g["serial"].s().c_str());
+    ImGui::TextDisabled("%d  \xC2\xB7  %s", (int)g["year"].num, g["serial"].s().c_str());
     ImGui::Separator();
     bool busy = task_.running();
     auto row = [&](const char* name, bool ok, const char* detail) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(ok ? kOk : kWarn));
-        ImGui::Text("%s", ok ? "  ◆" : "  ◇");
+        ImGui::PushStyleColor(ImGuiCol_Text, C4(ok ? kOk : kWarn));
+        ImGui::Text("%s", ok ? "  \xE2\x97\x86" : "  \xE2\x97\x87");
         ImGui::PopStyleColor();
         ImGui::SameLine(60);
         ImGui::PushFont(f_.serif_b, 20.0f);
         ImGui::Text("%s", name);
         ImGui::PopFont();
-        ImGui::SameLine(260);
+        ImGui::SameLine(240);
         ImGui::TextDisabled("%s", detail);
     };
-    ImGui::Dummy(ImVec2(0, 6));
     bool bios = status_["bios_ok"].truthy();
     row("BIOS", bios, bios ? status_["config"]["bios"].s().c_str() : "SCPH-1001 required");
-    ImGui::SameLine(w - 190);
-    if (ImGui::Button(bios ? "Replace BIOS…" : "Import BIOS…", ImVec2(160, 0)) && !busy) action_import_bios();
+    ImGui::SameLine(w - 170);
+    if (ImGui::Button(bios ? "Replace BIOS..." : "Import BIOS...", ImVec2(165, 0)) && !busy) action_import_bios();
     bool disc = g["disc_verified"].truthy() || g["staged"].truthy();
     row("Disc", disc, disc ? (g["disc_cue"].s().empty() ? "staged copy present" : g["disc_cue"].s().c_str())
                            : "import your own BIN/CUE dump");
-    ImGui::SameLine(w - 190);
-    if (ImGui::Button(disc ? "Re-import Disc…" : "Import Disc…", ImVec2(160, 0)) && !busy) action_import_disc(game_id_);
+    ImGui::SameLine(w - 170);
+    if (ImGui::Button(disc ? "Re-import Disc..." : "Import Disc...", ImVec2(165, 0)) && !busy) action_import_disc(game_id_);
     bool built = g["built"].truthy();
     row("Native build", built, built ? "compiled on this PC" : "generate + compile from your disc (~7 min)");
-    ImGui::SameLine(w - 190);
-    if (ImGui::Button(built ? "Repair Build" : "Build", ImVec2(160, 0)) && !busy)
+    ImGui::SameLine(w - 170);
+    if (ImGui::Button(built ? "Repair Build" : "Build", ImVec2(165, 0)) && !busy)
         start_task((built ? "Repairing " : "Building ") + g["title"].s(), "build " + game_id_ + (built ? " --repair" : ""));
     if (built && ImGui::IsItemHovered())
         ImGui::SetTooltip("Re-generates native code from your disc and rebuilds from scratch (~7 min).");
     row("Saves", true, g["saves"].s().c_str());
-    ImGui::SameLine(w - 190);
-    if (ImGui::Button("Open Folder", ImVec2(160, 0))) open_path(g["saves"].s());
+    ImGui::SameLine(w - 170);
+    if (ImGui::Button("Open Folder", ImVec2(165, 0))) open_path(g["saves"].s());
     const JVal& lr = g["last_run"];
     if (lr.type == JVal::Obj) {
         char buf[200];
         snprintf(buf, sizeof(buf), "%s (profile %s)%s", lr["started"].s().c_str(), lr["profile"].s().c_str(),
-                 lr.has("exit_code") ? (lr["exit_code"].num == 0 ? " — exited normally" : " — exited with an error")
+                 lr.has("exit_code") ? (lr["exit_code"].num == 0 ? " \xE2\x80\x94 exited normally" : " \xE2\x80\x94 exited with an error")
                                      : "");
         row("Last session", !lr.has("exit_code") || lr["exit_code"].num == 0, buf);
     }
-    ImGui::Dummy(ImVec2(0, 14));
-    ImGui::SetCursorPosX(18);
-    if (primary_button("Play", ImVec2(180, 50), g["ready"].truthy() && !busy)) action_play(game_id_);
-    ImGui::SameLine();
-    const char* mode = status_["config"]["graphics_mode"].s() == "classic" ? "Classic (original resolution)"
-                                                                            : "Enhanced";
-    ImGui::TextDisabled("  Graphics: %s  ·  change in Settings", mode);
-    ImGui::Dummy(ImVec2(0, 8));
-    ImGui::TextDisabled("Controls, display and per-game options are also available in-game from the runtime menu.");
+    ImGui::Dummy(ImVec2(0, 12));
+    if (primary_button("Play", ImVec2(190, 48), g["ready"].truthy() && !busy, true)) action_play(game_id_);
+    ImGui::SameLine(0, 16);
+    if (outline_button("Back", ImVec2(120, 48))) set_page(Page::Games);
+    ImGui::SameLine(0, 20);
+    const char* mode = status_["config"]["graphics_mode"].s() == "classic" ? "Classic (original resolution)" : "Enhanced";
+    ImGui::TextDisabled("Graphics: %s  \xC2\xB7  change in Settings", mode);
     ImGui::EndChild();
 }
 
-// ---------------------------------------------------------------- settings
-void App::page_settings(float x, float y, float w, float h) {
-    ImGui::SetCursorScreenPos(ImVec2(x, y));
-    ImGui::BeginChild("settings", ImVec2(w, h), ImGuiChildFlags_Borders);
+void App::page_settings(ImVec2 a, ImVec2 b) {
+    panel_begin("settings", a, b, s_);
     const JVal& cfg = status_["config"];
     std::string out;
     int code;
@@ -429,19 +601,17 @@ void App::page_settings(float x, float y, float w, float h) {
     std::string mode = cfg["graphics_mode"].s("enhanced");
     if (ImGui::RadioButton("Classic", mode == "classic")) set("graphics_mode", "classic");
     ImGui::SameLine(200);
-    ImGui::TextDisabled("Original resolution and presentation — the fidelity baseline.");
+    ImGui::TextDisabled("Original resolution and presentation \xE2\x80\x94 the fidelity baseline.");
     if (ImGui::RadioButton("Enhanced", mode == "enhanced")) set("graphics_mode", "enhanced");
     ImGui::SameLine(200);
     ImGui::TextDisabled("Higher internal resolution.");
     ImGui::BeginDisabled(true);
-    bool rm = false;
-    ImGui::RadioButton("Remastered", rm);
+    ImGui::RadioButton("Remastered", false);
     ImGui::EndDisabled();
     ImGui::SameLine(200);
-    ImGui::TextDisabled("HD assets and modern lighting — planned (Phase 6).");
-    ImGui::Dummy(ImVec2(0, 4));
+    ImGui::TextDisabled("HD assets and modern lighting \xE2\x80\x94 planned (Phase 6).");
     ImGui::BeginDisabled(mode != "enhanced");
-    const char* res[] = {"2x", "3x", "4x", "720p", "1080p"};
+    const char* res[] = {"2x", "3x", "4x", "720p", "1080p", "1440p", "4k"};
     std::string cur = cfg["internal_resolution"].s("2x");
     ImGui::SetNextItemWidth(160);
     if (ImGui::BeginCombo("Internal resolution", cur.c_str())) {
@@ -451,7 +621,6 @@ void App::page_settings(float x, float y, float w, float h) {
     }
     ImGui::EndDisabled();
     ImGui::TextDisabled("2x is recommended on laptop GPUs: above it, menus can drop below full speed and audio may crackle.");
-    ImGui::Dummy(ImVec2(0, 10));
     ImGui::Separator();
     ImGui::PushFont(f_.serif_b, 26.0f);
     ImGui::Text("Profiles");
@@ -481,7 +650,6 @@ void App::page_settings(float x, float y, float w, float h) {
         new_profile_[0] = 0;
         refresh();
     }
-    ImGui::Dummy(ImVec2(0, 10));
     ImGui::Separator();
     ImGui::PushFont(f_.serif_b, 26.0f);
     ImGui::Text("Audio & Controls");
@@ -492,18 +660,15 @@ void App::page_settings(float x, float y, float w, float h) {
     ImGui::EndChild();
 }
 
-// ---------------------------------------------------------------- saves
-void App::page_saves(float x, float y, float w, float h) {
-    ImGui::SetCursorScreenPos(ImVec2(x, y));
-    ImGui::BeginChild("saves", ImVec2(w, h), ImGuiChildFlags_Borders);
+void App::page_saves(ImVec2 a, ImVec2 b) {
+    panel_begin("saves", a, b, s_);
     ImGui::PushFont(f_.serif_b, 26.0f);
-    ImGui::Text("Memory cards — profile %s", status_["config"]["profile"].s().c_str());
+    ImGui::Text("Memory cards \xE2\x80\x94 profile %s", status_["config"]["profile"].s().c_str());
     ImGui::PopFont();
     const JVal& gs = status_["games"];
     for (size_t i = 0; i < gs.size(); ++i) {
         const JVal& g = gs[i];
         ImGui::PushID((int)i);
-        ImGui::Dummy(ImVec2(0, 6));
         ImGui::PushFont(f_.serif_b, 20.0f);
         ImGui::Text("%s", g["title"].s().c_str());
         ImGui::PopFont();
@@ -547,16 +712,14 @@ void App::page_saves(float x, float y, float w, float h) {
     ImGui::EndChild();
 }
 
-// ---------------------------------------------------------------- diagnostics
-void App::page_diagnostics(float x, float y, float w, float h) {
+void App::page_diagnostics(ImVec2 a, ImVec2 b) {
     if (!diag_loaded_) {
         std::string out;
         int code;
         if (run_capture(env_, "diagnostics", out, code)) json_parse(out, diag_);
         diag_loaded_ = true;
     }
-    ImGui::SetCursorScreenPos(ImVec2(x, y));
-    ImGui::BeginChild("diag", ImVec2(w, h), ImGuiChildFlags_Borders);
+    panel_begin("diag", a, b, s_);
     ImGui::PushFont(f_.serif_b, 26.0f);
     ImGui::Text("Diagnostics");
     ImGui::PopFont();
@@ -575,7 +738,7 @@ void App::page_diagnostics(float x, float y, float w, float h) {
     snprintf(buf, sizeof(buf), "%.1f GB", diag_["disk_free_gb"].num);
     kv("Free disk", buf);
     kv("UI fonts", f_.system_fonts ? "Windows system fonts" : "fallback font (system fonts not found)");
-    ImGui::Dummy(ImVec2(0, 6));
+    kv("Artwork", art_.error.empty() ? art_.dir : art_.dir + "  (" + art_.error + ")");
     ImGui::PushFont(f_.serif_b, 20.0f);
     ImGui::Text("Recent crashes");
     ImGui::PopFont();
@@ -584,7 +747,6 @@ void App::page_diagnostics(float x, float y, float w, float h) {
     for (size_t i = 0; i < cr.size(); ++i)
         ImGui::BulletText("%s   %s   exit %s", cr[i]["file"].s().c_str(), cr[i]["game"].s().c_str(),
                           cr[i]["exit_hex"].s().c_str());
-    ImGui::Dummy(ImVec2(0, 6));
     if (ImGui::Button("Open Logs")) open_path(diag_["logs"].s());
     ImGui::SameLine();
     if (ImGui::Button("Open Crash Reports")) open_path(env_.root + "\\local\\launcher\\crashes");
@@ -593,28 +755,25 @@ void App::page_diagnostics(float x, float y, float w, float h) {
     ImGui::EndChild();
 }
 
-void App::page_about(float x, float y, float w, float h) {
-    ImGui::SetCursorScreenPos(ImVec2(x, y));
-    ImGui::BeginChild("about", ImVec2(w, h), ImGuiChildFlags_Borders);
+void App::page_about(ImVec2 a, ImVec2 b) {
+    panel_begin("about", a, b, s_);
     ImGui::PushFont(f_.serif_b, 26.0f);
     ImGui::Text("Credits & Legal");
     ImGui::PopFont();
     ImGui::TextWrapped(
         "TENCHU: SHADOW LEGACY is an unofficial, noncommercial fan project by Monkey Business Software. "
         "It is not affiliated with, endorsed or licensed by the owners of the Tenchu games. Tenchu and "
-        "related names are trademarks of their respective owners.");
-    ImGui::Dummy(ImVec2(0, 4));
+        "related names and characters are trademarks of their respective owners.");
     ImGui::TextWrapped(
         "No game data, disc images or BIOS files are included or downloaded. You supply your own dumps of "
-        "games you own; native code is generated locally on this PC.");
-    ImGui::Dummy(ImVec2(0, 8));
+        "games you own; native code is generated locally on this PC. Launcher artwork is fan art supplied by "
+        "Monkey Business Software.");
     ImGui::PushFont(f_.serif_b, 20.0f);
     ImGui::Text("Built on");
     ImGui::PopFont();
-    ImGui::BulletText("PSXRecomp — Matthew Stan and contributors (PolyForm Noncommercial 1.0.0)");
-    ImGui::BulletText("Tenchu 1 & 2 recompilation projects — alexbeavs-ps1-ports (PolyForm Noncommercial 1.0.0)");
-    ImGui::BulletText("recomp-ui (MIT) · retcomm-rbengine (MIT) · Dear ImGui by Omar Cornut (MIT) · SDL (zlib)");
-    ImGui::Dummy(ImVec2(0, 8));
+    ImGui::BulletText("PSXRecomp \xE2\x80\x94 Matthew Stan and contributors (PolyForm Noncommercial 1.0.0)");
+    ImGui::BulletText("Tenchu 1 & 2 recompilation projects \xE2\x80\x94 alexbeavs-ps1-ports (PolyForm Noncommercial 1.0.0)");
+    ImGui::BulletText("recomp-ui (MIT) \xC2\xB7 retcomm-rbengine (MIT) \xC2\xB7 Dear ImGui (MIT) \xC2\xB7 stb_image (MIT/PD) \xC2\xB7 SDL (zlib)");
     ImGui::TextWrapped(
         "Launcher and project tools: MIT. Because PSXRecomp and the title projects are noncommercial-only, "
         "the collection as a whole may only be used for noncommercial purposes. Full notices: "
@@ -622,21 +781,24 @@ void App::page_about(float x, float y, float w, float h) {
     ImGui::EndChild();
 }
 
-// ---------------------------------------------------------------- task panel
-void App::task_panel(float x, float y, float w, float h) {
-    ImGui::SetCursorScreenPos(ImVec2(x, y));
-    ImGui::BeginChild("task", ImVec2(w, h), ImGuiChildFlags_Borders);
+void App::task_panel(ImVec2 a, ImVec2 b) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(a, b, IM_COL32(8, 7, 9, 230));
+    dl->AddRect(a, b, IM_COL32(186, 150, 92, 200), 0, 0, 1.4f);
+    ImGui::SetCursorScreenPos(ImVec2(a.x + S(16), a.y + S(10)));
+    ImGui::BeginChild("task", ImVec2(b.x - a.x - S(32), b.y - a.y - S(20)), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
     ImGui::PushFont(f_.serif_b, 20.0f);
     ImGui::Text("%s", task_.title().c_str());
     ImGui::PopFont();
     ImGui::SameLine();
+    float w = ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX();
     if (task_.running()) {
-        ImGui::TextDisabled("  %s", task_.stage().c_str());
-        ImGui::SameLine(w - 120);
+        ImGui::TextDisabled("  %s  %d%%", task_.stage().c_str(), task_.percent());
+        ImGui::SameLine(w - 110);
         if (ImGui::Button("Cancel", ImVec2(100, 0))) task_.cancel();
         ImGui::ProgressBar(task_.percent() / 100.0f, ImVec2(-1, 6), "");
     } else {
-        ImGui::SameLine(w - 120);
+        ImGui::SameLine(w - 110);
         if (ImGui::Button("Hide Log", ImVec2(100, 0))) task_.clear();
     }
     ImGui::BeginChild("log", ImVec2(0, 0), ImGuiChildFlags_None);

@@ -61,7 +61,7 @@ void apply_style() {
         return v;
     };
     c[ImGuiCol_Text] = V(kPaper);
-    c[ImGuiCol_TextDisabled] = V(kPaperDim, 0.55f);
+    c[ImGuiCol_TextDisabled] = V(kPaperDim, 0.85f);
     c[ImGuiCol_WindowBg] = V(kInk, 0.0f);
     c[ImGuiCol_ChildBg] = V(kInk2, 0.72f);
     c[ImGuiCol_PopupBg] = V(kInk2, 0.97f);
@@ -214,6 +214,142 @@ void draw_background(ImDrawList* dl, ImVec2 o, ImVec2 s, float t) {
                                 IM_COL32(0, 0, 0, 0), IM_COL32(0, 0, 0, 170));
     dl->AddRectFilledMultiColor(ImVec2(o.x + s.x - v, o.y), ImVec2(o.x + s.x, o.y + s.y), IM_COL32(0, 0, 0, 0),
                                 IM_COL32(0, 0, 0, 170), IM_COL32(0, 0, 0, 170), IM_COL32(0, 0, 0, 0));
+}
+
+void icon(ImDrawList* dl, Icon k, ImVec2 c, float r, ImU32 col, ImU32 bg) {
+    const float PI = 3.14159265f;
+    switch (k) {
+        case IconShuriken: {
+            ImVec2 pts[8];
+            for (int i = 0; i < 8; ++i) {
+                float ang = i * PI / 4 + PI / 8;
+                float rr = (i % 2 == 0) ? r : r * 0.32f;
+                pts[i] = ImVec2(c.x + std::cos(ang) * rr, c.y + std::sin(ang) * rr);
+            }
+            dl->AddConcavePolyFilled(pts, 8, col);
+            dl->AddCircleFilled(c, r * 0.16f, bg, 12);
+            break;
+        }
+        case IconGear: {
+            for (int i = 0; i < 8; ++i) {
+                float ang = i * PI / 4;
+                ImVec2 d(std::cos(ang), std::sin(ang)), n(-d.y, d.x);
+                float w = r * 0.22f;
+                ImVec2 p0(c.x + d.x * r * 0.55f, c.y + d.y * r * 0.55f), p1(c.x + d.x * r, c.y + d.y * r);
+                dl->AddQuadFilled(ImVec2(p0.x + n.x * w, p0.y + n.y * w), ImVec2(p1.x + n.x * w, p1.y + n.y * w),
+                                  ImVec2(p1.x - n.x * w, p1.y - n.y * w), ImVec2(p0.x - n.x * w, p0.y - n.y * w), col);
+            }
+            dl->AddCircleFilled(c, r * 0.72f, col, 24);
+            dl->AddCircleFilled(c, r * 0.30f, bg, 16);
+            break;
+        }
+        case IconFolder:
+            dl->AddRectFilled(ImVec2(c.x - r, c.y - r * 0.62f), ImVec2(c.x - r * 0.1f, c.y - r * 0.35f), col, r * 0.1f);
+            dl->AddRectFilled(ImVec2(c.x - r, c.y - r * 0.45f), ImVec2(c.x + r, c.y + r * 0.72f), col, r * 0.12f);
+            dl->AddLine(ImVec2(c.x - r * 0.85f, c.y - r * 0.18f), ImVec2(c.x + r * 0.85f, c.y - r * 0.18f), bg, r * 0.08f);
+            break;
+        case IconPulse: {
+            ImVec2 p[] = {{c.x - r, c.y}, {c.x - r * 0.45f, c.y}, {c.x - r * 0.25f, c.y - r * 0.7f},
+                          {c.x + r * 0.05f, c.y + r * 0.75f}, {c.x + r * 0.3f, c.y - r * 0.35f},
+                          {c.x + r * 0.45f, c.y}, {c.x + r, c.y}};
+            dl->AddPolyline(p, 7, col, 0, r * 0.14f);
+            break;
+        }
+        case IconScroll:
+            dl->AddRectFilled(ImVec2(c.x - r * 0.6f, c.y - r * 0.8f), ImVec2(c.x + r * 0.6f, c.y + r * 0.8f), col, r * 0.08f);
+            dl->AddRectFilled(ImVec2(c.x - r * 0.8f, c.y - r * 0.95f), ImVec2(c.x + r * 0.8f, c.y - r * 0.72f), col, r * 0.1f);
+            dl->AddRectFilled(ImVec2(c.x - r * 0.8f, c.y + r * 0.72f), ImVec2(c.x + r * 0.8f, c.y + r * 0.95f), col, r * 0.1f);
+            for (int i = 0; i < 3; ++i)
+                dl->AddLine(ImVec2(c.x - r * 0.35f, c.y - r * 0.35f + i * r * 0.32f),
+                            ImVec2(c.x + r * 0.35f, c.y - r * 0.35f + i * r * 0.32f), bg, r * 0.09f);
+            break;
+        case IconPower:
+            dl->PathArcTo(c, r * 0.78f, -PI / 2 + 0.75f, 3 * PI / 2 - 0.75f, 24);
+            dl->PathStroke(col, 0, r * 0.16f);
+            dl->AddLine(ImVec2(c.x, c.y - r), ImVec2(c.x, c.y - r * 0.1f), col, r * 0.16f);
+            break;
+        case IconGamepad:
+            dl->AddRectFilled(ImVec2(c.x - r, c.y - r * 0.45f), ImVec2(c.x + r, c.y + r * 0.45f), col, r * 0.42f);
+            dl->AddCircleFilled(ImVec2(c.x - r * 0.62f, c.y + r * 0.45f), r * 0.32f, col, 12);
+            dl->AddCircleFilled(ImVec2(c.x + r * 0.62f, c.y + r * 0.45f), r * 0.32f, col, 12);
+            dl->AddRectFilled(ImVec2(c.x - r * 0.62f, c.y - r * 0.08f), ImVec2(c.x - r * 0.3f, c.y + r * 0.04f), bg);
+            dl->AddRectFilled(ImVec2(c.x - r * 0.52f, c.y - r * 0.18f), ImVec2(c.x - r * 0.40f, c.y + r * 0.14f), bg);
+            dl->AddCircleFilled(ImVec2(c.x + r * 0.42f, c.y - r * 0.08f), r * 0.08f, bg, 8);
+            dl->AddCircleFilled(ImVec2(c.x + r * 0.58f, c.y + r * 0.06f), r * 0.08f, bg, 8);
+            break;
+        case IconMonitor:
+            dl->AddRect(ImVec2(c.x - r, c.y - r * 0.7f), ImVec2(c.x + r, c.y + r * 0.45f), col, r * 0.08f, 0, r * 0.14f);
+            dl->AddLine(ImVec2(c.x, c.y + r * 0.45f), ImVec2(c.x, c.y + r * 0.75f), col, r * 0.14f);
+            dl->AddLine(ImVec2(c.x - r * 0.45f, c.y + r * 0.8f), ImVec2(c.x + r * 0.45f, c.y + r * 0.8f), col, r * 0.14f);
+            break;
+        case IconAtom:
+            for (int i = 0; i < 3; ++i) {
+                float ang = i * PI / 3;
+                ImVec2 pts[32];
+                for (int j = 0; j < 32; ++j) {
+                    float u = j * 2 * PI / 32;
+                    float x = std::cos(u) * r, y = std::sin(u) * r * 0.38f;
+                    pts[j] = ImVec2(c.x + x * std::cos(ang) - y * std::sin(ang), c.y + x * std::sin(ang) + y * std::cos(ang));
+                }
+                dl->AddPolyline(pts, 32, col, ImDrawFlags_Closed, r * 0.09f);
+            }
+            dl->AddCircleFilled(c, r * 0.16f, col, 10);
+            break;
+        case IconSparkle: {
+            ImVec2 pts[8];
+            for (int i = 0; i < 8; ++i) {
+                float ang = i * PI / 4 - PI / 2;
+                float rr = (i % 2 == 0) ? r : r * 0.22f;
+                pts[i] = ImVec2(c.x + std::cos(ang) * rr, c.y + std::sin(ang) * rr);
+            }
+            dl->AddConcavePolyFilled(pts, 8, col);
+            break;
+        }
+    }
+}
+
+void ornate_frame(ImDrawList* dl, ImVec2 a, ImVec2 b, float s) {
+    const ImU32 g = IM_COL32(186, 150, 92, 255), g2 = IM_COL32(120, 92, 52, 255);
+    dl->AddRect(a, b, g2, 0, 0, 3.0f * s);
+    dl->AddRect(ImVec2(a.x + 6 * s, a.y + 6 * s), ImVec2(b.x - 6 * s, b.y - 6 * s), g, 0, 0, 1.6f * s);
+    dl->AddRect(ImVec2(a.x + 10 * s, a.y + 10 * s), ImVec2(b.x - 10 * s, b.y - 10 * s), IM_COL32(186, 150, 92, 90), 0, 0, 1.0f);
+    ImVec2 c[4] = {a, ImVec2(b.x, a.y), b, ImVec2(a.x, b.y)};
+    float sx[4] = {1, -1, -1, 1}, sy[4] = {1, 1, -1, -1};
+    for (int i = 0; i < 4; ++i) {
+        ImVec2 p(c[i].x + sx[i] * 6 * s, c[i].y + sy[i] * 6 * s);
+        // L-shaped bracket with a diamond and a curl
+        dl->AddLine(p, ImVec2(p.x + sx[i] * 26 * s, p.y), g, 3.0f * s);
+        dl->AddLine(p, ImVec2(p.x, p.y + sy[i] * 26 * s), g, 3.0f * s);
+        ImVec2 d(p.x + sx[i] * 12 * s, p.y + sy[i] * 12 * s);
+        dl->AddQuadFilled(ImVec2(d.x, d.y - 5 * s), ImVec2(d.x + 5 * s, d.y), ImVec2(d.x, d.y + 5 * s),
+                          ImVec2(d.x - 5 * s, d.y), g);
+        dl->AddBezierCubic(ImVec2(p.x + sx[i] * 26 * s, p.y), ImVec2(p.x + sx[i] * 34 * s, p.y),
+                           ImVec2(p.x + sx[i] * 34 * s, p.y + sy[i] * 8 * s), ImVec2(p.x + sx[i] * 28 * s, p.y + sy[i] * 8 * s),
+                           g, 1.6f * s);
+        dl->AddBezierCubic(ImVec2(p.x, p.y + sy[i] * 26 * s), ImVec2(p.x, p.y + sy[i] * 34 * s),
+                           ImVec2(p.x + sx[i] * 8 * s, p.y + sy[i] * 34 * s), ImVec2(p.x + sx[i] * 8 * s, p.y + sy[i] * 28 * s),
+                           g, 1.6f * s);
+    }
+}
+
+void brush_stroke(ImDrawList* dl, ImVec2 a, ImVec2 b, float seed) {
+    // A few overlapping tapered strokes with ragged ends: crimson ink, fading to the right.
+    float h = b.y - a.y, w = b.x - a.x;
+    for (int k = 0; k < 4; ++k) {
+        float off = (hash1(seed + k * 3.7f)) * h * 0.18f;
+        float y0 = a.y + h * 0.10f + off, y1 = b.y - h * 0.10f + off * 0.5f;
+        float x1 = b.x - w * (0.05f + 0.12f * std::fabs(hash1(seed * 1.3f + k)));
+        ImU32 l = IM_COL32(170, 24, 30, 150 - k * 25), r = IM_COL32(120, 14, 20, 0);
+        dl->AddRectFilledMultiColor(ImVec2(a.x + k * 2.0f, y0), ImVec2(x1, y1), l, r, r, l);
+    }
+    dl->AddRectFilledMultiColor(ImVec2(a.x, a.y + h * 0.18f), ImVec2(a.x + w * 0.6f, b.y - h * 0.18f),
+                                IM_COL32(196, 30, 36, 220), IM_COL32(160, 22, 28, 90), IM_COL32(160, 22, 28, 90),
+                                IM_COL32(196, 30, 36, 220));
+    for (int i = 0; i < 7; ++i) {  // bristle streaks
+        float y = a.y + h * (0.2f + 0.6f * i / 6.0f);
+        float len = w * (0.55f + 0.35f * std::fabs(hash1(seed + i * 5.1f)));
+        dl->AddLine(ImVec2(a.x, y), ImVec2(a.x + len, y + (i % 2 ? 1.0f : -1.0f)), IM_COL32(210, 40, 44, 60), 1.2f);
+    }
 }
 
 void gold_frame(ImDrawList* dl, ImVec2 a, ImVec2 b, float corner) {

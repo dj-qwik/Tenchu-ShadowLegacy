@@ -149,6 +149,9 @@ Thumbs.db
 desktop.ini
 .DS_Store
 
+# ---- 9b. Launcher art: only processed files in launcher/art are committed; sources stay local
+launcher/art/incoming/
+
 # ---- 10. User's original copy of the bible in the root (tracked copy lives in docs/build-bible/)
 /Tenchu_Shadow_Legacy_Master_Plan_BIN_CUE.pdf
 

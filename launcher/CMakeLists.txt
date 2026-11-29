@@ -19,11 +19,15 @@ pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
 find_package(OpenGL REQUIRED)
 
 add_executable(ShadowLegacy WIN32
-  src/main.cpp src/app.cpp src/theme.cpp src/runner.cpp src/json.cpp
+  src/main.cpp src/app.cpp src/theme.cpp src/runner.cpp src/json.cpp src/art.cpp
   ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp
   ${IMGUI_DIR}/imgui_widgets.cpp
   ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
-target_include_directories(ShadowLegacy PRIVATE src ${IMGUI_DIR} ${IMGUI_DIR}/backends)
+set(STB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb")
+if(NOT EXISTS "${STB_DIR}/stb_image.h")
+  message(FATAL_ERROR "stb missing: git submodule update --init third_party/stb")
+endif()
+target_include_directories(ShadowLegacy PRIVATE src ${IMGUI_DIR} ${IMGUI_DIR}/backends ${STB_DIR})
 target_compile_definitions(ShadowLegacy PRIVATE UNICODE _UNICODE WINVER=0x0A00 _WIN32_WINNT=0x0A00)
 target_link_libraries(ShadowLegacy PRIVATE PkgConfig::SDL2 OpenGL::GL comdlg32 shell32)
 if(MINGW)

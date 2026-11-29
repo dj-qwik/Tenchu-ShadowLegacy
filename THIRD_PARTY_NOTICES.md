@@ -17,7 +17,16 @@ authoritative once added as submodules (Phase 1); until then they record the eva
 | OpenBIOS (pcsx-redux) | bundled by psxrecomp | MIT | Bundled; not used by Tenchu builds | Notice |
 
 Launcher fonts (Segoe UI, Constantia, Yu Gothic) are read from the user's own Windows
-installation at runtime and are not redistributed. Launcher artwork is procedurally drawn in code.
+installation at runtime and are not redistributed.
+
+| stb_image (Sean Barrett) | `third_party/stb` @ `553cfdb33d66` | MIT or Public Domain (dual) | Launcher image loading | Notice |
+
+**Launcher artwork** (`launcher/art/`): fan art supplied by Monkey Business Software, committed
+at the maintainer's direction on 2026-11-29. Not covered by the MIT license. Some images depict
+characters resembling the Tenchu franchise's protagonists; Tenchu characters and names are
+trademarks/copyrights of their owners, and this unofficial noncommercial project claims no rights
+to them. The launcher works without the art (procedural fallback), so it can be removed or
+replaced without code changes.
 
 Reference-only, **no code used** (no license → all rights reserved):
 Fuuzetsu/tenchu-decomp, Heromachine/Tenchu-SA-Recomp.

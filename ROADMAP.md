@@ -59,6 +59,7 @@ Mod manager, packaging (no retail data), updates & rollback, comprehensive QA.
 |---|---|---|---|
 | 2026-11-29 | §3 "one cohesive application" | One launcher + one native executable per game | Explicitly allowed by bible; matches upstream runtime shape; isolates crashes/saves. |
 | 2026-11-29 | ARCHITECTURE (ours) "one shared framework checkout" | Framework is a nested submodule per title, same pinned commit | A junction from the title repo to a shared checkout breaks git (relative gitdir pointer), and upstream's CLI/`game.toml` assume `<title>/psxrecomp`. Shared *version*, not shared *directory*; costs ~400 MB disk. |
+| 2026-11-29 | §8/§13 "only original or licensed art" | Launcher ships maintainer-supplied fan art, including franchise-character likenesses | Maintainer's explicit decision after the risk was raised. Mitigation: art isolated in `launcher/art/` behind a manifest with a procedural fallback, so it can be pulled before any public release if needed. Revisit at Phase 7 release review. |
 | 2026-11-29 | §13 licensing assumption | Collection is noncommercial-only | Required by PolyForm NC on PSXRecomp + title repos. Our own code remains MIT. |
 
 ## Risks
