@@ -66,8 +66,13 @@ $env:MSYSTEM='MINGW64'; $env:CHERE_INVOKING='1'; $m = 'C:\msys64\usr\bin\bash.ex
    & $m -l scripts/build_game.sh tenchu1 RelWithDebInfo
    ```
    Output: `local/b/tenchu1-RelWithDebInfo/Tenchu_Stealth_Assassins_Recompiled.exe`.
-4. Play: `powershell -ExecutionPolicy Bypass -File scripts\play_tenchu1.ps1`
-   (developer builds need `C:\msys64\mingw64\bin` on PATH for MinGW DLLs; the script sets it).
+   `build_game.sh` injects our patch layer (`-DCMAKE_PROJECT_INCLUDE=patches/common/inject.cmake`),
+   currently the discrete-GPU preference exports.
+4. Play: `powershell -ExecutionPolicy Bypass -File scripts\play_tenchu1.ps1 [-InternalResolution 2x]`
+   (developer builds need `C:\msys64\mingw64\bin` on PATH for MinGW DLLs; the script sets it and
+   defaults to 2× internal resolution, see KI-012).
+5. Optional: `& $m -l scripts/compile_overlays.sh tenchu1` compiles captured overlay code to native
+   DLLs in `<exe>/cache` (KI-011).
 5. Automated test: see TESTING.md (`tools/boot_gate.py`).
 
 The framework lives inside each title repo (`games/<id>/psxrecomp`), the layout upstream's CLI and

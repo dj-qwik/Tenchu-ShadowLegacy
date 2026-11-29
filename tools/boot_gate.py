@@ -129,6 +129,10 @@ def main() -> int:
     ap.add_argument("--window", choices=["hidden", "headless-opengl", "visible"], default="hidden")
     ap.add_argument("--inputs", type=Path)
     ap.add_argument("--memcard-dir", type=Path)
+    ap.add_argument("--probe", action="append", default=[],
+                    help="debug command (JSON object or bare name) recorded with every screenshot")
+    ap.add_argument("--final", action="append", default=[],
+                    help="debug command (JSON) sent once at the end of the budget; may use {out}")
     ap.add_argument("--dll-dir", type=Path, default=Path(r"C:\msys64\mingw64\bin"),
                     help="prepended to the child's PATH (MinGW runtime DLLs for dev builds)")
     a = ap.parse_args()
@@ -148,6 +152,7 @@ def main() -> int:
     if a.memcard_dir:
         args += ["--memcard-dir", str(a.memcard_dir.resolve())]
     inputs = json.loads(a.inputs.read_text()) if a.inputs else []
+    probes = [json.loads(p) if p.lstrip().startswith("{") else {"cmd": p} for p in a.probe]
 
     report: dict = {"argv": args, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "shots": [],
                     "events": [], "verdict": "FAIL", "reasons": []}
@@ -180,10 +185,22 @@ def main() -> int:
                     entry = {"t": round(now - t0, 2), "file": p.name, "reply": rep}
                     if p.is_file():
                         entry.update(png_stats(p))
+                    for pr in probes:
+                        try:
+                            entry.setdefault("probes", {})[pr["cmd"]] = dbg.call(pr)
+                        except Exception as e:
+                            entry.setdefault("probes", {})[pr["cmd"]] = {"error": str(e)}
                     report["shots"].append(entry)
                     next_shot += a.interval
                 time.sleep(0.1)
             if proc.poll() is None:
+                for fc in a.final:
+                    cmd = json.loads(fc.replace("{out}", out.as_posix()))
+                    try:
+                        report["events"].append({"t": round(time.time() - t0, 2), "final": cmd,
+                                                 "reply": dbg.call(cmd, timeout=60)})
+                    except Exception as e:
+                        report["events"].append({"final": cmd, "error": str(e)})
                 try:
                     report["events"].append({"t": round(time.time() - t0, 2), "frame": dbg.call({"cmd": "frame"})})
                 except Exception as e:  # informative only

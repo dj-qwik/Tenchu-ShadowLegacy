@@ -11,7 +11,8 @@ SRC="$ROOT/games/$ID"; B="$ROOT/local/b/$ID-$TYPE"; R="$ROOT/local/reports/$ID"
 export PATH="/mingw64/bin:$PATH:/c/Program Files/Git/cmd"
 mkdir -p "$B" "$R"
 start=$(date +%s)
-cmake -S "$SRC" -B "$B" -G Ninja -DCMAKE_BUILD_TYPE="$TYPE" > "$R/configure-$TYPE.log" 2>&1
+cmake -S "$SRC" -B "$B" -G Ninja -DCMAKE_BUILD_TYPE="$TYPE" \
+  -DCMAKE_PROJECT_INCLUDE="$ROOT/patches/common/inject.cmake" > "$R/configure-$TYPE.log" 2>&1
 echo "configure=$?"
 cmake --build "$B" --target psx-runtime -j 12 > "$R/build-$TYPE.log" 2>&1
 rc=$?

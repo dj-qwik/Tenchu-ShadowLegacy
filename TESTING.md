@@ -45,5 +45,8 @@ Cross 0xBFFF, Square 0x7FFF, Up 0xFFEF, Right 0xFFDF, Down 0xFFBF.
 | 2026-11-29 | same | boot_gate 90 s, no input (`boot3`) | A | PASS — alive 90 s; BIOS LLE intro → game entry at guest frame 666; Sony logo, Activision + Sony Music FMVs, intro FMV; 12 distinct non-blank frames | `local/reports/tenchu1/boot3/` |
 | 2026-11-29 | same | boot_gate 200 s + `tenchu1_menu_walk.json` (`menu1`) | A | PASS — title screen, Select Stage (Level 1 "Punish The Evil Merchant"), Items loadout reached | `local/reports/tenchu1/menu1/` |
 | 2026-11-29 | same | boot_gate 260 s + `tenchu1_mission1_start.json` (`mission1b`) | A | PASS — Level 1 gameplay loaded (~195 s); character walks/turns on scripted d-pad input; HUD, health 100, ki meter; process stable to end | `local/reports/tenchu1/mission1b/` |
+| 2026-11-29 | same + gpu_preference patch | Audio at title menu (KI-012): iGPU 4× default | A | FAIL — 26k–108k underruns/5 s, frames 19.5–31.7 ms | `local/reports/tenchu1/audio1`, `ab1` |
+| 2026-11-29 | same | RTX 4050, per-setting menu windows (32 s) | A | 2×: 0 underruns (16.66 ms); native: 0; 3×: 3,055; 4×: ~20k/15 s | `local/reports/tenchu1/clean_*`, `visible1` |
+| 2026-11-29 | same | RTX 4050 + `PSX_INTERNAL_RESOLUTION=2x`, visible window, boot → menus → Level 1 (260 s) | A | PASS — 0 underruns in every phase; min buffer 99 ms | `local/reports/tenchu1/fix_2x_full` |
 | 2026-11-29 | DuckStation 0.1.11894 | Reference emulator boots T1 disc (portable mode) | A | PASS — reached Activision FMV at 30 s | session log |
 | 2026-11-29 | psxrecomp 578bd3b | Recompiler ctest | A | PARTIAL — 370/393 pass, 5 fail, 18 not run (see KI-005); executed in this run, no cache | `local/reports/rc_ctest.log` |

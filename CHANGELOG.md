@@ -2,6 +2,17 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.1.1] — 2026-11-29 — Tenchu 1 menu audio fix
+### Fixed
+- Glitchy audio from the title screen on (KI-012): the runtime ran below 60 Hz, starving audio.
+  - `patches/common/gpu_preference.c` (+ `inject.cmake`, wired into `build_game.sh`): exports
+    `NvOptimusEnablement`/`AmdPowerXpressRequestHighPerformance` so hybrid laptops use the
+    discrete GPU (KI-007).
+  - `play_tenchu1.ps1` defaults the internal resolution to 2× (`-InternalResolution`).
+### Added
+- `tools/boot_gate.py --probe/--final` (per-shot telemetry, end-of-run commands such as WAV dumps).
+- `scripts/compile_overlays.sh` (offline gcc compile of captured overlays; see KI-011).
+
 ## [0.1.0] — 2026-11-29 — Phase 1 checkpoint: Tenchu 1 builds and boots natively
 ### Added
 - `games/tenchu1` submodule (upstream T1 recomp @9831d33) with nested psxrecomp @578bd3b,

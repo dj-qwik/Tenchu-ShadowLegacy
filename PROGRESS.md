@@ -16,8 +16,13 @@ _Last updated: 2026-11-29 (session 1). Current phase: **Phase 1 (Tenchu 1) — a
 | DuckStation reference installed (portable) and boots the disc | Done | A | TESTING.md |
 | **Manual play test of mission 1 (controls, audio, stealth kills, completion)** | **Pending — user** | M | — |
 
-Not yet verified: audio, saving/loading, mission completion, other missions, cutscenes beyond the
-intro, performance on the RTX GPU (the runtime picked the Intel iGPU, KI-007), Release build.
+User play test 1 (2026-11-29): "audio seems glitchy at the startup menu". Diagnosed as audio
+underruns from the runtime running below 60 Hz on the iGPU at 4× resolution (KI-012). Fixed by
+forcing the discrete GPU (KI-007) and defaulting to 2× in the play script; automated run
+boot → menus → Level 1 showed 0 underruns. Awaiting the user's re-test by ear.
+
+Not yet verified: audio by ear after the fix, saving/loading, mission completion, other missions,
+cutscenes beyond the intro, Release build. Open perf item: KI-011 (overlay interpreter fallback).
 
 ## Phase 0 — COMPLETE (2026-11-29)
 Disc/BIOS verification (both dumps match known-good, 0 bad sectors), upstream evaluation
