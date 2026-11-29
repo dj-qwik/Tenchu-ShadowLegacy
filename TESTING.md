@@ -36,6 +36,16 @@ presses; a held `set_input` + `clear_input` pair is more reliable. Every screens
 guest frame number. These are smoke tests, not frame-exact deterministic replays. Pad buttons use the PS1 inverted mask (0 = pressed): Start 0xFFF7,
 Cross 0xBFFF, Square 0x7FFF, Up 0xFFEF, Right 0xFFDF, Down 0xFFBF.
 
+## Deterministic replays
+```powershell
+C:\msys64\mingw64\bin\python3.exe -I tools\replay_check.py play                 # every replay in local/replays/<game>/
+C:\msys64\mingw64\bin\python3.exe -I tools\replay_check.py record tenchu1 NAME --inputs tests\inputs\X.json --frames N
+C:\msys64\mingw64\bin\python3.exe -I tools\replay_parts.py play <exe> <game> <replay> out.log   # per-checkpoint partitions
+C:\msys64\mingw64\bin\python3.exe -I tools\replay_parts.py diff a.log b.log                   # first differing checkpoint
+```
+Replays are only comparable within one build flavour: recordings from a no-shard build live in
+`local/replays/_preaot/` (KI-018). Re-record after an intended behaviour change.
+
 ## Launcher tests
 ```powershell
 C:\msys64\mingw64\bin\python3.exe -I tools\launcher_e2e.py tenchu1 --end quit   # clean session

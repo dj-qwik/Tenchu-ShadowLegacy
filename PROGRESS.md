@@ -1,6 +1,18 @@
 # Progress
 
-_Last updated: 2026-11-29 (session 1). Phase 3 launcher: automated criteria met; user walkthrough pending. Phases 1–2 manual play tests pending._
+_Last updated: 2026-11-29 (session 1). Phase 4 in progress (native game code done). Phase 3 approved by user. Phases 1–2 manual play tests pending._
+
+## Phase 4 — Fidelity (in progress; autonomous session 2026-11-29)
+
+| Item | Status | Level | Evidence |
+|---|---|---|---|
+| Deterministic replay harness (`tools/replay_check.py`), 3 routes recorded | Done — 3/3 in sync on the pre-AOT build | A | `local/reports/replays/` |
+| Root cause of interpreter-heavy execution: games live in secondary EXEs | Found | — | `docs/phase4/FIDELITY_PLAN.md` |
+| Native compilation of those EXEs (AOT profiles) | Done — T1 4/4 images; T2 GAME/TRIAL/SAVE (MENU deliberately interpreted, KI-019) | A | TESTING.md |
+| T1 boot→Level 1 on native build | 0 underruns; interpreter work ~1.5 G → 0.34 M instructions | A | `local/reports/tenchu1/aot1/` |
+| T2 story + editor routes on native build | Full speed; one 0.09 s audio blip at MENU load (KI-020) | A | `local/reports/tenchu2/aot2_*` |
+| T2 prologue language (KI-013) | Evidence gathered (XA audio active); DuckStation comparison pending | A/U | KNOWN_ISSUES.md |
+| Mission-by-mission completion, saves/unlockables, editor create/save/load | Not started — needs human play for completion | M | `docs/phase4/FIDELITY_PLAN.md` |
 
 ## Phase 3 — Unification (launcher + shared configuration)
 

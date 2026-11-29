@@ -7,16 +7,17 @@
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ID="${1:?game id}"; TYPE="${2:-RelWithDebInfo}"
-SRC="$ROOT/games/$ID"; B="$ROOT/local/b/$ID-$TYPE"; R="$ROOT/local/reports/$ID"
+# Optional: BUILD_SUFFIX (separate build dir, e.g. "-noaot") and EXTRA_CMAKE (e.g. "-DSHADOW_LEGACY_NO_AOT=ON").
+SRC="$ROOT/games/$ID"; B="$ROOT/local/b/$ID-$TYPE${BUILD_SUFFIX:-}"; R="$ROOT/local/reports/$ID"
 export PATH="/mingw64/bin:$PATH:/c/Program Files/Git/cmd"
 mkdir -p "$B" "$R"
 start=$(date +%s)
 cmake -S "$SRC" -B "$B" -G Ninja -DCMAKE_BUILD_TYPE="$TYPE" \
-  -DCMAKE_PROJECT_INCLUDE="$ROOT/patches/common/inject.cmake" > "$R/configure-$TYPE.log" 2>&1
+  -DCMAKE_PROJECT_INCLUDE="$ROOT/patches/common/inject.cmake" ${EXTRA_CMAKE:-} > "$R/configure-$TYPE${BUILD_SUFFIX:-}.log" 2>&1
 echo "configure=$?"
 # JOBS: parallel compiles. The AOT overlay shard has 40-65 MB translation units; keep this
 # low (4) on 16 GB machines or gcc can exhaust memory.
-cmake --build "$B" --target psx-runtime -j "${JOBS:-12}" > "$R/build-$TYPE.log" 2>&1
+cmake --build "$B" --target psx-runtime -j "${JOBS:-12}" > "$R/build-$TYPE${BUILD_SUFFIX:-}.log" 2>&1
 rc=$?
 echo "build=$rc seconds=$(( $(date +%s) - start ))"
 ls -la "$B"/*.exe 2>/dev/null
