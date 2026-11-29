@@ -75,5 +75,12 @@ local\b\launcher\ShadowLegacy.exe --screenshot local\reports\launcher\shots\game
 | 2026-11-29 | same | Classic mode → runtime "internal resolution Native … 1x" | A | PASS | `local/launcher/last_run_tenchu1.log` |
 | 2026-11-29 | launcher 0.3.1-dev (redesign) | Screenshots of all pages at 1672×941, plus Games at 1280×720 and without art | A | PASS — reviewed; blended against the mockup to check alignment | `local/reports/launcher/shots/final_*`, `v2_overlay.png` |
 | 2026-11-29 | same | `launcher_e2e.py tenchu2 --end quit` / `tenchu1 --end kill` | A | PASS / PASS | `local/reports/launcher/e2e/` |
+| 2026-11-29 | replay harness | `tools/replay_check.py play` (3 replays recorded on the pre-AOT build) | A | PASS ×3 — in_sync, 0 RAM pages differ (T1 15,000 frames/251 digests; T2 editor 15,500/259; T2 story 17,400/291); A/V digests differ (KI-017) | `local/reports/replays/summary.json` |
+| 2026-11-29 | T1 + AOT shard | AOT static audit | A | PASS — 6 recipes, 42,192 variants, all guards match original bytes | `games/tenchu1/generated/AOT_STATIC_AUDIT.json` |
+| 2026-11-29 | T1 + AOT shard | boot_gate boot→Level 1 (262 s, 2×) with dirty_ram_stats/overlay_loader_status | A | PASS — interpreter 339,520 insns (was ~1.5 G for a title-only run), 107,196,302 static hits, 0 underruns, gameplay renders and moves | `local/reports/tenchu1/aot1/` |
+| 2026-11-29 | T2 | AOT static audit (with MENU.EXE) | A | PASS — 6 recipes, 55,591 variants | — |
+| 2026-11-29 | T2 + AOT incl. MENU | story / editor routes | A | FAIL (perf) — intro at ~7-8 fps, 4.3 M / 8.1 M underrun samples (KI-019) | `local/reports/tenchu2/aot_story`, `aot_editor` |
+| 2026-11-29 | T2 + AOT (GAME/TRIAL/SAVE) | AOT static audit | A | PASS — 5 recipes, 46,663 variants | `games/tenchu2/generated/AOT_STATIC_AUDIT.json` |
+| 2026-11-29 | T2 + AOT (GAME/TRIAL/SAVE) | story (300 s) / editor (262 s) routes | A | PASS — full speed (frame 17,643 at 300 s), 26–33 M static dispatches, one 0.09 s underrun blip at MENU load (KI-020) | `local/reports/tenchu2/aot2_story`, `aot2_editor` |
 | 2026-11-29 | DuckStation 0.1.11894 | Reference emulator boots T1 disc (portable mode) | A | PASS — reached Activision FMV at 30 s | session log |
 | 2026-11-29 | psxrecomp 578bd3b | Recompiler ctest | A | PARTIAL — 370/393 pass, 5 fail, 18 not run (see KI-005); executed in this run, no cache | `local/reports/rc_ctest.log` |

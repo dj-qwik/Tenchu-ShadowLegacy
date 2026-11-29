@@ -75,6 +75,17 @@ $env:MSYSTEM='MINGW64'; $env:CHERE_INVOKING='1'; $m = 'C:\msys64\usr\bin\bash.ex
    DLLs in `<exe>/cache` (KI-011).
 5. Automated test: see TESTING.md (`tools/boot_gate.py`).
 
+## Native game code (AOT static shard) — required for full native execution
+Each title's real game lives in secondary executables on the disc. Compile them from your disc
+with our profiles in `patches/<game>/aot/overlays.json`, then rebuild (the patch layer links the
+shard automatically when `games/<game>/generated/overlays_static.c` exists):
+```powershell
+& $m -l scripts/aot_static.sh tenchu1 static     # ~5-10 min; writes games/tenchu1/generated/overlays_static*.c (~250 MB C)
+$env:JOBS='4'; & $m -l scripts/build_game.sh tenchu1 RelWithDebInfo   # ~7.5 min; keep JOBS low (RAM)
+```
+`scripts/aot_static.sh <game> extract` runs discovery only (inventory check, no compile).
+Pass `-DSHADOW_LEGACY_NO_AOT=ON` (edit build_game.sh) to build without the shard for comparison.
+
 ## Tenchu 2 (verified 2026-11-29)
 Same flow with `games/tenchu2` (upstream @dab97c4, identical framework/ui/rbengine pins):
 ```powershell

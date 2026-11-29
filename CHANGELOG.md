@@ -2,6 +2,23 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.4.0-dev] — 2026-11-29 — Phase 4: native game code + regression harness
+### Added
+- `patches/tenchu1/aot/overlays.json`, `patches/tenchu2/aot/overlays.json`: AOT profiles that
+  compile each title's secondary executables (the actual game) from the player's disc; data
+  tables excluded with SHA-256-pinned ranges and written reasons.
+- `scripts/aot_static.sh`; `patches/common/inject.cmake` links the shard; launcher Build/Repair
+  runs it (3 stages: generate, native, compile).
+- `tools/replay_check.py`: record/play deterministic PSXRecomp replays with verdicts.
+- `tools/disc_catalog.py`: read-only ISO9660 + PS-X EXE catalogue.
+- `docs/phase4/FIDELITY_PLAN.md`.
+### Changed
+- `boot_gate.py`: `at_frame` inputs, frame per screenshot (earlier); `build_game.sh`: `JOBS`.
+### Verified
+- T1: 42,192 native variants; boot→Level 1 interpreter work ~1.5 G → 0.34 M instructions; 0 underruns.
+- T2: 46,663 native variants (GAME/TRIAL/SAVE); story + editor routes at full speed.
+- Replays (pre-AOT build): 3/3 in sync.
+
 ## [0.3.1] — 2026-11-29 — Launcher redesign to the approved mockup
 ### Changed
 - Layout rebuilt on a 1672×941 design canvas, scaled to any window: brush-calligraphy 天誅 +

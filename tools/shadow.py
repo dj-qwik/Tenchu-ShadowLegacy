@@ -261,16 +261,27 @@ def cmd_build(a) -> int:
         if rc != 0:
             return result({"ok": False, "errors": [f"generate failed (exit {rc}); see {rep / 'generate.log'}"]}, 1)
     progress("generate", 100)
+    # Native code for the title's secondary executables (MAIN/GAME.EXE etc.), from the disc.
+    profile = ROOT / "patches" / a.game / "aot" / "overlays.json"
+    if profile.is_file() and (need_gen or not (gd / "generated" / "overlays_static.c").is_file()):
+        emit("Compiling the game's executables to native code (stage 2/3, ~5-10 min) ...")
+        progress("native", 5)
+        rc = stream(msys([str(ROOT / "scripts" / "aot_static.sh"), a.game, "static"]),
+                    ROOT, "native", rep / "aot_static_run.log", msys_env())
+        if rc != 0:
+            return result({"ok": False, "errors": [f"native code compile failed (exit {rc}); see {rep / 'aot_static.log'}"]}, 1)
+    progress("native", 100)
     b = build_dir(a.game)
     if a.repair and b.exists():
         emit(f"Repair: removing build directory {b}")
         shutil.rmtree(b)
-    emit("Compiling (stage 2/2) ...")
+    emit("Compiling (stage 3/3) ...")
     rc = stream(msys(["cmake", "-S", str(gd), "-B", str(b), "-G", "Ninja", f"-DCMAKE_BUILD_TYPE={BUILD_TYPE}",
                       f"-DCMAKE_PROJECT_INCLUDE={ROOT / 'patches' / 'common' / 'inject.cmake'}"]),
                 ROOT, "configure", rep / f"configure-{BUILD_TYPE}.log", msys_env())
     if rc == 0:
-        rc = stream(msys(["cmake", "--build", str(b), "--target", "psx-runtime", "-j", str(os.cpu_count() or 8)]),
+        # The native shard has 40-65 MB C units; 4 jobs keeps gcc within 16 GB of RAM.
+        rc = stream(msys(["cmake", "--build", str(b), "--target", "psx-runtime", "-j", "4"]),
                     ROOT, "compile", rep / f"build-{BUILD_TYPE}.log", msys_env())
     if rc != 0:
         return result({"ok": False, "errors": [f"build failed (exit {rc}); see {rep}"]}, 1)

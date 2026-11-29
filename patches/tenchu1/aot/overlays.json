@@ -1,0 +1,59 @@
+{
+  "schema": "psxrecomp AOT methods v1",
+  "game_id": "SLUS-00706",
+  "disc_hashes": {
+    "sha1": "a33ca500872e3471b8d096b21eff3d30a310284c"
+  },
+  "images": [
+    {
+      "method": "psx_exe",
+      "files": ["TENCHU/MAIN.EXE", "TENCHU/RUN.EXE"]
+    },
+    {
+      "method": "psx_exe",
+      "files": ["TENCHU/MENU.EXE"],
+      "excluded_ranges": [
+        {
+          "start": "0x8004EDB0",
+          "end": "0x8004EE50",
+          "sha256": "67e7944cf9bdca6c85f69cf86af7353fe31cd92c9abb50fc3725c38fd6b3c43c",
+          "reason": "Data, not code: eleven descriptor records (words such as FFFF1000) followed by a pointer table at 0x8004EE20 whose entries point back into the records. The walker took those pointers as function pointers and decoded the records as unsupported instructions (generated-C audit failure, 2026-11-29)."
+        }
+      ]
+    },
+    {
+      "method": "fixed_address_extents",
+      "allow_missing": true,
+      "entries": ["0x8001D27C"],
+      "extents": [
+        {
+          "file": "TENCHU/ENDING.EXE",
+          "file_offset": "0x800",
+          "base": "0x80011000",
+          "address": "0x80011000",
+          "size": "0x3B000",
+          "load_addr": "0x80011000",
+          "sha256": "7725b854715f19ba45b45dcc801a202beab2650f5a8e3d735b5d9258cad1ef9f"
+        }
+      ],
+      "excluded_ranges": [
+        {
+          "start": "0x800468B0",
+          "end": "0x800469F0",
+          "sha256": "a93eb72fa6f46361b2958c90cc2662329f692eeaedd0939b4815936f651d8044",
+          "reason": "Data, not code: the same descriptor-record table and self-referencing pointer table as MENU.EXE 0x8004EDB0, followed by a byte table up to the zero padding at 0x800469F0 (generated-C audit failure, 2026-11-29)."
+        }
+      ]
+    }
+  ],
+  "generic_exclude_files": [
+    {
+      "files": ["TENCHU/ENDING.EXE"],
+      "reason": "Declared above as its code extent 0x80011000-0x8004C000 only. The remaining 0x3800 bytes at 0x8004C000 are a lookup table and zero padding (no returns, no stack frames), so the generic floor split produced a recipe with no native entries, which the cache audit rejects."
+    }
+  ],
+  "cross_image_call_roots": true,
+  "strict_bounds": true,
+  "expected_records": 6,
+  "static_output": "generated/overlays_static.c"
+}

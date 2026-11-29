@@ -20,6 +20,26 @@ function(shadow_legacy_apply_patches)
     target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/gpu_preference.c")
     message(STATUS "shadow-legacy: + gpu_preference.c (prefer discrete GPU on hybrid laptops)")
   endif()
+  # Static (AOT) overlay shard built from the player's disc by scripts/aot_static.sh with
+  # our profile patches/<id>/aot/overlays.json: the title's secondary executables
+  # (MAIN/MENU/... EXE) as native code. Upstream title CMakeLists pass no
+  # GAME_OVERLAY_STATIC_C, so we add the same sources and define the runtime does.
+  set(_sl_static "${CMAKE_SOURCE_DIR}/generated/overlays_static.c")
+  if(EXISTS "${_sl_static}" AND NOT SHADOW_LEGACY_NO_AOT)
+    get_target_property(_sl_defs psx-runtime COMPILE_DEFINITIONS)
+    if(_sl_defs MATCHES "PSX_HAS_OVERLAY_DISPATCH")
+      message(STATUS "shadow-legacy: title already links a static overlay shard; not adding ours")
+    else()
+      file(GLOB _sl_parts CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/generated/overlays_static_[0-9][0-9][0-9][0-9].c")
+      list(SORT _sl_parts)
+      list(LENGTH _sl_parts _sl_n)
+      target_sources(psx-runtime PRIVATE "${_sl_static}" ${_sl_parts})
+      target_compile_definitions(psx-runtime PRIVATE PSX_HAS_OVERLAY_DISPATCH=1)
+      message(STATUS "shadow-legacy: + AOT static overlay shard (${_sl_n} units) from generated/overlays_static.c")
+    endif()
+  else()
+    message(STATUS "shadow-legacy: no AOT static overlay shard (run scripts/aot_static.sh)")
+  endif()
 endfunction()
 
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL shadow_legacy_apply_patches)

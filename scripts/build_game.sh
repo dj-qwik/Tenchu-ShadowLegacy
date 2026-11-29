@@ -14,7 +14,9 @@ start=$(date +%s)
 cmake -S "$SRC" -B "$B" -G Ninja -DCMAKE_BUILD_TYPE="$TYPE" \
   -DCMAKE_PROJECT_INCLUDE="$ROOT/patches/common/inject.cmake" > "$R/configure-$TYPE.log" 2>&1
 echo "configure=$?"
-cmake --build "$B" --target psx-runtime -j 12 > "$R/build-$TYPE.log" 2>&1
+# JOBS: parallel compiles. The AOT overlay shard has 40-65 MB translation units; keep this
+# low (4) on 16 GB machines or gcc can exhaust memory.
+cmake --build "$B" --target psx-runtime -j "${JOBS:-12}" > "$R/build-$TYPE.log" 2>&1
 rc=$?
 echo "build=$rc seconds=$(( $(date +%s) - start ))"
 ls -la "$B"/*.exe 2>/dev/null
