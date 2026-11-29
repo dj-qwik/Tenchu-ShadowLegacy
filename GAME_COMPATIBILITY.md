@@ -27,7 +27,7 @@ Legend: ✅ verified (level noted: B/A/M) · ⚠️ issues · ❌ broken · — 
 | Mission 1 "Punish The Evil Merchant" | ⚠️ A (partial) | Loads; character moves on input. Not played through. |
 | Other missions | — | |
 | Cutscenes / FMV | ✅ A (partial) | Activision, Sony Music, intro FMVs render. Others untested. |
-| Audio (music, voice, SFX) | — | Not verified (KI-010) |
+| Audio (music, voice, SFX) | ✅ M (partial) | Clean at menus after KI-012 fix (user, 2026-11-29); gameplay audio 0 underruns (A) |
 | Save / load (memory card) | — | |
 | Unlockables / rankings | — | |
 

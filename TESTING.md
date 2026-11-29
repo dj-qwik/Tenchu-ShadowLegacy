@@ -48,5 +48,6 @@ Cross 0xBFFF, Square 0x7FFF, Up 0xFFEF, Right 0xFFDF, Down 0xFFBF.
 | 2026-11-29 | same + gpu_preference patch | Audio at title menu (KI-012): iGPU 4× default | A | FAIL — 26k–108k underruns/5 s, frames 19.5–31.7 ms | `local/reports/tenchu1/audio1`, `ab1` |
 | 2026-11-29 | same | RTX 4050, per-setting menu windows (32 s) | A | 2×: 0 underruns (16.66 ms); native: 0; 3×: 3,055; 4×: ~20k/15 s | `local/reports/tenchu1/clean_*`, `visible1` |
 | 2026-11-29 | same | RTX 4050 + `PSX_INTERNAL_RESOLUTION=2x`, visible window, boot → menus → Level 1 (260 s) | A | PASS — 0 underruns in every phase; min buffer 99 ms | `local/reports/tenchu1/fix_2x_full` |
+| 2026-11-29 | 763bb5f | User replay with `play_tenchu1.ps1` (RTX 4050, 2×) | M | PASS — user: "Audio is clean" | user report |
 | 2026-11-29 | DuckStation 0.1.11894 | Reference emulator boots T1 disc (portable mode) | A | PASS — reached Activision FMV at 30 s | session log |
 | 2026-11-29 | psxrecomp 578bd3b | Recompiler ctest | A | PARTIAL — 370/393 pass, 5 fail, 18 not run (see KI-005); executed in this run, no cache | `local/reports/rc_ctest.log` |
