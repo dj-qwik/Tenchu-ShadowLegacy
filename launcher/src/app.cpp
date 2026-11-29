@@ -7,6 +7,8 @@
 #include <shellapi.h>
 
 #include <algorithm>
+#include <initializer_list>
+#include <utility>
 #include <chrono>
 #include <cmath>
 #include <ctime>
@@ -604,7 +606,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     ImGui::TextDisabled("Original resolution and presentation \xE2\x80\x94 the fidelity baseline.");
     if (ImGui::RadioButton("Enhanced", mode == "enhanced")) set("graphics_mode", "enhanced");
     ImGui::SameLine(200);
-    ImGui::TextDisabled("Higher internal resolution.");
+    ImGui::TextDisabled("Higher internal resolution, anti-aliasing and smooth textures.");
     ImGui::BeginDisabled(true);
     ImGui::RadioButton("Remastered", false);
     ImGui::EndDisabled();
@@ -619,6 +621,19 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
             if (ImGui::Selectable(r, cur == r)) set("internal_resolution", r);
         ImGui::EndCombo();
     }
+    auto choice = [&](const char* label, const char* key, const char* def, std::initializer_list<std::pair<const char*, const char*>> opts) {
+        std::string cur_v = cfg[key].s(def);
+        const char* shown = cur_v.c_str();
+        for (auto& o : opts) if (cur_v == o.first) shown = o.second;
+        ImGui::SetNextItemWidth(160);
+        if (ImGui::BeginCombo(label, shown)) {
+            for (auto& o : opts)
+                if (ImGui::Selectable(o.second, cur_v == o.first)) set(key, o.first);
+            ImGui::EndCombo();
+        }
+    };
+    choice("Anti-aliasing", "antialiasing", "fxaa", {{"off", "Off"}, {"fxaa", "FXAA"}, {"fxaa_hq", "FXAA (high quality)"}});
+    choice("Texture filtering", "texture_filtering", "bilinear", {{"nearest", "Nearest (original)"}, {"bilinear", "Bilinear (smooth)"}});
     ImGui::EndDisabled();
     ImGui::TextDisabled("2x is recommended on laptop GPUs: above it, menus can drop below full speed and audio may crackle.");
     ImGui::Separator();

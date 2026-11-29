@@ -41,6 +41,13 @@ Campaign coverage for both games (every mission), cutscenes, audio, saves/memory
 unlockables, Tenchu 2 mission editor create/save/load/play. Deterministic input replays and
 screenshot comparisons vs DuckStation where practical. Compatibility matrices filled.
 
+### Phase 4 status (2026-11-29, end of autonomous pass)
+Automated parts done: native compilation of the real game executables, deterministic replay
+regression (3 routes per build flavour), native/interpreter equivalence analysis (KI-018),
+FMV/audio health. Remaining items need human play: mission completion (both games), saves and
+unlockables, T2 Mission Editor create/save/load, prologue language check (KI-013). Proceeding
+to Phase 5 per the maintainer's instruction; these stay open in PROGRESS.md.
+
 ## Phase 5 — Enhanced mode
 Internal resolution scaling (1080p/1440p/4K/opt. 8K), widescreen/ultrawide without breaking
 framing/gameplay, texture filtering/AA, jitter/warp reduction, draw distance/fog, HUD scaling,

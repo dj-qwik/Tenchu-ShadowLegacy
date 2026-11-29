@@ -2,6 +2,14 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.0-dev] — 2026-11-29 — Phase 5 start: Enhanced preset
+### Added
+- Enhanced mode applies FXAA (off/fxaa/fxaa_hq) and bilinear texture filtering (nearest/bilinear)
+  in addition to internal resolution; Classic forces native, no AA, nearest. Launcher Settings
+  gains Anti-aliasing and Texture filtering choices.
+### Investigated
+- Widescreen: config key alone does not engage native-wide; plan recorded in RENDERER.md.
+
 ## [0.4.0-dev] — 2026-11-29 — Phase 4: native game code + regression harness
 ### Added
 - `patches/tenchu1/aot/overlays.json`, `patches/tenchu2/aot/overlays.json`: AOT profiles that

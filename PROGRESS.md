@@ -1,8 +1,22 @@
 # Progress
 
-_Last updated: 2026-11-29 (session 1). Phase 4 in progress (native game code done). Phase 3 approved by user. Phases 1–2 manual play tests pending._
+_Last updated: 2026-11-29 (session 1, autonomous). Phase 5 started (Enhanced preset done; widescreen next). Phase 4 automated parts done. Manual play items for Phases 1, 2 and 4 pending (see "Waiting on the user")._
 
-## Phase 4 — Fidelity (in progress; autonomous session 2026-11-29)
+## Waiting on the user
+1. Tenchu 1: play Level 1 to the end; save and load.
+2. Tenchu 2: play the Training Course; check the prologue (Japanese scroll with English voice?) — KI-013.
+3. Tenchu 2 Mission Editor: create, save, load and play a custom mission.
+4. Try both games on the new native builds (much less interpreter work) and on Enhanced mode.
+
+## Phase 5 — Enhanced mode (started 2026-11-29)
+| Item | Status | Level |
+|---|---|---|
+| Enhanced preset: internal resolution + FXAA + bilinear (launcher Settings) | Done | A |
+| Classic preset: native, no AA, nearest | Done | A |
+| Widescreen | Investigated: needs title plugin + cull/HUD work (RENDERER.md) — next item | — |
+| PGXP, 60 FPS, draw distance, input remapping | Planned | — |
+
+## Phase 4 — Fidelity (automated parts done; manual items open)
 
 | Item | Status | Level | Evidence |
 |---|---|---|---|

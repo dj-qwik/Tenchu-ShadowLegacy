@@ -70,6 +70,8 @@ DEFAULT_CONFIG = {
     "profiles": ["default"],
     "graphics_mode": "enhanced",
     "internal_resolution": "2x",
+    "antialiasing": "fxaa",          # Enhanced only: off | fxaa | fxaa_hq
+    "texture_filtering": "bilinear", # Enhanced only: nearest | bilinear
     "games": {},
 }
 
@@ -303,6 +305,11 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     env["PATH"] = f"{MINGW_BIN};{env.get('PATH', '')}"  # MinGW runtime DLLs (developer builds, KI-008)
     mode = cfg.get("graphics_mode", "enhanced")
     env["PSX_INTERNAL_RESOLUTION"] = GRAPHICS_MODES.get(mode) or cfg.get("internal_resolution", "2x")
+    if mode == "classic":   # original presentation: no post AA, point-sampled textures
+        env["PSX_AA_MODE"], env["PSX_TEXTURE_FILTER"] = "off", "0"
+    else:
+        env["PSX_AA_MODE"] = cfg.get("antialiasing", "fxaa")
+        env["PSX_TEXTURE_FILTER"] = "1" if cfg.get("texture_filtering", "bilinear") == "bilinear" else "0"
     return args, env, exe.parent
 
 
@@ -316,7 +323,8 @@ def cmd_launch(a) -> int:
     CRASHES.mkdir(parents=True, exist_ok=True)
     log = STATE / f"last_run_{a.game}.log"
     emit(f"Launching {GAMES[a.game]['title']} (profile {cfg['profile']}, {cfg['graphics_mode']}, "
-         f"internal resolution {env['PSX_INTERNAL_RESOLUTION']})")
+         f"internal resolution {env['PSX_INTERNAL_RESOLUTION']}, AA {env['PSX_AA_MODE']}, "
+         f"texture filter {env['PSX_TEXTURE_FILTER']})")
     t0 = time.time()
     with log.open("wb") as lf:
         p = subprocess.Popen(args, cwd=str(cwd), env=env, stdout=lf, stderr=subprocess.STDOUT)
@@ -352,7 +360,8 @@ def cmd_config(a) -> int:
     if a.op == "get":
         print(json.dumps(cfg.get(a.key)))
         return 0
-    allowed = {"graphics_mode": set(GRAPHICS_MODES), "internal_resolution": None}
+    allowed = {"graphics_mode": set(GRAPHICS_MODES), "internal_resolution": None,
+               "antialiasing": {"off", "fxaa", "fxaa_hq"}, "texture_filtering": {"nearest", "bilinear"}}
     if a.key not in allowed:
         return result({"ok": False, "errors": [f"unsupported key {a.key}"]}, 2)
     if allowed[a.key] and a.value not in allowed[a.key]:

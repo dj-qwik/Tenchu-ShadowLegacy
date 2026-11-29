@@ -36,6 +36,13 @@ presses; a held `set_input` + `clear_input` pair is more reliable. Every screens
 guest frame number. These are smoke tests, not frame-exact deterministic replays. Pad buttons use the PS1 inverted mask (0 = pressed): Start 0xFFF7,
 Cross 0xBFFF, Square 0x7FFF, Up 0xFFEF, Right 0xFFDF, Down 0xFFBF.
 
+## Phase 5 results (2026-11-29)
+| Test | Level | Result | Evidence |
+|---|---|---|---|
+| T1 Level 1, 2x, baseline vs FXAA+bilinear | A | Both 16.682 ms frames; bilinear smooths textures, HUD sharp | `local/reports/tenchu1/enh_base/hires.png`, `enh_fxaa_bil/hires.png` |
+| T1 `[video] aspect_ratio = "16:9"` only | A | Not engaged: wide_frames=0 (needs title plugin) | `local/reports/tenchu1/ws1`, `ws2` |
+| Launcher Enhanced options + e2e launch | A | PASS; invalid AA value rejected | `local/reports/launcher/shots/v7_settings.png` |
+
 ## Deterministic replays
 ```powershell
 C:\msys64\mingw64\bin\python3.exe -I tools\replay_check.py play                 # every replay in local/replays/<game>/
