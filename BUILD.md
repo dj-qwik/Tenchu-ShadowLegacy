@@ -84,6 +84,12 @@ shard automatically when `games/<game>/generated/overlays_static.c` exists):
 $env:JOBS='4'; & $m -l scripts/build_game.sh tenchu1 RelWithDebInfo   # ~7.5 min; keep JOBS low (RAM)
 ```
 `scripts/aot_static.sh <game> extract` runs discovery only (inventory check, no compile).
+When `patches/<game>/widescreen.toml` exists, `aot_static.sh` compiles from the derived config
+`games/<game>/shadow.game.toml` (written by `tools/shadow_config.py`; ignored by the
+submodule through its local `info/exclude`) so the widescreen cull sites are in the native code.
+They are identity at 4:3, so the same build serves 4:3 and 16:9. After editing a fragment's
+`[widescreen.cull]` / `signed_x_bound` sites, re-run `aot_static.sh` and rebuild. Gate-only
+changes (`gameplay_state_*`) are runtime config and need no rebuild.
 Pass `-DSHADOW_LEGACY_NO_AOT=ON` (edit build_game.sh) to build without the shard for comparison.
 
 ## Tenchu 2 (verified 2026-11-29)

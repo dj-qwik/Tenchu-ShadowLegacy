@@ -75,18 +75,20 @@ def record(a) -> int:
     return 0
 
 
-def play_one(game: str, rpl: Path) -> dict:
+def play_one(game: str, rpl: Path, toml_override: Path | None = None, tag: str = "") -> dict:
     exe, toml, disc, bios = paths(game)
+    if toml_override:
+        toml = toml_override.resolve()
     card = ROOT / "local" / "saves" / f"replay-play-{game}"
     card.mkdir(parents=True, exist_ok=True)
     rep = ROOT / "local" / "reports" / "replays"
     rep.mkdir(parents=True, exist_ok=True)
-    verdict = rep / f"{game}_{rpl.stem}.json"
+    verdict = rep / f"{game}_{rpl.stem}{tag}.json"
     verdict.unlink(missing_ok=True)
     env = env_base()
     env["PSX_REPLAY_EXIT_AT_END"] = "1"
     t0 = time.time()
-    with (rep / f"{game}_{rpl.stem}.log").open("wb") as lf:
+    with (rep / f"{game}_{rpl.stem}{tag}.log").open("wb") as lf:
         p = subprocess.run([str(exe), "--game", str(toml), "--disc", str(disc), "--bios", str(bios),
                             "--memcard-dir", str(card), "--no-launcher", "--headless-opengl", "--replay", str(rpl),
                             "--replay-verdict", str(verdict), "--replay-fast"],
@@ -106,7 +108,13 @@ def play(a) -> int:
         for rpl in sorted((ROOT / "local" / "replays" / g).glob("*.psxrpl")):
             if a.name and rpl.stem != a.name:
                 continue
-            rows.append(play_one(g, rpl))
+            toml = None
+            if a.toml_dir:
+                toml = a.toml_dir / g / "game.toml"
+                if not toml.is_file():
+                    print(f"missing {toml}")
+                    return 1
+            rows.append(play_one(g, rpl, toml, a.tag))
             r = rows[-1]
             print(f"[{'PASS' if r['result'] == 'in_sync' else 'FAIL'}] {g}/{r['replay']}: {r['result']} frames={r['frames']} "
                   f"ram_diff={r['ram_pages_diff']} digests={r['digests']} av_first_diff={r['av_first_diff']} ({r['seconds']} s)")
@@ -126,6 +134,9 @@ def main() -> int:
     r.add_argument("--seconds", type=float, default=0)
     p = sub.add_parser("play")
     p.add_argument("game", nargs="?", choices=TITLES); p.add_argument("name", nargs="?")
+    p.add_argument("--toml-dir", type=Path,
+                   help="play with <dir>/<game>/game.toml (e.g. local/cfg for the widescreen config)")
+    p.add_argument("--tag", default="", help="suffix for report/verdict file names")
     a = ap.parse_args()
     if a.cmd == "record":
         if not a.seconds:

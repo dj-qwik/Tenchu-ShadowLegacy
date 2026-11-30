@@ -151,7 +151,7 @@ def main() -> int:
         args.append("--headless-opengl")
     if a.memcard_dir:
         args += ["--memcard-dir", str(a.memcard_dir.resolve())]
-    inputs = json.loads(a.inputs.read_text()) if a.inputs else []
+    inputs = json.loads(a.inputs.read_text(encoding="utf-8-sig")) if a.inputs else []
     probes = [json.loads(p) if p.lstrip().startswith("{") else {"cmd": p} for p in a.probe]
 
     report: dict = {"argv": args, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "shots": [],

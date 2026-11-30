@@ -13,7 +13,14 @@ export PYTHONUTF8=1
 CUE=$(ls "$G"/disc/*.cue | head -n 1)
 WORK="$ROOT/local/aot-work/$ID-$MODE"
 rm -rf "$WORK"; mkdir -p "$R"
-ARGS=(--profile "$ROOT/patches/$ID/aot/overlays.json" --game-toml "$G/game.toml" --disc "$CUE"
+# Our widescreen cull sites (patches/<id>/widescreen.toml) must be compiled into the shard: use
+# the derived config (upstream game.toml + fragments; identity at 4:3) when a fragment exists.
+TOML="$G/game.toml"
+if [ -f "$ROOT/patches/$ID/widescreen.toml" ]; then
+  TOML=$(python3 "$ROOT/tools/shadow_config.py" "$ID" | tr -d '\r') || exit 1
+  echo "config=$TOML"
+fi
+ARGS=(--profile "$ROOT/patches/$ID/aot/overlays.json" --game-toml "$TOML" --disc "$CUE"
       --recompiler "$G/psxrecomp/recompiler/build/psxrecomp-game.exe" --work-dir "$WORK"
       --gcc gcc --workers 8)
 if [ "$MODE" = "static" ]; then

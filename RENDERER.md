@@ -1,7 +1,7 @@
 # Renderer
 
-Status: Classic and Enhanced presets implemented (2026-11-29); widescreen, PGXP, 60 FPS and
-Remastered are planned. PSXRecomp's OpenGL renderer is the baseline; Vulkan is experimental.
+Status: Classic and Enhanced presets implemented (2026-11-29); 16:9 widescreen implemented
+(experimental, opt-in); PGXP, 60 FPS and Remastered are planned. PSXRecomp's OpenGL renderer is the baseline; Vulkan is experimental.
 
 ## Presets (launcher → `tools/shadow.py launch_args`, applied as runtime env overrides)
 | Mode | Internal resolution | Anti-aliasing | Textures | Status |
@@ -14,22 +14,30 @@ Measured on the reference laptop (RTX 4050, T1 Level 1, 2x): FXAA + bilinear cos
 measurable (frame 16.682 ms both; GPU scene ≈15.4 ms both — the GL timer includes pacing waits,
 so it is not a headroom figure). Bilinear visibly smooths world textures; HUD stays sharp.
 
-## Widescreen — findings and plan
-- Setting `[video] aspect_ratio = "16:9"` alone logs "widescreen 16:9 (native-wide …)" but no wide
-  frames are produced (`wide_frames=0`, `screenshot_wide_hires`: "no wide surface"). In this
-  framework pin, widescreen is owned by the title's mod catalog: a trusted plugin must call
-  `psx_mod_set_fixed_display_aspect()` (or the adaptive variant).
-- A correct Tenchu widescreen needs per-title work (framework docs WIDESCREEN.md,
-  NATIVE-WIDE-PROJECTION.md, ADAPTIVE_SCREEN_MASKS.md):
-  1. a title mod package (`mods/preloaded/packages/<id>/<ver>/manifest.toml`) with a trusted
-     static plugin that sets the aspect — upstream title CMakeLists must pass
-     `PRELOADED_MODS_DIR`, so we need either an upstream change or our own CMake injection;
-  2. widening the games' frustum/cull tests (`[widescreen.cull]` sites, found by disassembly of
-     MAIN.EXE / GAME.EXE) to avoid pop-in at the new edges;
-  3. HUD anchoring (`psx_mod_anchor_hud_primitive`) and screen-mask tagging for fades/bars;
-  4. keeping FMV and menus 4:3.
-  This is the next Phase 5 work item (no widescreen ships until framing, culling and HUD are
-  verified — bible §5).
+## Widescreen 16:9 (implemented 2026-11-29, experimental, off by default)
+Launcher Settings → Aspect ratio (Enhanced only; Classic is always 4:3). Full method and
+evidence: [docs/phase5/WIDESCREEN_TENCHU.md](docs/phase5/WIDESCREEN_TENCHU.md).
+- **Why the first attempt showed nothing**: `aspect_ratio = "16:9"` alone selects the
+  framework's native-wide path, but it only engages on frames classified as gameplay, and Tenchu
+  tags no sprites. Fix: `[widescreen] gte_game_mode = true` (GTE frames = gameplay). No mod
+  plugin was needed (ROADMAP Deviations).
+- **Per-title cull sites** in `patches/<game>/widescreen.toml`, merged into a derived
+  `games/<game>/shadow.game*.toml` by `tools/shadow_config.py`, compiled into the native shard by
+  `scripts/aot_static.sh`. All sites use the framework's guarded helpers, identity at 4:3.
+  - T1: object screen tests (`slti_sites` ×4), clip-box bounds and full-screen fade quads
+    (`signed_x_bound`), and a mission-state gate (player object present), so menus, character
+    select, mission intro and item select stay 4:3. T1's map has no view cull (fixed block
+    neighbourhood), so nothing pops at the edges.
+  - T2: world-mesh vertex outcodes (`bgez_sites` ×12, `bias_lower_sites` ×14, `bltz_sites` ×2)
+    that left black holes at the wide edges, object tests (`slti_sites` ×32), fade quads, and a
+    state gate so title, menus and briefing text stay 4:3.
+- **Verified (A)**: derived 4:3 replays are bit-identical (T1 1 route, T2 2 routes: in_sync,
+  0 RAM pages). At 16:9 the wide frames fill edge to edge, and frame-matched A/B shows the
+  widened sites only change the revealed strips. HUD stays at its 4:3 position, unstretched.
+  FMV, menus and title are 4:3. Guest timing is identical at 16:9. Guest RAM differs because
+  objects in the strips count as on-screen (KI-021).
+- **Not yet**: HUD anchoring to the wide corners (the HUD currently sits inset, as in 4:3),
+  T2 Mission Editor missions (present 4:3), 21:9, and manual play-through (M). See KI-022.
 
 ## Other Enhanced-mode items
 | Item | Mechanism | Per-title work | Status |

@@ -2,6 +2,27 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.1-dev] — 2026-11-29 — Phase 5: 16:9 widescreen (experimental, opt-in)
+### Added
+- Launcher Settings → Aspect ratio (4:3 / 16:9, Enhanced only; Classic always 4:3);
+  `shadow.py config set aspect_ratio`.
+- `patches/tenchu{1,2}/widescreen.toml`: per-title widescreen cull sites, fade quads and
+  gameplay-state gates, all through the framework's guarded helpers (identity at 4:3).
+- `tools/shadow_config.py`: derives `games/<game>/shadow.game[.16x9].toml` (upstream config +
+  our fragments), hidden from the submodule via its local `info/exclude`.
+- `tools/mips_scan.py` (read-only disassembly of disc EXEs), `tools/ws_ab.py` (frame-matched
+  widescreen A/B on replays: screenshots or RAM dumps, forced margin).
+- `docs/phase5/WIDESCREEN_TENCHU.md`.
+### Changed
+- `scripts/aot_static.sh` compiles the native shard from the derived config when a fragment exists.
+- `tools/replay_check.py play --toml-dir/--tag`, `tools/replay_parts.py play … [game.toml]`,
+  `tools/boot_gate.py` reads BOM-prefixed input scripts.
+### Verified
+- Derived 4:3: T1 + both T2 replays bit-identical (in_sync, 0 RAM pages).
+- 16:9: wide frames edge to edge; T2 edge holes fixed (frame-matched A/B); menus/briefings 4:3.
+### Known
+- KI-021 (16:9 guest RAM differs: off-screen checks see the wider view), KI-022 (gaps).
+
 ## [0.5.0-dev] — 2026-11-29 — Phase 5 start: Enhanced preset
 ### Added
 - Enhanced mode applies FXAA (off/fxaa/fxaa_hq) and bilinear texture filtering (nearest/bilinear)

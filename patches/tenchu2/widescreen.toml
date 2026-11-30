@@ -1,0 +1,77 @@
+# Tenchu 2: Birth of the Stealth Assassins (SLUS-00939) — widescreen fragment
+# (MIT, Monkey Business Software). Appended to the upstream game.toml by tools/shadow_config.py
+# to form games/tenchu2/shadow.game.toml; used for the native overlay shard and at runtime.
+# Every site is identity at 4:3 and full-word guarded. GAME.EXE and TRIAL.EXE (Mission Editor)
+# both load at 0x80012000; each address below holds the listed word in exactly one of them
+# (cross-checked against GAME/TRIAL/SLUS on the user's disc, 2026-11-29).
+# Evidence and method: docs/phase5/WIDESCREEN_TENCHU.md.
+
+[widescreen]
+gte_game_mode = true
+# Wide only while a GAME.EXE mission is in play. 0x800856E8 holds the current top-level routine
+# (sampled every 2 s over the Training Course route, 2026-11-29): 0x80068880 while the briefing
+# text is up, 0x800652FC during the fly-over panel transitions AND later in gameplay (e.g. once
+# a training exercise starts), 0x8006D8A0 in free gameplay. The briefing text sits on a 4:3 tile
+# panel over the 3D level (at 16:9 the level would show in the side strips), so 0x80068880 is
+# excluded; the short fly-over panel transitions stay wide (cosmetic, KI-022).
+# Mission Editor (TRIAL.EXE) missions keep this word elsewhere, so they currently play at 4:3
+# (safe fallback; KI-022).
+gameplay_state_addr = "0x800856E8"
+gameplay_state_values = ["0x8006D8A0", "0x800652FC"]
+
+[widescreen.cull]
+# Object/effect screen tests: RotTransPers, then keep only if |SX| < N (and |SY| < M).
+# N = 321 / 161 / 193 (160 + margin of 160 / 0 / 32). Widened to |SX| < N + margin.
+slti_sites = [
+  # GAME.EXE
+  "0x80017FE4", "0x8003C250", "0x8003C2A8", "0x8003C300",
+  "0x8003F238", "0x8003FD5C", "0x800401BC", "0x800405E4", "0x80040A48", "0x80041BC8",
+  "0x80043134", "0x80043C84", "0x80043DE8", "0x80043F90", "0x800440F8", "0x80046714",
+  # TRIAL.EXE
+  "0x80018A08", "0x8003874C", "0x800387A4", "0x800387FC",
+  "0x8003AD00", "0x8003B824", "0x8003BC84", "0x8003C0AC", "0x8003C510", "0x8003D49C",
+  "0x8003EA08", "0x8003ED80", "0x8003EEE4", "0x8003F08C", "0x8003F1F4", "0x80040D2C",
+]
+# World mesh vertex outcodes (GAME 0x800185CC / 0x80018A78, TRIAL 0x80019xxx): per vertex,
+#   addiu a0,a0,160 ; bgez a0,inside   -> left-out bit 0x40000 unless SX >= -160
+#   addiu a0,a0,-320; bltz a0,inside   -> right-out bit 0x80000 unless SX < 160
+# A polygon is rejected when all its vertices share an out bit (0x80018E80 / 0x80018EE0), so
+# polygons wholly in the revealed strips were dropped (black holes at the 16:9 edges).
+# Left: the bgez becomes "inside while SX+160 >= -margin"; right: the -320 bias also subtracts
+# the margin, so "inside while SX < 160 + margin". The software projection at GAME 0x800189D4
+# (TRIAL 0x800193F8) tests the left edge with bltz (out while SX+160 < 0) instead.
+bgez_sites = [
+  "0x80018698", "0x8001870C", "0x80018780", "0x80018B9C", "0x80018C68", "0x80018D34",  # GAME
+  "0x800190BC", "0x80019130", "0x800191A4", "0x800195C0", "0x8001968C", "0x80019758",  # TRIAL
+]
+bias_lower_sites = [
+  "0x800186A8", "0x8001871C", "0x80018790", "0x800189DC", "0x80018BAC", "0x80018C78", "0x80018D44",  # GAME
+  "0x800190CC", "0x80019140", "0x800191B4", "0x80019400", "0x800195D0", "0x8001969C", "0x80019768",  # TRIAL
+]
+bltz_sites = ["0x800189D8", "0x800193FC"]
+
+# Full-screen fade quads (POLY_F4 at X = -160..160, centred coordinates): widen to the wide frame.
+[[widescreen.signed_x_bound]]
+address = "0x8003AB94"
+expected = "0x2406FF60" # GAME: addiu a2,zero,-160
+[[widescreen.signed_x_bound]]
+address = "0x8003ABA0"
+expected = "0x240300A0" # GAME: addiu v1,zero,160
+[[widescreen.signed_x_bound]]
+address = "0x8003B058"
+expected = "0x2404FF60" # GAME: addiu a0,zero,-160
+[[widescreen.signed_x_bound]]
+address = "0x8003B060"
+expected = "0x240500A0" # GAME: addiu a1,zero,160
+[[widescreen.signed_x_bound]]
+address = "0x80037090"
+expected = "0x2406FF60" # TRIAL: addiu a2,zero,-160
+[[widescreen.signed_x_bound]]
+address = "0x8003709C"
+expected = "0x240300A0" # TRIAL: addiu v1,zero,160
+[[widescreen.signed_x_bound]]
+address = "0x80037554"
+expected = "0x2404FF60" # TRIAL: addiu a0,zero,-160
+[[widescreen.signed_x_bound]]
+address = "0x8003755C"
+expected = "0x240500A0" # TRIAL: addiu a1,zero,160

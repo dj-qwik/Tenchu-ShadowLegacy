@@ -1,19 +1,24 @@
 # Progress
 
-_Last updated: 2026-11-29 (session 1, autonomous). Phase 5 started (Enhanced preset done; widescreen next). Phase 4 automated parts done. Manual play items for Phases 1, 2 and 4 pending (see "Waiting on the user")._
+_Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset and 16:9 widescreen done (experimental, opt-in); PGXP next. Phase 4 automated parts done. Manual play items for Phases 1, 2, 4 and 5 pending (see "Waiting on the user")._
 
 ## Waiting on the user
 1. Tenchu 1: play Level 1 to the end; save and load.
 2. Tenchu 2: play the Training Course; check the prologue (Japanese scroll with English voice?) — KI-013.
 3. Tenchu 2 Mission Editor: create, save, load and play a custom mission.
 4. Try both games on the new native builds (much less interpreter work) and on Enhanced mode.
+5. Try widescreen: launcher Settings → Enhanced → Aspect ratio "16:9 widescreen (experimental)",
+   then play a mission in each game. Look for pop-in or holes at the screen edges, and anything
+   that feels unfair (seeing guards earlier is expected).
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |
 |---|---|---|
 | Enhanced preset: internal resolution + FXAA + bilinear (launcher Settings) | Done | A |
 | Classic preset: native, no AA, nearest | Done | A |
-| Widescreen | Investigated: needs title plugin + cull/HUD work (RENDERER.md) — next item | — |
+| Widescreen 16:9 (both games; Settings → Aspect ratio, off by default) | Done — per-title cull sites + state gates; 4:3 replays bit-identical; wide edges verified by frame-matched A/B (docs/phase5/WIDESCREEN_TENCHU.md) | A |
+| Widescreen manual play / gameplay balance | Pending — user | M |
+| Widescreen gaps: T2 Mission Editor at 4:3, HUD not corner-anchored, T2 briefing transitions (KI-022) | Open | — |
 | PGXP, 60 FPS, draw distance, input remapping | Planned | — |
 
 ## Phase 4 — Fidelity (automated parts done; manual items open)

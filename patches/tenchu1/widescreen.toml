@@ -1,0 +1,60 @@
+# Tenchu: Stealth Assassins (SLUS-00706) — widescreen fragment (MIT, Monkey Business Software).
+# Appended to the upstream game.toml by tools/shadow_config.py to form games/tenchu1/shadow.game.toml.
+# Used for the native overlay shard (scripts/aot_static.sh) and at runtime. Every site below is
+# identity at 4:3 (the framework helpers add a margin of 0) and full-word guarded: a different
+# instruction at the same address (another overlay) is left unchanged.
+# Evidence: tools/mips_scan.py disassembly of TENCHU/MAIN.EXE on the user's disc (2026-11-29),
+# notes in docs/phase5/WIDESCREEN_TENCHU.md.
+
+[widescreen]
+# Tenchu tags no sprites, so "gameplay" (wide) frames are recognised by GTE use...
+gte_game_mode = true
+# ...but only while a mission is running. 0x80088210 is the first slot of MAIN.EXE's object
+# table: it holds the player object's update routine (0x80031C64) once a mission's actors exist,
+# and 0 on MAIN's pre-mission screens (mission intro, item select), which are composed for 4:3
+# (wide showed a 4:3 picture plus a one-sided sliver). MENU.EXE/ENDING.EXE never hold this value
+# there. Verified 2026-11-29 with Rikimaru and Ayame in mission 1 (docs/phase5/WIDESCREEN_TENCHU.md).
+gameplay_state_addr = "0x80088210"
+gameplay_state_values = ["0x80031C64"]
+
+# World mesh renderer: 0x80057908 stores the screen clip box (X -160..160, Y -120..120) that
+# the polygon loops at 0x80057D68.. (and 3 siblings) use to reject polygons whose min/max SX
+# lie entirely outside. Widen the X bounds by the live margin.
+[[widescreen.signed_x_bound]]
+address = "0x800579A4"
+expected = "0x2402FF60" # addiu v0,zero,-160
+[[widescreen.signed_x_bound]]
+address = "0x800579AC"
+expected = "0x240200A0" # addiu v0,zero,160
+
+# Full-screen fade / dim quads built at X = -160..160 (centred GTE coordinates). Widened so a
+# fade covers the whole wide frame instead of only its 4:3 centre.
+[[widescreen.signed_x_bound]]
+address = "0x800358FC"
+expected = "0x2404FF60" # addiu a0,zero,-160
+[[widescreen.signed_x_bound]]
+address = "0x8003590C"
+expected = "0x240300A0" # addiu v1,zero,160
+[[widescreen.signed_x_bound]]
+address = "0x800382C0"
+expected = "0x2406FF60" # addiu a2,zero,-160
+[[widescreen.signed_x_bound]]
+address = "0x800382D0"
+expected = "0x240300A0" # addiu v1,zero,160
+[[widescreen.signed_x_bound]]
+address = "0x8004AC04"
+expected = "0x2404FF60" # addiu a0,zero,-160
+[[widescreen.signed_x_bound]]
+address = "0x8004AC0C"
+expected = "0x240300A0" # addiu v1,zero,160
+[[widescreen.signed_x_bound]]
+address = "0x8005018C"
+expected = "0x2402FF60" # addiu v0,zero,-160
+[[widescreen.signed_x_bound]]
+address = "0x80050198"
+expected = "0x240200A0" # addiu v0,zero,160
+
+[widescreen.cull]
+# Object draw (0x80016878 and 3 siblings): RotTransPers of the object origin, then keep only
+# if |SX| < 241 (160 + 80 margin). Widened to |SX| < 241 + margin.
+slti_sites = ["0x80016900", "0x80016D68", "0x800172A8", "0x800179C8"]

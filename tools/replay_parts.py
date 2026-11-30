@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Monkey Business Software
 """Play one replay with per-checkpoint digest-part logging, or diff two such logs.
 
-  python tools/replay_parts.py play <exe> <game> <replay.psxrpl> <out.log>
+  python tools/replay_parts.py play <exe> <game> <replay.psxrpl> <out.log> [game.toml]
   python tools/replay_parts.py diff <a.log> <b.log>
 
 `play` sets PSX_REPLAY_DIGEST_PARTS=1 so the runtime prints cpu/clock_irq/timers/ram/dirty
@@ -24,7 +24,7 @@ CUES = {"tenchu1": "Tenchu - Stealth Assassins (USA) (Rev 1).cue",
 PART = re.compile(r"replay_digest_parts: cpu=(\w+) clock_irq=(\w+) timers=(\w+) ram=(\w+) dirty=(\w+) pc=(\w+)")
 
 
-def play(exe: str, game: str, rpl: str, out: str) -> int:
+def play(exe: str, game: str, rpl: str, out: str, toml: str | None = None) -> int:
     exe, rpl = str(Path(exe).resolve()), str(Path(rpl).resolve())  # the runtime runs from its own dir
     env = dict(os.environ)
     env.update({"PATH": r"C:\msys64\mingw64\bin;" + env.get("PATH", ""), "PSX_INTERNAL_RESOLUTION": "2x",
@@ -33,7 +33,8 @@ def play(exe: str, game: str, rpl: str, out: str) -> int:
     card.mkdir(parents=True, exist_ok=True)
     g = ROOT / "games" / game
     with open(out, "wb") as f:
-        p = subprocess.run([exe, "--game", str(g / "game.toml"), "--disc", str(g / "disc" / CUES[game]),
+        cfg = str(Path(toml).resolve()) if toml else str(g / "game.toml")
+        p = subprocess.run([exe, "--game", cfg, "--disc", str(g / "disc" / CUES[game]),
                             "--bios", str(ROOT / "scph1001.bin"), "--memcard-dir", str(card), "--no-launcher",
                             "--headless-opengl", "--replay", rpl, "--replay-fast", "--debug-port", "4391"],
                            cwd=str(Path(exe).parent), env=env, stdout=f, stderr=subprocess.STDOUT)
@@ -64,7 +65,7 @@ def diff(a: str, b: str) -> int:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) >= 2 and sys.argv[1] == "play" and len(sys.argv) == 6:
+    if len(sys.argv) >= 2 and sys.argv[1] == "play" and len(sys.argv) in (6, 7):
         sys.exit(play(*sys.argv[2:]))
     if len(sys.argv) == 4 and sys.argv[1] == "diff":
         sys.exit(diff(sys.argv[2], sys.argv[3]))

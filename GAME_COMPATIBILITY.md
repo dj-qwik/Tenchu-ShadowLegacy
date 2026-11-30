@@ -45,4 +45,6 @@ Legend: ✅ verified (level noted: B/A/M) · ⚠️ issues · ❌ broken · — 
 | Mission editor: Edit / create / save / load | — | |
 
 ## Optional gameplay changes
-None. (Any future optional change is listed here with its default and its effect.)
+| Option | Default | Effect on gameplay |
+|---|---|---|
+| Widescreen 16:9 (Enhanced → Aspect ratio) | Off (4:3); Classic always 4:3 | Wider horizontal view during missions. The games' own "is it on screen" checks see the wider view, so objects in the revealed side strips are drawn and animated as visible (KI-021). Game timing is unchanged (identical CPU cycles in replays). At 4:3 the build is bit-identical to the original. Manual balance check pending. |

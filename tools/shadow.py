@@ -34,6 +34,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import verify_inputs  # noqa: E402  (our own module, same directory)
+import shadow_config  # noqa: E402  (derived game.toml with our widescreen fragments)
 
 MSYS_BASH = Path(r"C:\msys64\usr\bin\bash.exe")
 MINGW_BIN = Path(r"C:\msys64\mingw64\bin")
@@ -72,6 +73,7 @@ DEFAULT_CONFIG = {
     "internal_resolution": "2x",
     "antialiasing": "fxaa",          # Enhanced only: off | fxaa | fxaa_hq
     "texture_filtering": "bilinear", # Enhanced only: nearest | bilinear
+    "aspect_ratio": "4:3",           # Enhanced only: 4:3 | 16:9 (native-wide, per-title fragments)
     "games": {},
 }
 
@@ -299,11 +301,18 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     exe = build_dir(game) / g["exe"]
     saves = saves_dir(cfg, game)
     saves.mkdir(parents=True, exist_ok=True)
-    args = [str(exe), "--game", str(gd / "game.toml"), "--disc", str(gd / "disc" / g["staged_cue"]),
+    mode = cfg.get("graphics_mode", "enhanced")
+    # Titles with a widescreen fragment run on the derived config (identity at 4:3, same native
+    # build); the aspect is applied in Enhanced mode only. Classic is always the original 4:3.
+    aspect = cfg.get("aspect_ratio", "4:3") if mode != "classic" else "4:3"
+    toml = gd / "game.toml"
+    if (ROOT / "patches" / game / "widescreen.toml").is_file():
+        toml = shadow_config.derive(game, aspect)
+    args = [str(exe), "--game", str(toml), "--disc", str(gd / "disc" / g["staged_cue"]),
             "--bios", cfg["bios"], "--memcard-dir", str(saves), "--no-launcher"]
     env = dict(os.environ)
     env["PATH"] = f"{MINGW_BIN};{env.get('PATH', '')}"  # MinGW runtime DLLs (developer builds, KI-008)
-    mode = cfg.get("graphics_mode", "enhanced")
+    env["SHADOW_ASPECT"] = aspect if toml.name != "game.toml" else "4:3"   # informational (logs/tests)
     env["PSX_INTERNAL_RESOLUTION"] = GRAPHICS_MODES.get(mode) or cfg.get("internal_resolution", "2x")
     if mode == "classic":   # original presentation: no post AA, point-sampled textures
         env["PSX_AA_MODE"], env["PSX_TEXTURE_FILTER"] = "off", "0"
@@ -324,7 +333,7 @@ def cmd_launch(a) -> int:
     log = STATE / f"last_run_{a.game}.log"
     emit(f"Launching {GAMES[a.game]['title']} (profile {cfg['profile']}, {cfg['graphics_mode']}, "
          f"internal resolution {env['PSX_INTERNAL_RESOLUTION']}, AA {env['PSX_AA_MODE']}, "
-         f"texture filter {env['PSX_TEXTURE_FILTER']})")
+         f"texture filter {env['PSX_TEXTURE_FILTER']}, aspect {env['SHADOW_ASPECT']})")
     t0 = time.time()
     with log.open("wb") as lf:
         p = subprocess.Popen(args, cwd=str(cwd), env=env, stdout=lf, stderr=subprocess.STDOUT)
@@ -361,7 +370,8 @@ def cmd_config(a) -> int:
         print(json.dumps(cfg.get(a.key)))
         return 0
     allowed = {"graphics_mode": set(GRAPHICS_MODES), "internal_resolution": None,
-               "antialiasing": {"off", "fxaa", "fxaa_hq"}, "texture_filtering": {"nearest", "bilinear"}}
+               "antialiasing": {"off", "fxaa", "fxaa_hq"}, "texture_filtering": {"nearest", "bilinear"},
+               "aspect_ratio": {"4:3", "16:9"}}
     if a.key not in allowed:
         return result({"ok": False, "errors": [f"unsupported key {a.key}"]}, 2)
     if allowed[a.key] and a.value not in allowed[a.key]:
