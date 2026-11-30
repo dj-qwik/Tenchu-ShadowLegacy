@@ -76,6 +76,7 @@ DEFAULT_CONFIG = {
     "aspect_ratio": "4:3",           # Enhanced only: 4:3 | 16:9 (native-wide, per-title fragments)
     "pgxp": "off",                   # Enhanced only: off | on (sub-pixel geometry, perspective textures)
     "smooth_motion": "off",          # Enhanced only: off | on (generated in-between frames, render thread)
+    "draw_distance": "off",          # Enhanced only: off | on (farther map + fog; mod-immediate variant)
     "games": {},
 }
 
@@ -329,6 +330,10 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     if smooth:
         env["PSX_RENDER_THREAD"] = "1"
     env["SHADOW_SMOOTH_MOTION"] = "on" if smooth else "off"                # informational
+    # Extended draw distance (docs/phase5/DRAW_DISTANCE.md): read by patches/common/draw_distance.c,
+    # which selects the farther map variant at session start. Classic is always the original.
+    far = mode != "classic" and cfg.get("draw_distance", "off") == "on"
+    env["SHADOW_DRAW_DISTANCE"] = "1" if far else "0"
     if mode == "classic":   # original presentation: no post AA, point-sampled textures
         env["PSX_AA_MODE"], env["PSX_TEXTURE_FILTER"] = "off", "0"
     else:
@@ -349,7 +354,8 @@ def cmd_launch(a) -> int:
     emit(f"Launching {GAMES[a.game]['title']} (profile {cfg['profile']}, {cfg['graphics_mode']}, "
          f"internal resolution {env['PSX_INTERNAL_RESOLUTION']}, AA {env['PSX_AA_MODE']}, "
          f"texture filter {env['PSX_TEXTURE_FILTER']}, aspect {env['SHADOW_ASPECT']}, "
-         f"PGXP {env['SHADOW_PGXP']}, smooth motion {env['SHADOW_SMOOTH_MOTION']})")
+         f"PGXP {env['SHADOW_PGXP']}, smooth motion {env['SHADOW_SMOOTH_MOTION']}, "
+         f"draw distance {'far' if env['SHADOW_DRAW_DISTANCE'] == '1' else 'original'})")
     t0 = time.time()
     with log.open("wb") as lf:
         p = subprocess.Popen(args, cwd=str(cwd), env=env, stdout=lf, stderr=subprocess.STDOUT)
@@ -388,7 +394,7 @@ def cmd_config(a) -> int:
     allowed = {"graphics_mode": set(GRAPHICS_MODES), "internal_resolution": None,
                "antialiasing": {"off", "fxaa", "fxaa_hq"}, "texture_filtering": {"nearest", "bilinear"},
                "aspect_ratio": {"4:3", "16:9"}, "pgxp": {"off", "on"},
-               "smooth_motion": {"off", "on"}}
+               "smooth_motion": {"off", "on"}, "draw_distance": {"off", "on"}}
     if a.key not in allowed:
         return result({"ok": False, "errors": [f"unsupported key {a.key}"]}, 2)
     if allowed[a.key] and a.value not in allowed[a.key]:

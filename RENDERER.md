@@ -56,7 +56,7 @@ evidence: [docs/phase5/PGXP_TENCHU.md](docs/phase5/PGXP_TENCHU.md).
 | Item | Mechanism | Per-title work | Status |
 |---|---|---|---|
 | Reduce wobble / texture warp | PGXP hook flavour (`-DSHADOW_LEGACY_PGXP=ON`, default build) + `[video] geometry_correction`, `perspective_texturing`, `pgxp_cpu_mode` | None beyond validation; no AOT rebuild needed | **Implemented (experimental, off by default)** — see below |
-| Draw distance / fog | `[[draw_distance.clamp]]` (main EXE only), `fov_scale` | Ghidra on MAIN/GAME.EXE; Tenchu's EXEs are secondary, so applicability is unclear | Investigate |
+| Draw distance / fog | `[mod_immediate]` selector on the map distance tests + fog (DQB) pre-hook, package `shadow.draw-distance` | Per title RE | **T1 done** (opt-in, ~+27%); T2 open — [docs/phase5/DRAW_DISTANCE.md](docs/phase5/DRAW_DISTANCE.md) |
 | 60+ FPS | Framework Smooth motion (`PSX_FRAME_GEN`, render thread) + our two framework fixes | None per title | **Done (presentation, experimental)** — logic stays 30 Hz; [docs/phase5/SMOOTH_MOTION.md](docs/phase5/SMOOTH_MOTION.md) |
 | HUD corner anchoring | Wrap of the libgs sprite call (`hud_anchor.c`) | HUD caller addresses per title | **Done** (16:9) |
 

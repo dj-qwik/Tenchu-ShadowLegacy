@@ -2,6 +2,23 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.5-dev] — 2026-11-30 — Phase 5: Tenchu 1 extended draw distance
+### Added
+- Launcher Settings → "Draw distance" (Original / Far, Enhanced only, Tenchu 1);
+  `shadow.py config set draw_distance on` → `SHADOW_DRAW_DISTANCE=1`.
+- `patches/tenchu1/draw_distance.toml`: `[mod_immediate]` group 7 on MAIN.EXE's per-block
+  distance tests and map packet budget (instruction bytes unchanged; selector 0 = original).
+- `patches/common/draw_distance.c`: activation plugin selecting the variant when enabled, and a
+  guarded fog (DQB × 6/7) pre-hook; package `patches/common/mods/shadow.draw-distance`, staged into
+  `<exe>/mods/bundled` by `inject.cmake`.
+- `tools/shadow_config.py` merges every per-title fragment (`FRAGMENTS`).
+- `docs/phase5/DRAW_DISTANCE.md`.
+### Verified
+- Far: more of mission 1 visible, edges in darkness; 30 fps held; same CPU cycles in replays.
+  Off: replays bit-identical (×3).
+### Known
+- KI-025 (Tenchu 2 not yet; T1 bounded by the map's block radius).
+
 ## [0.5.4-dev] — 2026-11-30 — Phase 5: Smooth motion (60+ FPS presentation)
 ### Added
 - Launcher Settings → "Smooth motion (60+ FPS)" (Enhanced only, off by default);

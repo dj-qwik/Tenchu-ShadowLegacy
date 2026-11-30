@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# Shadow Legacy: Tenchu 1 extended draw distance (docs/phase5/DRAW_DISTANCE.md).
+# Merged into the derived config by tools/shadow_config.py. The instruction bytes stay
+# original; the generated code switches on psx_mod_immediate_select(7). Selector 0 (the
+# default at every session start) is the original instruction; patches/common/draw_distance.c
+# selects 1 during activation only when the launcher enabled the option.
+#
+# MAIN.EXE map renderer 0x8003B3E4 visits the 16000-unit blocks within +-2 of the camera's
+# block and asks 0x8003AC1C whether to draw each: every axis offset from the camera must be
+# < 30001 (|dx|, |dy|, |dz| via 0x800741B8) and the block's camera depth minus its radius
+# < 17001. Map packets are capped at 25,600 bytes per frame (0x80064048 = GsOUT_PACKET_P).
+# Radius-3 blocks lie >= 40000 away on an axis, beyond what the 16-bit compares can admit, so
+# the loop bounds stay; the distance tests and the budget are raised (slti/sltiu max 0x7FFF).
+[mod_immediate]
+sites = [
+  { address = "0x8003AC5C", expected = "0x28427531", group = 7, values = [0x7FFF] },  # slti v0,v0,30001 |dx|
+  { address = "0x8003AC7C", expected = "0x28427531", group = 7, values = [0x7FFF] },  # slti v0,v0,30001 |dy|
+  { address = "0x8003ACA4", expected = "0x28427531", group = 7, values = [0x7FFF] },  # slti v0,v0,30001 |dz|
+  { address = "0x8003ACF0", expected = "0x28424269", group = 7, values = [30001] },   # slti v0,v0,17001 far depth
+  { address = "0x8003B95C", expected = "0x2C426401", group = 7, values = [0x7FFF] },  # sltiu v0,v0,0x6401 budget
+]

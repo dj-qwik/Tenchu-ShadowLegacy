@@ -637,6 +637,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     choice("Aspect ratio", "aspect_ratio", "4:3", {{"4:3", "4:3 (original)"}, {"16:9", "16:9 widescreen (experimental)"}});
     choice("Anti-wobble (PGXP)", "pgxp", "off", {{"off", "Off (original)"}, {"on", "On (experimental)"}});
     choice("Smooth motion (60+ FPS)", "smooth_motion", "off", {{"off", "Off (original 30 FPS)"}, {"on", "On (experimental)"}});
+    choice("Draw distance", "draw_distance", "off", {{"off", "Original"}, {"on", "Far (Tenchu 1, experimental)"}});
     ImGui::EndDisabled();
     ImGui::TextDisabled("Widescreen widens the 3D view during missions; menus and movies stay 4:3.");
     ImGui::TextDisabled("Anti-wobble stops 3D polygons jittering and textures warping; it needs 2x or higher.");

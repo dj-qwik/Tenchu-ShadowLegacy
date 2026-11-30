@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:9 widescreen and PGXP anti-wobble done (experimental, opt-in); PS5 controller is Player 1 by default; 16:9 HUD now sits in the wide corners; Smooth motion 60+ FPS (2026-11-30). Phase 4 automated parts done. Manual play items for Phases 1, 2, 4 and 5 pending (see "Waiting on the user")._
+_Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:9 widescreen and PGXP anti-wobble done (experimental, opt-in); PS5 controller is Player 1 by default; 16:9 HUD now sits in the wide corners; Smooth motion 60+ FPS; Tenchu 1 draw distance (2026-11-30). Phase 4 automated parts done. Manual play items for Phases 1, 2, 4 and 5 pending (see "Waiting on the user")._
 
 ## Waiting on the user
 1. Tenchu 1: play Level 1 to the end; save and load.
@@ -15,6 +15,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 7. Play Tenchu 2 with the PS5 controller once (Tenchu 1 was confirmed); check rumble.
 8. Try Smooth motion: Settings → Enhanced → "Smooth motion (60+ FPS)" On. Camera turns and
    running should look fluid; report hitches, ghosting or input lag (KI-024).
+9. Tenchu 1: try Draw distance "Far" (Settings → Enhanced). You should see farther before the
+   darkness; report any hard edges where the level stops, or slowdown (KI-025).
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |
@@ -30,7 +32,9 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | Widescreen HUD in the wide corners (both games) | Done — HUD functions' sprite packets tagged left/right; 4:3 replays bit-identical; 16:9 replays unchanged vs before (docs/phase5/HUD_WIDESCREEN.md) | A |
 | Smooth motion 60+ FPS (presentation; logic stays 30 Hz) | Done — two framework defects fixed in our build; replays bit-identical; generation measured in both games (docs/phase5/SMOOTH_MOTION.md) | A |
 | Smooth motion manual play | Pending — user (KI-024) | M |
-| Draw distance, input remapping UI | Planned | — |
+| Draw distance "Far" — Tenchu 1 | Done (opt-in) — mod-immediate variant of the map distance tests + fog pre-hook; off = bit-identical; 30 fps held (docs/phase5/DRAW_DISTANCE.md) | A |
+| Draw distance — Tenchu 2 | Open — draw limit not located yet (KI-025) | — |
+| Input remapping UI | Planned | — |
 
 ## Phase 4 — Fidelity (automated parts done; manual items open)
 

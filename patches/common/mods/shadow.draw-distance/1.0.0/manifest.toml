@@ -1,0 +1,23 @@
+format_version = 11
+id = "shadow.draw-distance"
+version = "1.0.0"
+name = "Extended Draw Distance (Shadow Legacy)"
+author = "Monkey Business Software"
+description = "Draws more of the map around the player and pushes the fog farther out. Controlled by the Shadow Legacy launcher (Settings > Enhanced > Draw distance); with that setting off this package changes nothing. Changes how far you can see, not how the game plays."
+resolver = "declarative"
+save_compatibility = "shared"
+
+# Statically linked plugin: patches/common/draw_distance.c (MIT).
+[[target]]
+game_id = "*"
+
+[[feature]]
+id = "draw-distance"
+name = "Extended Draw Distance"
+description = "Follows the Shadow Legacy launcher setting; leave enabled."
+group = "Visual"
+default_enabled = true
+
+[[plugin]]
+feature = "draw-distance"
+id = "shadow.draw_distance"
