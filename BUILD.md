@@ -92,6 +92,13 @@ They are identity at 4:3, so the same build serves 4:3 and 16:9. After editing a
 changes (`gameplay_state_*`) are runtime config and need no rebuild.
 Pass `-DSHADOW_LEGACY_NO_AOT=ON` (edit build_game.sh) to build without the shard for comparison.
 
+**PGXP hook flavour (default).** `build_game.sh` and the launcher's Build configure with
+`-DSHADOW_LEGACY_PGXP=ON` (our patch layer adds `PSX_PGXP=1`, `PSX_OVERLAY_FLAVOR=2`). The
+generated C and the AOT shard already contain the hook sites, so nothing is regenerated. While
+PGXP is not armed the build replays bit-identically to the base flavour (~5% slower in headless
+fast replays). `PGXP=0 & $m -l scripts/build_game.sh <game>` builds the base flavour. Switching
+flavour recompiles everything (~14-18 min). Arming is runtime config (`shadow_config.py --pgxp`).
+
 ## Tenchu 2 (verified 2026-11-29)
 Same flow with `games/tenchu2` (upstream @dab97c4, identical framework/ui/rbengine pins):
 ```powershell

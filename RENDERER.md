@@ -1,7 +1,7 @@
 # Renderer
 
 Status: Classic and Enhanced presets implemented (2026-11-29); 16:9 widescreen implemented
-(experimental, opt-in); PGXP, 60 FPS and Remastered are planned. PSXRecomp's OpenGL renderer is the baseline; Vulkan is experimental.
+(experimental, opt-in); PGXP anti-wobble implemented (experimental, opt-in); 60 FPS and Remastered are planned. PSXRecomp's OpenGL renderer is the baseline; Vulkan is experimental.
 
 ## Presets (launcher → `tools/shadow.py launch_args`, applied as runtime env overrides)
 | Mode | Internal resolution | Anti-aliasing | Textures | Status |
@@ -39,10 +39,20 @@ evidence: [docs/phase5/WIDESCREEN_TENCHU.md](docs/phase5/WIDESCREEN_TENCHU.md).
 - **Not yet**: HUD anchoring to the wide corners (the HUD currently sits inset, as in 4:3),
   T2 Mission Editor missions (present 4:3), 21:9, and manual play-through (M). See KI-022.
 
+## PGXP anti-wobble (implemented 2026-11-29, experimental, off by default)
+Launcher Settings → "Anti-wobble (PGXP)" (Enhanced only). Sub-pixel vertex positions and
+perspective-correct textures; game logic untouched (precise culling stays off). Full method and
+evidence: [docs/phase5/PGXP_TENCHU.md](docs/phase5/PGXP_TENCHU.md).
+- One build serves on and off: the PGXP hook flavour replays bit-identically with PGXP off
+  and armed (T1 + both T2 routes: in_sync, 0 RAM pages).
+- Coverage in gameplay: T1 100% precise vertices / 0 mixed triangles; T2 100% / 0.01% with CPU
+  mode (86.8% / 5.4% without it, hence CPU mode is on).
+- Open: KI-023 (manual play; NCLIP sign disagreement with culling off).
+
 ## Other Enhanced-mode items
 | Item | Mechanism | Per-title work | Status |
 |---|---|---|---|
-| Reduce wobble / texture warp | PGXP (`psx.enhancement.pgxp`) | Build the runtime with the `PGXP` flag (changes overlay flavour → AOT shard must be rebuilt to match); validate per game | Planned |
+| Reduce wobble / texture warp | PGXP hook flavour (`-DSHADOW_LEGACY_PGXP=ON`, default build) + `[video] geometry_correction`, `perspective_texturing`, `pgxp_cpu_mode` | None beyond validation; no AOT rebuild needed | **Implemented (experimental, off by default)** — see below |
 | Draw distance / fog | `[[draw_distance.clamp]]` (main EXE only), `fov_scale` | Ghidra on MAIN/GAME.EXE; Tenchu's EXEs are secondary, so applicability is unclear | Investigate |
 | 60 FPS | Presentation interpolation or `frame_generation` (no logic change) | None for presentation; true 60 Hz logic would need game patches after frame-rate-dependent logic is mapped | Planned; must not change gameplay timing (bible §6) |
 | HUD scaling | Only with widescreen paths | With widescreen | Planned |

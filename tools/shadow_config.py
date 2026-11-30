@@ -3,9 +3,10 @@
 # Copyright (c) 2026 Monkey Business Software
 """Derive Shadow Legacy game configs from the pinned upstream game.toml + our patch fragments.
 
-  python tools/shadow_config.py <game> [--aspect 4:3|16:9] [--print]
+  python tools/shadow_config.py <game> [--aspect 4:3|16:9] [--pgxp]
 
-Writes games/<game>/shadow.game.toml (aspect 4:3) or shadow.game.<W>x<H>.toml next to the
+Writes games/<game>/shadow.game.toml (aspect 4:3) or shadow.game.<W>x<H>.toml (".pgxp" appended
+before ".toml" when PGXP is armed) next to the
 upstream game.toml, so every relative path in it resolves exactly as upstream's does. The file
 is generated (never committed) and is hidden from the submodule's status through the submodule's
 local info/exclude, so the pinned upstream checkout stays clean.
@@ -46,21 +47,42 @@ def _exclude(game_dir: Path) -> None:
             f.write(("" if text.endswith("\n") or not text else "\n") + "shadow.game*.toml\n")
 
 
-def derive(game: str, aspect: str = "4:3") -> Path:
+# pgxp_cpu_mode: also track precision through CPU arithmetic. Tenchu 2 rebuilds part of its world
+# vertices with integer math: without it 13% of its vertices draw unprecise and 5.4% of triangles
+# mix precise and native corners (seam risk); with it 100% / 0.01% (docs/phase5/PGXP_TENCHU.md).
+PGXP_KEYS = ("geometry_correction", "perspective_texturing", "pgxp_cpu_mode")
+
+
+def derive(game: str, aspect: str = "4:3", pgxp: bool = False) -> Path:
+    """pgxp=True arms PGXP (sub-pixel geometry + perspective-correct textures) through the
+    [video] baseline keys; it needs a runtime built with SHADOW_LEGACY_PGXP=ON to have full
+    coverage. Precise culling is never armed (it changes guest NCLIP results)."""
     if aspect not in ASPECTS:
         raise SystemExit(f"unsupported aspect {aspect!r} (choose {', '.join(ASPECTS)})")
     game_dir = ROOT / "games" / game
     base = (game_dir / "game.toml").read_text(encoding="utf-8-sig")
     if re.search(r"^\[widescreen", base, re.M):
         raise SystemExit("upstream game.toml already has [widescreen]; merge by hand before deriving")
-    base, n = re.subn(r'^(aspect_ratio\s*=\s*)"[^"]*"', rf'\1"{aspect}"', base, count=1, flags=re.M)
+    if any(re.search(rf"^{k}\s*=", base, re.M) for k in PGXP_KEYS):
+        raise SystemExit("upstream game.toml already sets PGXP keys; merge by hand before deriving")
+    extra = "".join(f"\n{k} = true" for k in PGXP_KEYS) if pgxp else ""
+    base, n = re.subn(r'^(aspect_ratio\s*=\s*)"[^"]*"', lambda m: f'{m.group(1)}"{aspect}"{extra}',
+                      base, count=1, flags=re.M)
     if n != 1:
         raise SystemExit("upstream game.toml has no [video] aspect_ratio line to set")
+    # Player 1 = the first connected game controller (DualSense/DualShock 4/Xbox via SDL), opened
+    # on hotplug too. The keyboard stays live alongside it (framework: keybinds are always merged
+    # into P1), so nothing is lost without a pad. A device the player picks in settings.toml wins.
+    if not re.search(r"^p1_device\s*=", base, re.M):
+        base, n = re.subn(r"^\[controller\][^\n]*$", lambda m: m.group(0) + '\np1_device = "auto"',
+                          base, count=1, flags=re.M)
+        if n != 1:
+            base = base.rstrip("\n") + '\n\n[controller]\np1_device = "auto"\n'
     parts = [base.rstrip("\n"), "", MARK]
     frag = ROOT / "patches" / game / "widescreen.toml"
     if frag.is_file():
         parts.append(frag.read_text(encoding="utf-8").rstrip("\n"))
-    out = game_dir / f"shadow.game{ASPECTS[aspect]}.toml"
+    out = game_dir / f"shadow.game{ASPECTS[aspect]}{'.pgxp' if pgxp else ''}.toml"
     text = "\n".join(parts) + "\n"
     if not out.is_file() or out.read_text(encoding="utf-8") != text:
         out.write_text(text, encoding="utf-8", newline="\n")
@@ -72,8 +94,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("game")
     ap.add_argument("--aspect", default="4:3")
+    ap.add_argument("--pgxp", action="store_true", help="arm PGXP via [video] keys")
     a = ap.parse_args()
-    print(derive(a.game, a.aspect))
+    print(derive(a.game, a.aspect, a.pgxp))
     return 0
 
 

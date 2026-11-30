@@ -74,6 +74,7 @@ DEFAULT_CONFIG = {
     "antialiasing": "fxaa",          # Enhanced only: off | fxaa | fxaa_hq
     "texture_filtering": "bilinear", # Enhanced only: nearest | bilinear
     "aspect_ratio": "4:3",           # Enhanced only: 4:3 | 16:9 (native-wide, per-title fragments)
+    "pgxp": "off",                   # Enhanced only: off | on (sub-pixel geometry, perspective textures)
     "games": {},
 }
 
@@ -281,7 +282,9 @@ def cmd_build(a) -> int:
         shutil.rmtree(b)
     emit("Compiling (stage 3/3) ...")
     rc = stream(msys(["cmake", "-S", str(gd), "-B", str(b), "-G", "Ninja", f"-DCMAKE_BUILD_TYPE={BUILD_TYPE}",
-                      f"-DCMAKE_PROJECT_INCLUDE={ROOT / 'patches' / 'common' / 'inject.cmake'}"]),
+                      f"-DCMAKE_PROJECT_INCLUDE={ROOT / 'patches' / 'common' / 'inject.cmake'}",
+                      # PGXP hook flavour: identical to base while PGXP is off (docs/phase5/PGXP_TENCHU.md)
+                      "-DSHADOW_LEGACY_PGXP=ON"]),
                 ROOT, "configure", rep / f"configure-{BUILD_TYPE}.log", msys_env())
     if rc == 0:
         # The native shard has 40-65 MB C units; 4 jobs keeps gcc within 16 GB of RAM.
@@ -305,14 +308,17 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     # Titles with a widescreen fragment run on the derived config (identity at 4:3, same native
     # build); the aspect is applied in Enhanced mode only. Classic is always the original 4:3.
     aspect = cfg.get("aspect_ratio", "4:3") if mode != "classic" else "4:3"
+    # PGXP (anti-wobble, perspective-correct textures): Enhanced only, armed via the derived config.
+    pgxp = mode != "classic" and cfg.get("pgxp", "off") == "on"
     toml = gd / "game.toml"
-    if (ROOT / "patches" / game / "widescreen.toml").is_file():
-        toml = shadow_config.derive(game, aspect)
+    if pgxp or (ROOT / "patches" / game / "widescreen.toml").is_file():
+        toml = shadow_config.derive(game, aspect, pgxp)
     args = [str(exe), "--game", str(toml), "--disc", str(gd / "disc" / g["staged_cue"]),
             "--bios", cfg["bios"], "--memcard-dir", str(saves), "--no-launcher"]
     env = dict(os.environ)
     env["PATH"] = f"{MINGW_BIN};{env.get('PATH', '')}"  # MinGW runtime DLLs (developer builds, KI-008)
     env["SHADOW_ASPECT"] = aspect if toml.name != "game.toml" else "4:3"   # informational (logs/tests)
+    env["SHADOW_PGXP"] = "on" if pgxp else "off"                           # informational
     env["PSX_INTERNAL_RESOLUTION"] = GRAPHICS_MODES.get(mode) or cfg.get("internal_resolution", "2x")
     if mode == "classic":   # original presentation: no post AA, point-sampled textures
         env["PSX_AA_MODE"], env["PSX_TEXTURE_FILTER"] = "off", "0"
@@ -333,7 +339,8 @@ def cmd_launch(a) -> int:
     log = STATE / f"last_run_{a.game}.log"
     emit(f"Launching {GAMES[a.game]['title']} (profile {cfg['profile']}, {cfg['graphics_mode']}, "
          f"internal resolution {env['PSX_INTERNAL_RESOLUTION']}, AA {env['PSX_AA_MODE']}, "
-         f"texture filter {env['PSX_TEXTURE_FILTER']}, aspect {env['SHADOW_ASPECT']})")
+         f"texture filter {env['PSX_TEXTURE_FILTER']}, aspect {env['SHADOW_ASPECT']}, "
+         f"PGXP {env['SHADOW_PGXP']})")
     t0 = time.time()
     with log.open("wb") as lf:
         p = subprocess.Popen(args, cwd=str(cwd), env=env, stdout=lf, stderr=subprocess.STDOUT)
@@ -371,7 +378,7 @@ def cmd_config(a) -> int:
         return 0
     allowed = {"graphics_mode": set(GRAPHICS_MODES), "internal_resolution": None,
                "antialiasing": {"off", "fxaa", "fxaa_hq"}, "texture_filtering": {"nearest", "bilinear"},
-               "aspect_ratio": {"4:3", "16:9"}}
+               "aspect_ratio": {"4:3", "16:9"}, "pgxp": {"off", "on"}}
     if a.key not in allowed:
         return result({"ok": False, "errors": [f"unsupported key {a.key}"]}, 2)
     if allowed[a.key] and a.value not in allowed[a.key]:

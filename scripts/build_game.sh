@@ -8,7 +8,11 @@ set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ID="${1:?game id}"; TYPE="${2:-RelWithDebInfo}"
 # Optional: BUILD_SUFFIX (separate build dir, e.g. "-noaot") and EXTRA_CMAKE (e.g. "-DSHADOW_LEGACY_NO_AOT=ON").
+# PGXP: the runtime is built as the PGXP hook flavour by default (docs/phase5/PGXP_TENCHU.md):
+# bit-identical to the base flavour while PGXP is off, so one build serves both settings.
+# PGXP=0 builds the base flavour.
 SRC="$ROOT/games/$ID"; B="$ROOT/local/b/$ID-$TYPE${BUILD_SUFFIX:-}"; R="$ROOT/local/reports/$ID"
+if [ "${PGXP:-1}" = "1" ]; then EXTRA_CMAKE="${EXTRA_CMAKE:-} -DSHADOW_LEGACY_PGXP=ON"; else EXTRA_CMAKE="${EXTRA_CMAKE:-} -DSHADOW_LEGACY_PGXP=OFF"; fi
 export PATH="/mingw64/bin:$PATH:/c/Program Files/Git/cmd"
 mkdir -p "$B" "$R"
 start=$(date +%s)

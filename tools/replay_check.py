@@ -36,8 +36,10 @@ EXIT_MEANING = {0: "in_sync", 3: "diverged", 4: "not_played_or_taken_over", 5: "
 
 
 def paths(game: str):
+    """SHADOW_BUILD_SUFFIX selects a sibling build tree (e.g. "-pgxp" -> local/b/<game>-RelWithDebInfo-pgxp)."""
     exe, cue = TITLES[game]
-    return (ROOT / "local" / "b" / f"{game}-RelWithDebInfo" / exe, ROOT / "games" / game / "game.toml",
+    suffix = os.environ.get("SHADOW_BUILD_SUFFIX", "")
+    return (ROOT / "local" / "b" / f"{game}-RelWithDebInfo{suffix}" / exe, ROOT / "games" / game / "game.toml",
             ROOT / "games" / game / "disc" / cue, ROOT / "scph1001.bin")
 
 
@@ -109,7 +111,12 @@ def play(a) -> int:
             if a.name and rpl.stem != a.name:
                 continue
             toml = None
-            if a.toml_dir:
+            if a.config_name:
+                toml = ROOT / "games" / g / a.config_name
+                if not toml.is_file():
+                    print(f"missing {toml} (run tools/shadow_config.py)")
+                    return 1
+            elif a.toml_dir:
                 toml = a.toml_dir / g / "game.toml"
                 if not toml.is_file():
                     print(f"missing {toml}")
@@ -136,6 +143,7 @@ def main() -> int:
     p.add_argument("game", nargs="?", choices=TITLES); p.add_argument("name", nargs="?")
     p.add_argument("--toml-dir", type=Path,
                    help="play with <dir>/<game>/game.toml (e.g. local/cfg for the widescreen config)")
+    p.add_argument("--config-name", help="play with games/<game>/<name> (e.g. shadow.game.pgxp.toml)")
     p.add_argument("--tag", default="", help="suffix for report/verdict file names")
     a = ap.parse_args()
     if a.cmd == "record":

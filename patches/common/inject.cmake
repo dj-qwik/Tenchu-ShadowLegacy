@@ -40,6 +40,17 @@ function(shadow_legacy_apply_patches)
   else()
     message(STATUS "shadow-legacy: no AOT static overlay shard (run scripts/aot_static.sh)")
   endif()
+  # PGXP hook flavour (docs/phase5/PGXP_TENCHU.md): the same defines the framework's
+  # psxrecomp_add_game_runtime(... PGXP) option sets, applied here because the upstream
+  # title CMakeLists do not pass it. The generated C and the AOT shard already carry the
+  # PGXP_*() hook sites, so nothing is regenerated; only the compile define changes.
+  # PGXP itself stays off until [video] geometry_correction (or the PGXP mod) arms it.
+  # The framework's published flavour file (psxrecomp_overlay_flavor-*.txt) still reads 0;
+  # only release packaging reads it, and we do not use that path.
+  if(SHADOW_LEGACY_PGXP)
+    target_compile_definitions(psx-runtime PRIVATE PSX_PGXP=1 PSX_OVERLAY_FLAVOR=2)
+    message(STATUS "shadow-legacy: + PGXP hook flavour (PSX_PGXP=1, overlay flavour 2)")
+  endif()
 endfunction()
 
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL shadow_legacy_apply_patches)

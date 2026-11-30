@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset and 16:9 widescreen done (experimental, opt-in); PGXP next. Phase 4 automated parts done. Manual play items for Phases 1, 2, 4 and 5 pending (see "Waiting on the user")._
+_Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:9 widescreen and PGXP anti-wobble done (experimental, opt-in); PS5 controller is Player 1 by default. Phase 4 automated parts done. Manual play items for Phases 1, 2, 4 and 5 pending (see "Waiting on the user")._
 
 ## Waiting on the user
 1. Tenchu 1: play Level 1 to the end; save and load.
@@ -10,6 +10,9 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset and 
 5. Try widescreen: launcher Settings → Enhanced → Aspect ratio "16:9 widescreen (experimental)",
    then play a mission in each game. Look for pop-in or holes at the screen edges, and anything
    that feels unfair (seeing guards earlier is expected).
+6. Try anti-wobble: Settings → Enhanced → "Anti-wobble (PGXP)" On. Walls and floors should stop
+   shimmering and bending; report any thin cracks or gaps in the scenery (KI-023).
+7. Play Tenchu 2 with the PS5 controller once (Tenchu 1 was confirmed); check rumble.
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |
@@ -19,7 +22,10 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset and 
 | Widescreen 16:9 (both games; Settings → Aspect ratio, off by default) | Done — per-title cull sites + state gates; 4:3 replays bit-identical; wide edges verified by frame-matched A/B (docs/phase5/WIDESCREEN_TENCHU.md) | A |
 | Widescreen manual play / gameplay balance | Pending — user | M |
 | Widescreen gaps: T2 Mission Editor at 4:3, HUD not corner-anchored, T2 briefing transitions (KI-022) | Open | — |
-| PGXP, 60 FPS, draw distance, input remapping | Planned | — |
+| PGXP anti-wobble (both games; Settings → Anti-wobble, off by default) | Done — hook-flavour build is the default; replays bit-identical off and on; T1 100% / T2 100% precise vertices (CPU mode) (docs/phase5/PGXP_TENCHU.md) | A |
+| PGXP manual play | Pending — user (KI-023) | M |
+| Controller: Player 1 = first connected pad (PS5 DualSense verified) | Done — both games open the DualSense automatically; T1 buttons/stick confirmed by the user | A + M |
+| 60 FPS, draw distance, input remapping UI, HUD anchoring | Planned | — |
 
 ## Phase 4 — Fidelity (automated parts done; manual items open)
 

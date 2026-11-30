@@ -2,6 +2,27 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.2-dev] — 2026-11-29 — Phase 5: PGXP (anti-wobble) and controller default
+### Added
+- Launcher Settings → "Anti-wobble (PGXP)" (Enhanced only, off by default); `shadow.py config set pgxp on`.
+- `patches/common/inject.cmake`: `-DSHADOW_LEGACY_PGXP=ON` builds the PGXP hook flavour
+  (`PSX_PGXP=1`, overlay flavour 2) without editing upstream; nothing is regenerated.
+- `tools/shadow_config.py --pgxp` arms PGXP in the derived config (`shadow.game[.16x9].pgxp.toml`).
+- `tools/replay_check.py play --config-name`, `SHADOW_BUILD_SUFFIX` for sibling build trees,
+  `tools/ws_ab.py --geom` (PGXP coverage counters per shot), `--shot`, per-shot timestamps.
+- `docs/phase5/PGXP_TENCHU.md`.
+### Changed
+- `build_game.sh` and launcher Build produce the PGXP hook flavour by default (`PGXP=0` opts out).
+- PGXP arms geometry correction, perspective texturing and CPU-mode propagation (T2 needs it).
+### Verified
+- PGXP build replays bit-identical off and armed (T1 + both T2 routes). Coverage: T1 100% precise
+  vertices; T2 100% with CPU mode. T2 holds 59.97 fps (4:3) / 59.96 fps (16:9) at 2x with PGXP.
+- DualSense opened automatically as Player 1 in both games; T1 buttons confirmed by the user.
+### Known
+- KI-023 (PGXP: manual play pending; NCLIP sign disagreement with precise culling off).
+- Derived configs set `[controller] p1_device = "auto"`: Player 1 is the first connected
+  game controller (PS5 DualSense, DualShock 4, Xbox) in every build type, keyboard still live.
+
 ## [0.5.1-dev] — 2026-11-29 — Phase 5: 16:9 widescreen (experimental, opt-in)
 ### Added
 - Launcher Settings → Aspect ratio (4:3 / 16:9, Enhanced only; Classic always 4:3);

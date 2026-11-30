@@ -44,7 +44,24 @@ Legend: ✅ verified (level noted: B/A/M) · ⚠️ issues · ❌ broken · — 
 | Mission editor: Run Mission (built-in custom missions) | ✅ A | Shiunsai's First Test briefing → plays; timer matches wall clock |
 | Mission editor: Edit / create / save / load | — | |
 
+## Controllers
+Player 1 is the first connected game controller by default (derived config
+`[controller] p1_device = "auto"`); the keyboard stays live alongside it. SDL's HIDAPI driver
+handles PS5 DualSense (USB or Bluetooth, rumble enabled), DualShock 4 and Xbox pads; a pad
+plugged in after launch is picked up. Tenchu 1 presents a digital pad (upstream default; the
+left stick drives the D-pad), Tenchu 2 an analog DualShock.
+
+| Check | T1 | T2 |
+|---|---|---|
+| DualSense (Bluetooth) opened automatically as Player 1 | ✅ A | ✅ A |
+| Cross/Circle/Square/Triangle + left stick reach the game | ✅ M (user, 2026-11-29: all four face buttons and four stick directions seen in `pad_status`) | — (same runtime code path; not pressed) |
+| Rumble in game | — | — |
+
+Framework shortcuts on the pad: Select+R1 save-state menu, Select+L1 fast forward, Select+R3
+rewind (framework defaults).
+
 ## Optional gameplay changes
 | Option | Default | Effect on gameplay |
 |---|---|---|
 | Widescreen 16:9 (Enhanced → Aspect ratio) | Off (4:3); Classic always 4:3 | Wider horizontal view during missions. The games' own "is it on screen" checks see the wider view, so objects in the revealed side strips are drawn and animated as visible (KI-021). Game timing is unchanged (identical CPU cycles in replays). At 4:3 the build is bit-identical to the original. Manual balance check pending. |
+| Anti-wobble PGXP (Enhanced → Anti-wobble) | Off; Classic never | None: presentation only (sub-pixel vertices, perspective-correct textures). Replays bit-identical with it on. Precise culling, which would change game logic, is not used. |

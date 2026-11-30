@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Monkey Business Software
-"""Frame-matched widescreen A/B: replay a recorded route at real-time pace and capture
+"""Frame-matched A/B (widescreen, PGXP): replay a recorded route at real-time pace and capture
 native-wide screenshots at given guest frames, optionally forcing the cull margin.
+SHADOW_BUILD_SUFFIX=-pgxp runs a sibling build tree; --geom records PGXP coverage counters.
 
   python tools/ws_ab.py <game> <replay.psxrpl> --config <game.toml> --frames 12000,12100,...
          --out local/reports/<game>/ab_<tag> [--margin 0] [--port 4371]
@@ -37,6 +38,9 @@ def main() -> int:
     ap.add_argument("--margin", type=int)
     ap.add_argument("--port", type=int, default=4371)
     ap.add_argument("--ram", action="store_true", help="dump 2 MiB guest RAM at each frame instead of a screenshot")
+    ap.add_argument("--geom", action="store_true", help="record PGXP/geometry-correction counters at each shot")
+    ap.add_argument("--shot", default="screenshot_wide_hires",
+                    help="capture command (screenshot_hires for 4:3 runs)")
     a = ap.parse_args()
     exe, _toml, disc, bios = paths(a.game)
     out = a.out.resolve()
@@ -77,10 +81,14 @@ def main() -> int:
                               "reply": {"ok": bool(hexs), "bytes": len(hexs) // 2}})
                 continue
             path = out / f"f{t:06d}.png"
-            rep = dbg.call({"cmd": "screenshot_wide_hires", "path": str(path)})
+            rep = dbg.call({"cmd": a.shot, "path": str(path)})
             gs = dbg.call({"cmd": "gpu_state"})
-            shots.append({"target": t, "frame": dbg.call({"cmd": "frame"}).get("frame"), "reply": rep,
-                          "gp0_draw": gs.get("gp0_draw"), "x_margin": (gs.get("ws") or {}).get("x_margin")})
+            shot = {"target": t, "frame": dbg.call({"cmd": "frame"}).get("frame"), "t": round(time.time(), 3),
+                    "reply": rep,
+                    "gp0_draw": gs.get("gp0_draw"), "x_margin": (gs.get("ws") or {}).get("x_margin")}
+            if a.geom:   # PGXP coverage counters (free-running totals; diff consecutive shots)
+                shot["geom"] = dbg.call({"cmd": "geom_correction"})
+            shots.append(shot)
         if a.margin is not None:
             shots.append({"state": dbg.call({"cmd": "gpu_state"}).get("ws")})
     finally:
