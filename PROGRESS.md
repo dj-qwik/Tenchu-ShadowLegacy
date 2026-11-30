@@ -18,8 +18,9 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
    running should look fluid; report hitches, ghosting or input lag (KI-024). The vanishing
    wall chunks and enemy trails from the first play-test are fixed in the build (2026-11-30):
    please check near walls and moving enemies again.
-9. Tenchu 1: try Draw distance "Far" (Settings → Enhanced). You should see farther before the
-   darkness; report any hard edges where the level stops, or slowdown (KI-025).
+9. Try Draw distance "Far" (Settings → Enhanced) in both games (Tenchu 2: story missions).
+   You should see farther before the darkness; report hard edges where the level stops,
+   scenery drawn in front of things it should be behind, guards popping in, or slowdown (KI-025).
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |
@@ -36,7 +37,7 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | Smooth motion 60+ FPS (presentation; logic stays 30 Hz) | Done — three framework defects fixed in our build (third: KI-024, in-between frames read a buffer the game was redrawing); replays bit-identical; generation measured in both games (docs/phase5/SMOOTH_MOTION.md) | A |
 | Smooth motion manual play | Pending — user (KI-024) | M |
 | Draw distance "Far" — Tenchu 1 | Done (opt-in) — mod-immediate variant of the map distance tests + fog pre-hook; off = bit-identical; 30 fps held (docs/phase5/DRAW_DISTANCE.md) | A |
-| Draw distance — Tenchu 2 | Open — draw limit not located yet (KI-025) | — |
+| Draw distance "Far" — Tenchu 2 (story missions) | Done (opt-in) — draw limit word raised only inside the draw functions; ~+30% Training Course; off = bit-identical; player/camera unchanged in frame-matched A/B; speed unchanged (docs/phase5/DRAW_DISTANCE.md, KI-025) | A |
 | Input remapping UI | Planned | — |
 
 ## Phase 4 — Fidelity (automated parts done; manual items open)

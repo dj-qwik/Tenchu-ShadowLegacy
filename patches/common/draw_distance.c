@@ -51,6 +51,71 @@ static int sl_fog_entry(struct CPUState* cpu) {
     return 0;   /* the game's setter runs with the farther fog */
 }
 
+#elif defined(SHADOW_LEGACY_GAME_tenchu2)
+
+/* Tenchu 2 (GAME.EXE, story missions). Its own polygon renderer (0x800185CC and siblings) flags a
+ * vertex "too far" when SZ/16 >= the word at 0x8008CEC8 and drops polygons whose vertices all
+ * carry a flag; effect/model draws skip past the same limit, map blocks are chosen within
+ * limit*16 + 11400, and the fog (0x8001E858, renderer 0x80018874) fades to black over the last
+ * 4000 units before limit*16, so fog follows the limit. The game sets the limit per stage
+ * (table 0x80081EF0) and also reads it in logic-side code (object tests such as 0x80017F74, which
+ * the game itself brackets with +300/-300). Scaling the word globally changed gameplay in a
+ * frame-matched replay (player heading at frame 16300), so the word is raised only *inside* the
+ * draw functions and restored on return: the mesh draw 0x80018304 (map, player and models; the
+ * renderer above runs inside it) and the fog-colour helpers 0x8001E858 / 0x8006082C. Everything
+ * else sees the game's own value. Object visibility keeps the original distance. Not the map-block
+ * selection 0x8004A748: raised there, it chose farther blocks in place of a near one (a hill
+ * vanished at frame 14800), so the blocks stay the game's and only their far polygons and fog
+ * change. Training Course limit: 1375 (22,000). TRIAL.EXE (Mission Editor) uses
+ * different code: not covered. */
+#define SL_T2_LIMIT 0x8008CEC8u
+/* Scale in percent; SHADOW_T2_DD_PCT overrides it for tuning (DRAW_DISTANCE.md). */
+static uint32_t SL_T2_NUM = 150u;
+#define SL_T2_DEN   100u
+/* Ordering-table bound. The table holds 2048 slots (the clear loop at 0x80018560 links 2048
+ * words; the game's own maximum limit is the 2047 it uses around the player draw) and a quad's
+ * slot is its average vertex depth/16. A polygon is dropped only when every vertex is past the
+ * limit, so one straddling it keeps far vertices: with the limit at 1791 the average stays below
+ * 2048 for any polygon spanning less than ~5,400 depth units (341 slots x 3/4 = 256). */
+#define SL_T2_MAX   1791u
+#define SL_HAS_LOADERS 1
+static int s_t2_depth = 0;
+
+static int sl_t2_draw(struct CPUState* cpu) {
+    if (s_t2_depth > 0) {                     /* nested draw: already raised */
+        func_override_call_original(cpu);
+        return 1;
+    }
+    const uint32_t v = psx_mod_read_word(SL_T2_LIMIT);
+    if (v == 0u || v > SL_T2_MAX) {
+        func_override_call_original(cpu);
+        return 1;
+    }
+    uint32_t f = (uint32_t)((uint64_t)v * SL_T2_NUM / SL_T2_DEN);
+    if (f > SL_T2_MAX) f = SL_T2_MAX;
+    psx_mod_write_word(SL_T2_LIMIT, f);
+    s_t2_depth++;
+    func_override_call_original(cpu);
+    s_t2_depth--;
+    /* Restore the game's value unless the draw itself stored a new one. */
+    if (psx_mod_read_word(SL_T2_LIMIT) == f) psx_mod_write_word(SL_T2_LIMIT, v);
+    return 1;
+}
+
+static void sl_t2_register(void) {
+    static const struct { const char* id; uint32_t fn; uint32_t g[4]; } k[] = {
+        {"shadow.draw_distance:t2_mesh", 0x80018304u, {0x27BDFFB8u, 0xAFB3003Cu, 0x00809821u, 0xAFBF0044u}},
+        {"shadow.draw_distance:t2_fog_a", 0x8001E858u, {0x27BDFFD0u, 0x3C038009u, 0x8C63CFF4u, 0x00001021u}},
+        {"shadow.draw_distance:t2_fog_b", 0x8006082Cu, {0x27BDFFD0u, 0x00A03821u, 0x3C028009u, 0x8C42CFF4u}},
+    };
+    /* SHADOW_T2_DD_SITES: bit mask of the wraps above (diagnosis; default all). */
+    const char* m = getenv("SHADOW_T2_DD_SITES");
+    const unsigned long mask = m ? strtoul(m, NULL, 0) : 0x7ul;
+    for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++)
+        if (mask & (1ul << i))
+            (void)func_override_add_guarded(k[i].id, k[i].fn, sl_t2_draw, k[i].g, 4, FO_CREDIT_SELF);
+}
+
 #endif
 
 /* Registered for every title so the bundled package always resolves; titles without sites
@@ -74,5 +139,13 @@ PSX_MOD_CONSTRUCTOR(shadow_legacy_register_draw_distance) {
     static const uint32_t fog_guard[4] = {0x48C4D800u, 0x48C5E000u, 0x03E00008u, 0x00000000u};
     (void)func_override_add_guarded("shadow.draw_distance:fog", SL_FOG_FUNC, sl_fog_entry,
                                     fog_guard, 4, FO_CREDIT_SELF);
+#elif defined(SL_HAS_LOADERS)
+    if (!s_enabled) return;
+    const char* pct = getenv("SHADOW_T2_DD_PCT");
+    if (pct) {
+        const long v = strtol(pct, NULL, 10);
+        if (v >= 100 && v <= 300) SL_T2_NUM = (uint32_t)v;
+    }
+    sl_t2_register();
 #endif
 }

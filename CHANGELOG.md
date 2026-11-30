@@ -2,6 +2,17 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.9-dev] — 2026-11-30 — Tenchu 2 extended draw distance
+### Added
+- Tenchu 2 Draw distance "Far" (story missions; launcher label no longer says Tenchu 1 only).
+  The draw limit is a RAM word (`0x8008CEC8`) that gameplay code reads too, so it is raised
+  (×1.5, capped at 1791 for the 2048-slot ordering table) only inside the mesh draw and the
+  fog helpers and restored on return. Training Course: depth 22,000 → 28,656 (+30%).
+- `tools/ram_probe.py`: sample, write or write-trace guest RAM words during a replay.
+### Verified
+- Off: replays in sync ×2. On: player, pose, HUD and camera match the original in
+  frame-matched captures; speed unchanged. Manual play pending (KI-025).
+
 ## [0.5.8-dev] — 2026-11-30 — Right stick looks around in Tenchu 2
 ### Added
 - Tenchu 2: right-stick look (launcher Settings → Right stick, default on). T2 reads the pad in
