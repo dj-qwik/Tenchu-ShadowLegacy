@@ -2,6 +2,19 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.10-dev] — 2026-11-30 — Button remapping
+### Added
+- Launcher Settings → Controls: remap the controller (12 buttons) and keyboard (16 buttons) for
+  both games; press-to-bind, clashes swap, reset per device. `shadow.py controls` stores the map
+  and writes it into the runtime's `input.ini` / `keybinds.ini` at launch (only those keys).
+  Keyboard direction keys also drive Tenchu 2's left stick. Alt, Windows, Tab, Esc and F-keys
+  are reserved. The launcher can now be navigated with a controller.
+- `tools/test_shadow_controls.py` (unit tests).
+### Verified
+- Unit tests 7/7; real key presses reach both games as the remapped buttons; launcher
+  press-to-bind with a real key press. Controller remap not pressed on a real pad (U).
+- Launcher build 0.3.2-dev.
+
 ## [0.5.9-dev] — 2026-11-30 — Tenchu 2 extended draw distance
 ### Added
 - Tenchu 2 Draw distance "Far" (story missions; launcher label no longer says Tenchu 1 only).

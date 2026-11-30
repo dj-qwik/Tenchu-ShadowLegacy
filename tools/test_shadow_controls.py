@@ -1,0 +1,181 @@
+"""Unit tests for the launcher's button remapping (tools/shadow.py). MIT.
+
+Run: C:\\msys64\\mingw64\\bin\\python3.exe -I tools\\test_shadow_controls.py
+"""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import shadow  # noqa: E402
+
+# The runtime's first-run files (psxrecomp main.cpp default_input_ini_text, psx_keybinds.c write_ini),
+# reduced to what matters here: comments, other sections and unmanaged keys must survive.
+RUNTIME_INPUT_INI = """; PSXRecomp input mapping.
+; Axis capture may append +/\u2212; both forms are accepted.
+
+[controller]
+enabled = true
+device = 0
+deadzone = 3277
+
+[mapping]
+up = dpup
+down = dpdown
+left = dpleft
+right = dpright
+cross = a
+circle = b
+square = x
+triangle = y
+l1 = leftshoulder
+r1 = rightshoulder
+l2 = lefttrigger
+r2 = righttrigger
+l3 = leftstick
+r3 = rightstick
+start = start
+select = back
+ls_up = lefty-
+ls_down = lefty+
+ls_left = leftx-
+ls_right = leftx+
+rs_up = righty-
+rs_down = righty+
+rs_left = rightx-
+rs_right = rightx+
+"""
+RUNTIME_KEYBINDS = """# PSXRecomp Keyboard Keybinds (keyboard -> DualShock).
+
+[player1]
+up        = Up
+down      = Down
+left      = Left
+right     = Right
+cross     = X
+circle    = S
+square    = Z
+triangle  = A
+l1        = Q
+r1        = W
+l2        = E
+r2        = R
+l3        = T
+r3        = Y
+start     = Return
+select    = Right Shift
+ls_up     = Up
+ls_down   = Down
+ls_left   = Left
+ls_right  = Right
+rs_up     = None
+
+[player2]
+cross     = X
+
+[guncon]
+trigger        = Mouse1
+"""
+
+
+def ini(text: str) -> dict:
+    """{section: {key: value}} with whitespace normalised, comments dropped."""
+    out, sec = {}, ""
+    for raw in text.splitlines():
+        s = raw.strip()
+        if not s or s[0] in ";#":
+            continue
+        if s.startswith("["):
+            sec = s[1:-1].lower()
+            out.setdefault(sec, {})
+            continue
+        k, v = s.split("=", 1)
+        out.setdefault(sec, {})[k.strip().lower()] = ", ".join(p.strip() for p in v.split(","))
+    return out
+
+
+class Controls(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, name, text):
+        (self.d / name).write_text(text, encoding="utf-8", newline="\n")
+
+    def read(self, name):
+        return (self.d / name).read_text(encoding="utf-8")
+
+    def test_defaults_leave_runtime_files_equivalent(self):
+        self.write("input.ini", RUNTIME_INPUT_INI)
+        self.write("keybinds.ini", RUNTIME_KEYBINDS)
+        shadow.apply_input_map(self.d, False, {})
+        self.assertEqual(ini(self.read("input.ini")), ini(RUNTIME_INPUT_INI))
+        self.assertEqual(ini(self.read("keybinds.ini")), ini(RUNTIME_KEYBINDS))
+        self.assertIn("\u2212", self.read("input.ini"))   # non-ASCII comment kept intact
+
+    def test_right_stick_look_lines_unchanged_from_before(self):
+        self.write("input.ini", RUNTIME_INPUT_INI)
+        shadow.apply_input_map(self.d, True, {})
+        m = ini(self.read("input.ini"))["mapping"]
+        self.assertEqual(m["l1"], "leftshoulder, rightx-, rightx+, righty-, righty+")
+        self.assertEqual(m["up"], "dpup, righty-")
+        self.assertEqual(m["right"], "dpright, rightx+")
+        self.assertEqual(m["cross"], "a")
+
+    def test_swap_keeps_every_button_bound_once(self):
+        cfg = {}
+        shadow.remap(cfg, "pad", "cross", "b")
+        m = shadow.controls(cfg)["pad"]
+        self.assertEqual((m["cross"], m["circle"]), ("b", "a"))
+        shadow.remap(cfg, "keys", "cross", "space")
+        shadow.remap(cfg, "keys", "circle", "Space")   # case-insensitive clash -> swap
+        k = shadow.controls(cfg)["keys"]
+        self.assertEqual((k["circle"], k["cross"]), ("Space", "S"))
+        self.assertEqual(len({v.lower() for v in k.values()}), len(k))
+
+    def test_remap_reaches_both_files(self):
+        self.write("input.ini", RUNTIME_INPUT_INI)
+        self.write("keybinds.ini", RUNTIME_KEYBINDS)
+        cfg = {}
+        shadow.remap(cfg, "pad", "l1", "rightshoulder")
+        shadow.remap(cfg, "keys", "up", "W")
+        shadow.apply_input_map(self.d, True, cfg)
+        m = ini(self.read("input.ini"))["mapping"]
+        self.assertEqual(m["l1"], "rightshoulder, rightx-, rightx+, righty-, righty+")
+        self.assertEqual(m["r1"], "leftshoulder")
+        self.assertEqual(m["ls_up"], "lefty-")
+        kb = ini(self.read("keybinds.ini"))
+        p1 = kb["player1"]
+        self.assertEqual((p1["up"], p1["ls_up"], p1["r1"]), ("W", "W", "Up"))
+        self.assertEqual(kb["player2"], {"cross": "X"})
+        self.assertEqual(kb["guncon"], {"trigger": "Mouse1"})
+
+    def test_missing_files_are_created_minimal(self):
+        shadow.apply_input_map(self.d, False, {})
+        self.assertEqual(ini(self.read("input.ini"))["mapping"]["select"], "back")
+        self.assertEqual(ini(self.read("keybinds.ini"))["player1"]["start"], "Return")
+
+    def test_rewrite_is_idempotent(self):
+        self.write("input.ini", RUNTIME_INPUT_INI)
+        shadow.apply_input_map(self.d, True, {})
+        first = self.read("input.ini")
+        shadow.apply_input_map(self.d, True, {})
+        self.assertEqual(first, self.read("input.ini"))
+
+    def test_invalid_saved_values_fall_back(self):
+        cfg = {"controls": {"pad": {"cross": "guide", "bogus": "a"}, "keys": {"start": "F5", "up": "W"}}}
+        m = shadow.controls(cfg)
+        self.assertEqual(m["pad"]["cross"], "a")
+        self.assertNotIn("bogus", m["pad"])
+        self.assertEqual((m["keys"]["start"], m["keys"]["up"]), ("Return", "W"))
+        self.assertFalse(shadow.valid_key_name("Tab"))
+        self.assertFalse(shadow.valid_key_name("Left Alt"))
+        self.assertTrue(shadow.valid_key_name("Left Ctrl"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:9 widescreen and PGXP anti-wobble done (experimental, opt-in); PS5 controller is Player 1 by default; 16:9 HUD now sits in the wide corners; Smooth motion 60+ FPS (KI-024 wall chunks/trails fixed 2026-11-30); Tenchu 1 draw distance (2026-11-30). Phase 4 automated parts done. Manual play items for Phases 1, 2, 4 and 5 pending (see "Waiting on the user")._
+_Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:9 widescreen and PGXP anti-wobble done (experimental, opt-in); PS5 controller is Player 1 by default; 16:9 HUD now sits in the wide corners; Smooth motion 60+ FPS (KI-024 wall chunks/trails fixed 2026-11-30); Tenchu 1 and 2 draw distance (2026-11-30); button remapping in the launcher (2026-11-30). Phase 4 automated parts done. Manual play items for Phases 1, 2, 4 and 5 pending (see "Waiting on the user")._
 
 ## Waiting on the user
 1. Tenchu 1: play Level 1 to the end; save and load.
@@ -21,6 +21,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 9. Try Draw distance "Far" (Settings → Enhanced) in both games (Tenchu 2: story missions).
    You should see farther before the darkness; report hard edges where the level stops,
    scenery drawn in front of things it should be behind, guards popping in, or slowdown (KI-025).
+10. Try button remapping: Settings → Controls. Swap two controller buttons (e.g. Cross and
+    Circle), start a game and check they swapped; then "Reset controller" (KI-026).
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |
@@ -38,7 +40,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | Smooth motion manual play | Pending — user (KI-024) | M |
 | Draw distance "Far" — Tenchu 1 | Done (opt-in) — mod-immediate variant of the map distance tests + fog pre-hook; off = bit-identical; 30 fps held (docs/phase5/DRAW_DISTANCE.md) | A |
 | Draw distance "Far" — Tenchu 2 (story missions) | Done (opt-in) — draw limit word raised only inside the draw functions; ~+30% Training Course; off = bit-identical; player/camera unchanged in frame-matched A/B; speed unchanged (docs/phase5/DRAW_DISTANCE.md, KI-025) | A |
-| Input remapping UI | Planned | — |
+| Button remapping (launcher Settings → Controls; controller + keyboard, both games) | Done — writes the runtime's input.ini / keybinds.ini at launch; unit tests 7/7; real key presses reach both games as the remapped buttons (docs/phase5/BUTTON_REMAPPING.md) | A (keyboard) / U (controller) |
+| Button remapping manual check | Pending — user (KI-026) | M |
 
 ## Phase 4 — Fidelity (automated parts done; manual items open)
 
@@ -65,7 +68,7 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | Crash reporting + diagnostics page | Done | A | `tenchu2_kill.json` |
 | Premium Japanese dark-fantasy look | Redesigned to the user's mockup with supplied art; **user approved 2026-11-29 ("Looks great")** | M | `local/reports/launcher/shots/final_*` |
 | **User walkthrough of the launcher** | **Pending — user** | M | — |
-| Deferred: shared controller config (Phase 5), mods/texture packs (Phase 6/7), updates/rollback (Phase 7) | — | — | KI-015 |
+| Shared button map for both games (launcher Controls, 2026-11-30); deferred: mods/texture packs (Phase 6/7), updates/rollback (Phase 7) | — | — | KI-015 |
 
 ## Phase 2 — Tenchu 2 native Windows build
 

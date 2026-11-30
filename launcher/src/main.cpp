@@ -93,7 +93,8 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--size") && i + 1 < argc) sscanf(argv[++i], "%dx%d", &win_w, &win_h);
     }
     SetProcessDPIAware();
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
+    // Game controllers: navigation and the Controls page's press-to-bind (opened by the ImGui backend).
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_GAMECONTROLLER) != 0) {
         MessageBoxA(nullptr, SDL_GetError(), "Shadow Legacy", MB_ICONERROR);
         return 1;
     }
@@ -149,7 +150,7 @@ int main(int argc, char** argv) {
         // Idle politely: the scenery animates slowly, so ~30 fps is plenty when nothing is busy.
         bool got = shot.empty() ? SDL_WaitEventTimeout(&ev, app.wants_low_power() ? 33 : 16) : SDL_PollEvent(&ev);
         while (got) {
-            ImGui_ImplSDL2_ProcessEvent(&ev);
+            if (!app.handle_event(ev)) ImGui_ImplSDL2_ProcessEvent(&ev);
             if (ev.type == SDL_QUIT) quit = true;
             if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_CLOSE &&
                 ev.window.windowID == SDL_GetWindowID(win))

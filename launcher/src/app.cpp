@@ -14,13 +14,15 @@
 #include <ctime>
 #include <filesystem>
 
+#include <SDL.h>
+
 #include "imgui.h"
 #include "imgui_internal.h"  // ImTextCharFromUtf8
 
 namespace fs = std::filesystem;
 using namespace theme;
 
-static const char* kVersion = "0.3.1-dev";
+static const char* kVersion = "0.3.2-dev";
 static const float kRefW = 1672.0f, kRefH = 941.0f;  // design canvas (the approved mockup)
 
 static std::string u8(const fs::path& p) {
@@ -129,6 +131,16 @@ bool App::run_action(const std::string& action) {
     size_t c = action.find(':');
     if (c == std::string::npos) return false;
     std::string verb = action.substr(0, c), id = action.substr(c + 1);
+    if (verb == "bind") {   // "bind:keys:cross" -> that binding waits for a press (screenshots)
+        size_t d = id.find(':');
+        if (d == std::string::npos) return false;
+        cap_dev_ = id.substr(0, d);
+        cap_btn_ = id.substr(d + 1);
+        page_ = Page::Settings;
+        scroll_controls_ = true;
+        return cap_dev_ == "pad" || cap_dev_ == "keys";
+    }
+    if (verb == "show" && id == "controls") { page_ = Page::Settings; scroll_controls_ = true; return true; }
     if (game(id).type != JVal::Obj) return false;
     if (verb == "play") { action_play(id); return true; }
     if (verb == "build") { start_task("Building " + game(id)["title"].s(), "build " + id); return true; }
@@ -447,6 +459,13 @@ void App::frame(float t) {
         }
     }
     ImGui::End();
+    // Controller navigation pauses while a binding waits for a press, and for a few frames after,
+    // so the press that was just bound does not also click the focused item.
+    if (page_ != Page::Settings) cap_dev_.clear();
+    if (nav_block_ > 0) --nav_block_;
+    ImGuiIO& io = ImGui::GetIO();
+    if (!cap_dev_.empty() || nav_block_ > 0) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+    else io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
 }
 
 // ---------------------------------------------------------------- games
@@ -682,13 +701,152 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
         refresh();
     }
     ImGui::Separator();
-    ImGui::PushFont(f_.serif_b, 26.0f);
-    ImGui::Text("Audio & Controls");
-    ImGui::PopFont();
-    ImGui::TextWrapped("Volume, controller assignment, keyboard bindings and fullscreen are set in-game from each "
-                       "title's runtime menu for now. Shared controller remapping, dead zones and vibration settings "
-                       "arrive with the input work in Phase 5.");
+    controls_section();
     ImGui::EndChild();
+}
+
+// ---------------------------------------------------------------- button remapping
+// One shared map for both games; tools/shadow.py stores it and writes it into the runtime's
+// input.ini / keybinds.ini at launch (docs/phase5/BUTTON_REMAPPING.md).
+namespace {
+struct PsxButton { const char* id; const char* label; bool pad; };
+const PsxButton kButtons[] = {
+    {"up", "Up", false},          {"down", "Down", false},     {"left", "Left", false},
+    {"right", "Right", false},    {"cross", "Cross", true},    {"circle", "Circle", true},
+    {"square", "Square", true},   {"triangle", "Triangle", true}, {"l1", "L1", true},
+    {"r1", "R1", true},           {"l2", "L2", true},          {"r2", "R2", true},
+    {"l3", "L3 (left stick press)", true}, {"r3", "R3 (right stick press)", true},
+    {"start", "Start", true},     {"select", "Select", true},
+};
+// SDL controller names -> what is printed on a PlayStation pad / an Xbox pad.
+std::string pad_label(const std::string& s) {
+    static const std::pair<const char*, const char*> k[] = {
+        {"a", "Cross / A"}, {"b", "Circle / B"}, {"x", "Square / X"}, {"y", "Triangle / Y"},
+        {"leftshoulder", "L1 / LB"}, {"rightshoulder", "R1 / RB"}, {"lefttrigger", "L2 / LT"},
+        {"righttrigger", "R2 / RT"}, {"leftstick", "L3 / LS"}, {"rightstick", "R3 / RS"},
+        {"start", "Options / Menu"}, {"back", "Create / View"}, {"touchpad", "Touchpad"},
+        {"misc1", "Mute / Share"}, {"paddle1", "Paddle 1"}, {"paddle2", "Paddle 2"},
+        {"paddle3", "Paddle 3"}, {"paddle4", "Paddle 4"}};
+    for (auto& e : k) if (s == e.first) return e.second;
+    return s;
+}
+}  // namespace
+
+void App::controls_apply(const std::string& args) {
+    std::string out;
+    int code = 0;
+    run_capture(env_, "controls " + args, out, code);
+    size_t at = out.find("@@result ");
+    JVal r;
+    if (at != std::string::npos && json_parse(out.substr(at + 9), r) && !r["ok"].truthy()) {
+        message_ = r["errors"][(size_t)0].s();
+        message_error_ = true;
+    }
+    controls_loaded_ = false;
+}
+
+bool App::handle_event(const SDL_Event& ev) {
+    if (cap_dev_.empty()) return false;
+    auto finish = [&](const std::string& source) {
+        std::string dev = cap_dev_, btn = cap_btn_;
+        cap_dev_.clear();
+        cap_btn_.clear();
+        nav_block_ = 3;   // the press that bound a button must not also click the focused item
+        ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
+        if (!source.empty()) controls_apply("set " + dev + " " + btn + " " + quote(source));
+    };
+    if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
+        if (ev.key.keysym.scancode == SDL_SCANCODE_ESCAPE) { finish(""); return true; }
+        if (cap_dev_ != "keys") return true;
+        switch (ev.key.keysym.scancode) {   // Alt (Alt+Tab, Alt+Enter full screen) and Windows keys
+            case SDL_SCANCODE_LALT: case SDL_SCANCODE_RALT: case SDL_SCANCODE_LGUI: case SDL_SCANCODE_RGUI:
+                return true;
+            default: break;
+        }
+        const char* name = SDL_GetScancodeName(ev.key.keysym.scancode);
+        finish(name ? name : "");
+        return true;
+    }
+    if (ev.type == SDL_MOUSEBUTTONDOWN) { finish(""); return true; }   // click elsewhere cancels
+    if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_FOCUS_LOST) { finish(""); return false; }
+    if (cap_dev_ != "pad") return ev.type == SDL_KEYUP || ev.type == SDL_TEXTINPUT;
+    if (ev.type == SDL_CONTROLLERBUTTONDOWN) {
+        auto b = (SDL_GameControllerButton)ev.cbutton.button;
+        if (b == SDL_CONTROLLER_BUTTON_GUIDE || (b >= SDL_CONTROLLER_BUTTON_DPAD_UP && b <= SDL_CONTROLLER_BUTTON_DPAD_RIGHT))
+            return true;   // the D-pad keeps its place; the PS / Xbox button belongs to the system
+        const char* name = SDL_GameControllerGetStringForButton(b);
+        finish(name ? name : "");
+        return true;
+    }
+    if (ev.type == SDL_CONTROLLERAXISMOTION && ev.caxis.value > 24000 &&
+        (ev.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || ev.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT)) {
+        finish(ev.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? "lefttrigger" : "righttrigger");
+        return true;
+    }
+    return false;
+}
+
+void App::controls_section() {
+    if (!controls_loaded_) {
+        std::string out;
+        int code = 0;
+        if (run_capture(env_, "controls get", out, code) && code == 0) json_parse(out, controls_);
+        controls_loaded_ = true;
+    }
+    if (scroll_controls_) {
+        ImGui::SetScrollHereY(0.0f);
+        scroll_controls_ = false;
+    }
+    ImGui::PushFont(f_.serif_b, 26.0f);
+    ImGui::Text("Controls");
+    ImGui::PopFont();
+    ImGui::TextDisabled("Click a binding, then press the new controller button or key (Esc cancels). Both games "
+                        "share this map;");
+    ImGui::TextDisabled("a button already in use swaps places. On the controller the D-pad and sticks stay where "
+                        "they are.");
+    const float row_h = ImGui::GetFrameHeight();
+    if (ImGui::BeginTable("controls", 3, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("PlayStation button", ImGuiTableColumnFlags_WidthFixed, 230);
+        ImGui::TableSetupColumn("Controller", ImGuiTableColumnFlags_WidthFixed, 230);
+        ImGui::TableSetupColumn("Keyboard", ImGuiTableColumnFlags_WidthFixed, 230);
+        ImGui::TableHeadersRow();
+        for (const PsxButton& b : kButtons) {
+            ImGui::PushID(b.id);
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::Text("%s", b.label);
+            auto cell = [&](const char* dev, const std::string& shown) {
+                bool waiting = cap_dev_ == dev && cap_btn_ == b.id;
+                if (waiting) ImGui::PushStyleColor(ImGuiCol_Button, C4(IM_COL32(150, 32, 28, 255)));
+                std::string label = (waiting ? std::string(dev[0] == 'p' ? "Press a button..." : "Press a key...")
+                                             : shown) + "##" + dev;
+                if (ImGui::Button(label.c_str(), ImVec2(210, row_h))) {
+                    cap_dev_ = dev;
+                    cap_btn_ = b.id;
+                    message_.clear();
+                }
+                if (waiting) ImGui::PopStyleColor();
+            };
+            ImGui::TableNextColumn();
+            if (b.pad) cell("pad", pad_label(controls_["pad"][b.id].s()));
+            else {
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("D-pad");
+            }
+            ImGui::TableNextColumn();
+            cell("keys", controls_["keys"][b.id].s());
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    if (ImGui::Button("Reset controller")) controls_apply("reset pad");
+    ImGui::SameLine();
+    if (ImGui::Button("Reset keyboard")) controls_apply("reset keys");
+    ImGui::SameLine();
+    ImGui::TextDisabled("F1-F12, Tab, Esc, Alt and the Windows key stay with the game window and Windows.");
+    ImGui::TextDisabled("Applies the next time a game starts. Rebinding inside a game's own menu is replaced by "
+                        "this map at the next launch.");
 }
 
 void App::page_saves(ImVec2 a, ImVec2 b) {

@@ -67,6 +67,12 @@ transform instead (`patches/common/right_stick_look.c`, package `shadow.controls
 matching D-pad bits are pressed and the left stick carries the right stick's position. Unit-tested;
 in-game feel pending (user). Original mapping restored exactly when set to Off.
 
+**Button remapping** (launcher Settings → Controls, 2026-11-30): one controller map and one
+keyboard map for both games, written into `input.ini` / `keybinds.ini` at launch; defaults are
+the runtime's own, so an untouched map changes nothing. Keyboard remaps verified with real key
+presses in both games (A); controller remaps not yet pressed on a real pad (U, KI-026).
+[docs/phase5/BUTTON_REMAPPING.md](docs/phase5/BUTTON_REMAPPING.md).
+
 Framework shortcuts on the pad: Select+R1 save-state menu, Select+L1 fast forward, Select+R3
 rewind (framework defaults).
 

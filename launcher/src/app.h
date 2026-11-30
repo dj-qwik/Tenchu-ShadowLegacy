@@ -9,6 +9,7 @@
 #include "theme.h"
 
 enum class Page { Games, Game, Settings, Saves, Diagnostics, About };
+union SDL_Event;
 
 class App {
 public:
@@ -23,6 +24,9 @@ public:
     bool task_running() const { return task_.running(); }
     bool task_done() const { return task_done_; }
     std::string last_result() const { return last_result_; }
+    // Button remapping: while a binding waits for a press, the next key or controller button is
+    // taken here. Returns true when the event was consumed (do not pass it to ImGui).
+    bool handle_event(const SDL_Event& ev);
 
 private:
     // Layout: positions are authored on a 1672x941 reference canvas and scaled to the window.
@@ -37,6 +41,8 @@ private:
     void page_games();
     void page_game(ImVec2 a, ImVec2 b);
     void page_settings(ImVec2 a, ImVec2 b);
+    void controls_section();
+    void controls_apply(const std::string& args);
     void page_saves(ImVec2 a, ImVec2 b);
     void page_diagnostics(ImVec2 a, ImVec2 b);
     void page_about(ImVec2 a, ImVec2 b);
@@ -67,6 +73,11 @@ private:
     bool play_task_ = false;   // the running/last task is a game launch (log hidden unless it fails)
     bool quit_ = false;
     std::string last_result_;
+    JVal controls_;
+    bool controls_loaded_ = false;
+    bool scroll_controls_ = false;    // test hook: scroll the Settings panel to Controls
+    std::string cap_dev_, cap_btn_;   // binding waiting for a press ("pad"/"keys", PSX button)
+    int nav_block_ = 0;               // frames to keep controller navigation off after a capture
     ImVec2 o_{0, 0};
     float s_ = 1.0f;
 };

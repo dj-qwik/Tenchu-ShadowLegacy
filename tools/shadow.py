@@ -304,41 +304,115 @@ def cmd_build(a) -> int:
 
 # Controller "right stick looks" (both games: holding L1 + a direction is the look view). The
 # runtime's gamepad map lives in input.ini next to the executable; each PSX button lists the
-# sources that press it. These five keys are managed by the launcher; everything else in the
-# file is left as the player or the runtime wrote it.
-_LOOK_ON = {"l1": "leftshoulder, rightx-, rightx+, righty-, righty+",
-            "up": "dpup, righty-", "down": "dpdown, righty+",
-            "left": "dpleft, rightx-", "right": "dpright, rightx+"}
-_LOOK_OFF = {"l1": "leftshoulder", "up": "dpup", "down": "dpdown", "left": "dpleft", "right": "dpright"}
+# sources that press it. With look on, L1 and the D-pad directions also list the right-stick
+# directions. Only the launcher's keys are rewritten; everything else in the file is kept.
+_LOOK_EXTRA = {"l1": "rightx-, rightx+, righty-, righty+", "up": "righty-", "down": "righty+",
+               "left": "rightx-", "right": "rightx+"}
+
+# Button remapping (launcher Controls page; docs/phase5/BUTTON_REMAPPING.md). One shared map for
+# both games, stored in the launcher config and written into the runtime's own files at launch:
+#  - controller: input.ini [mapping], one SDL controller button per PlayStation button. The D-pad
+#    and sticks keep their places (directions are not remappable on the pad).
+#  - keyboard: keybinds.ini [player1], one key per button; a direction key also drives the
+#    matching left-stick direction (Tenchu 2's analog pad), as the runtime's defaults do.
+# Defaults are the runtime's own defaults, so an untouched map changes nothing.
+PAD_BUTTONS = ["cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "l3", "r3", "start", "select"]
+KEY_BUTTONS = ["up", "down", "left", "right"] + PAD_BUTTONS
+PAD_DEFAULTS = {"cross": "a", "circle": "b", "square": "x", "triangle": "y", "l1": "leftshoulder",
+                "r1": "rightshoulder", "l2": "lefttrigger", "r2": "righttrigger", "l3": "leftstick",
+                "r3": "rightstick", "start": "start", "select": "back"}
+KEY_DEFAULTS = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "cross": "X", "circle": "S",
+                "square": "Z", "triangle": "A", "l1": "Q", "r1": "W", "l2": "E", "r2": "R", "l3": "T",
+                "r3": "Y", "start": "Return", "select": "Right Shift"}
+# SDL game-controller button names the runtime's input.ini parser accepts (guide = system button).
+PAD_SOURCES = {"a", "b", "x", "y", "back", "start", "leftshoulder", "rightshoulder", "lefttrigger",
+               "righttrigger", "leftstick", "rightstick", "misc1", "paddle1", "paddle2", "paddle3",
+               "paddle4", "touchpad"}
+# Keys the runtime keeps for itself (menus, save states, fast forward, full screen, ...).
+KEY_RESERVED = {f"f{i}" for i in range(1, 13)} | {"tab", "escape", "left alt", "right alt", "left gui",
+                                                   "right gui"}   # Alt+Enter / Alt+Tab, Windows key
 
 
-def apply_input_map(exe_dir: Path, right_stick_look: bool) -> None:
-    want = _LOOK_ON if right_stick_look else _LOOK_OFF
-    ini = exe_dir / "input.ini"
-    lines = ini.read_text(encoding="utf-8", errors="replace").splitlines() if ini.is_file() else []
-    out, section, seen, have_mapping = [], "", set(), False
+def controls(cfg: dict) -> dict:
+    """The effective map: defaults overlaid with the player's saved choices (invalid ones dropped)."""
+    saved = cfg.get("controls") or {}
+    pad = dict(PAD_DEFAULTS)
+    pad.update({k: v for k, v in (saved.get("pad") or {}).items() if k in pad and v in PAD_SOURCES})
+    keys = dict(KEY_DEFAULTS)
+    keys.update({k: v for k, v in (saved.get("keys") or {}).items()
+                 if k in keys and isinstance(v, str) and valid_key_name(v)})
+    return {"pad": pad, "keys": keys}
+
+
+def valid_key_name(name: str) -> bool:
+    return bool(re.fullmatch(r"[A-Za-z0-9 '\-=\[\];,./\\`+*]{1,24}", name)) and name.lower() not in KEY_RESERVED
+
+
+def remap(cfg: dict, device: str, button: str, source: str) -> dict:
+    """Bind `source` to `button`; a button that already had it takes over `button`'s old source,
+    so every button stays reachable and nothing is bound twice."""
+    m = controls(cfg)[device]
+    old = m[button]
+    for b, s in m.items():
+        if b != button and s.lower() == source.lower():
+            m[b] = old
+    m[button] = source
+    cfg.setdefault("controls", {})[device] = m
+    return m
+
+
+def _merge_ini(path: Path, section: str, want: dict, header: str = "") -> None:
+    """Rewrite only the `want` keys of [section]; every other line is kept as it was."""
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else (
+        header.splitlines())
+    out, cur, seen, have = [], "", set(), False
     for raw in lines:
         s = raw.strip()
         if s.startswith("[") and s.endswith("]"):
-            if section == "mapping":   # add any managed key the section lacked
+            if cur == section:   # add any managed key the section lacked
                 out += [f"{k} = {v}" for k, v in want.items() if k not in seen]
-            section = s[1:-1].strip().lower()
-            have_mapping = have_mapping or section == "mapping"
+            cur = s[1:-1].strip().lower()
+            have = have or cur == section
             out.append(raw)
             continue
         key = s.split("=", 1)[0].strip().lower() if "=" in s and not s.startswith((";", "#")) else ""
-        if section == "mapping" and key in want:
-            out.append(f"{key} = {want[key]}")
-            seen.add(key)
+        if cur == section and key in want:
+            if key not in seen:
+                out.append(f"{key} = {want[key]}")
+                seen.add(key)
         else:
             out.append(raw)
-    if section == "mapping":
+    if cur == section:
         out += [f"{k} = {v}" for k, v in want.items() if k not in seen]
-    if not have_mapping:
-        out += ["", "[mapping]"] + [f"{k} = {v}" for k, v in want.items()]
+    if not have:
+        out += ["", f"[{section}]"] + [f"{k} = {v}" for k, v in want.items()]
     text = "\n".join(out) + "\n"
-    if not ini.is_file() or ini.read_text(encoding="utf-8", errors="replace") != text:
-        ini.write_text(text, encoding="utf-8", newline="\n")
+    if not path.is_file() or path.read_text(encoding="utf-8", errors="replace") != text:
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def pad_mapping(pad: dict, right_stick_look: bool) -> dict:
+    want = {d: f"dp{d}" for d in ("up", "down", "left", "right")}
+    want.update(pad)
+    if right_stick_look:
+        for k, extra in _LOOK_EXTRA.items():
+            want[k] = f"{want[k]}, {extra}"
+    return want
+
+
+def key_mapping(keys: dict) -> dict:
+    want = dict(keys)
+    for d in ("up", "down", "left", "right"):
+        want[f"ls_{d}"] = keys[d]
+    return want
+
+
+def apply_input_map(exe_dir: Path, right_stick_look: bool, cfg: dict | None = None) -> None:
+    m = controls(cfg or {})
+    _merge_ini(exe_dir / "input.ini", "mapping", pad_mapping(m["pad"], right_stick_look))
+    _merge_ini(exe_dir / "keybinds.ini", "player1", key_mapping(m["keys"]),
+               "# Keyboard keybinds. [player1] button keys are managed by the Shadow Legacy launcher\n"
+               "# (Controls page) and rewritten at each launch; other entries keep the runtime defaults.\n")
 
 
 def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
@@ -399,7 +473,7 @@ def cmd_launch(a) -> int:
         missing = [k for k in ("built", "staged") if not st[k]] + ([] if cfg.get("bios") else ["bios"])
         return result({"ok": False, "errors": [f"not ready: missing {', '.join(missing)}"]}, 1)
     args, env, cwd = launch_args(cfg, a.game)
-    apply_input_map(cwd, cfg.get("right_stick_look", "on") == "on")
+    apply_input_map(cwd, cfg.get("right_stick_look", "on") == "on", cfg)
     CRASHES.mkdir(parents=True, exist_ok=True)
     log = STATE / f"last_run_{a.game}.log"
     emit(f"Launching {GAMES[a.game]['title']} (profile {cfg['profile']}, {cfg['graphics_mode']}, "
@@ -456,6 +530,34 @@ def cmd_config(a) -> int:
     cfg[a.key] = a.value
     save_config(cfg)
     return result({"ok": True, a.key: a.value})
+
+
+def cmd_controls(a) -> int:
+    cfg = load_config()
+    if a.op == "get":
+        print(json.dumps({**controls(cfg), "pad_defaults": PAD_DEFAULTS, "key_defaults": KEY_DEFAULTS,
+                          "pad_buttons": PAD_BUTTONS, "key_buttons": KEY_BUTTONS}))
+        return 0
+    if a.device not in ("pad", "keys", "all"):
+        return result({"ok": False, "errors": ["device must be pad or keys"]}, 2)
+    if a.op == "reset":
+        saved = cfg.setdefault("controls", {})
+        for d in (("pad", "keys") if a.device == "all" else (a.device,)):
+            saved.pop(d, None)
+        save_config(cfg)
+        return result({"ok": True, **controls(cfg)})
+    buttons = PAD_BUTTONS if a.device == "pad" else KEY_BUTTONS
+    if a.button not in buttons:
+        return result({"ok": False, "errors": [f"button must be one of {buttons}"]}, 2)
+    src = (a.source or "").strip()
+    if a.device == "pad" and src not in PAD_SOURCES:
+        return result({"ok": False, "errors": [f"controller button {src!r} cannot be assigned"]}, 2)
+    if a.device == "keys" and not valid_key_name(src):
+        return result({"ok": False, "errors": [f"{src} is used by the game window itself (menus, save states, "
+                                                "full screen) or is not a key name"]}, 2)
+    remap(cfg, a.device, a.button, src)
+    save_config(cfg)
+    return result({"ok": True, **controls(cfg)})
 
 
 def cmd_profile(a) -> int:
@@ -521,6 +623,9 @@ def main() -> int:
     p.add_argument("value", nargs="?"); p.set_defaults(fn=cmd_config)
     p = sub.add_parser("profile"); p.add_argument("op", choices=["list", "add", "use", "remove"]); p.add_argument("name", nargs="?")
     p.set_defaults(fn=cmd_profile)
+    p = sub.add_parser("controls"); p.add_argument("op", choices=["get", "set", "reset"])
+    p.add_argument("device", nargs="?"); p.add_argument("button", nargs="?"); p.add_argument("source", nargs="?")
+    p.set_defaults(fn=cmd_controls)
     sub.add_parser("diagnostics").set_defaults(fn=cmd_diagnostics)
     a = ap.parse_args()
     return a.fn(a)
