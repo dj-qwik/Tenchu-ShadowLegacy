@@ -22,7 +22,7 @@
 namespace fs = std::filesystem;
 using namespace theme;
 
-static const char* kVersion = "0.3.2-dev";
+static const char* kVersion = "0.3.3-dev";
 static const float kRefW = 1672.0f, kRefH = 941.0f;  // design canvas (the approved mockup)
 
 static std::string u8(const fs::path& p) {
@@ -800,6 +800,34 @@ void App::controls_section() {
     ImGui::PushFont(f_.serif_b, 26.0f);
     ImGui::Text("Controls");
     ImGui::PopFont();
+    // Stick dead zone and vibration strength (shadow.py: settings.toml / SHADOW_RUMBLE at launch).
+    const JVal& cfg = status_["config"];
+    auto combo = [&](const char* label, const char* key, const char* def,
+                     std::initializer_list<std::pair<const char*, const char*>> opts) {
+        std::string cur = cfg[key].s(def);
+        const char* shown = cur.c_str();
+        for (auto& o : opts) if (cur == o.first) shown = o.second;
+        ImGui::SetNextItemWidth(210);
+        if (ImGui::BeginCombo(label, shown)) {
+            for (auto& o : opts)
+                if (ImGui::Selectable(o.second, cur == o.first)) {
+                    std::string out;
+                    int code = 0;
+                    run_capture(env_, std::string("config set ") + key + " " + o.first, out, code);
+                    refresh();
+                }
+            ImGui::EndCombo();
+        }
+    };
+    combo("Stick dead zone", "deadzone", "10",
+          {{"0", "0% (none)"}, {"5", "5%"}, {"10", "10% (default)"}, {"15", "15%"}, {"20", "20%"},
+           {"25", "25%"}, {"30", "30%"}});
+    ImGui::SameLine(0, 40);
+    combo("Vibration", "rumble", "100",
+          {{"0", "Off"}, {"25", "25%"}, {"50", "50%"}, {"75", "75%"}, {"100", "Full (as the game sends)"}});
+    ImGui::TextDisabled("Raise the dead zone if your character creeps with the stick untouched. Vibration is "
+                        "Tenchu 2 only (Tenchu 1's digital pad has no motors).");
+    ImGui::Spacing();
     ImGui::TextDisabled("Click a binding, then press the new controller button or key (Esc cancels). Both games "
                         "share this map;");
     ImGui::TextDisabled("a button already in use swaps places. On the controller the D-pad and sticks stay where "

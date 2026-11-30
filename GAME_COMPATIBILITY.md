@@ -55,7 +55,7 @@ left stick drives the D-pad), Tenchu 2 an analog DualShock.
 |---|---|---|
 | DualSense (Bluetooth) opened automatically as Player 1 | ✅ A | ✅ A |
 | Cross/Circle/Square/Triangle + left stick reach the game | ✅ M (user, 2026-11-29: all four face buttons and four stick directions seen in `pad_status`) | — (same runtime code path; not pressed) |
-| Rumble in game | — | — |
+| Rumble in game | n/a (digital pad) | ✅ A (game drives the large motor; reaches the pad, scaled by the Vibration setting; virtual test pad) — real pad pending (M) |
 
 **Right stick looks around** (launcher Settings → Right stick, default on; 2026-11-30): the
 launcher writes five managed lines into `input.ini` next to the game (`l1`, `up`, `down`, `left`,
@@ -72,6 +72,11 @@ keyboard map for both games, written into `input.ini` / `keybinds.ini` at launch
 the runtime's own, so an untouched map changes nothing. Keyboard remaps verified with real key
 presses in both games (A); controller remaps not yet pressed on a real pad (U, KI-026).
 [docs/phase5/BUTTON_REMAPPING.md](docs/phase5/BUTTON_REMAPPING.md).
+
+**Stick dead zone and vibration** (launcher Settings → Controls, 2026-11-30): dead zone 0–30%
+(default 10%, the runtime's own) and vibration Off/25–75%/Full (default Full, unchanged).
+Verified with an SDL virtual test pad (A); a real pad is pending (M). Tenchu 1 presents a
+digital pad, so only Tenchu 2 vibrates. [docs/phase5/DEADZONE_RUMBLE.md](docs/phase5/DEADZONE_RUMBLE.md).
 
 Framework shortcuts on the pad: Select+R1 save-state menu, Select+L1 fast forward, Select+R3
 rewind (framework defaults).

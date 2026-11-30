@@ -79,6 +79,8 @@ DEFAULT_CONFIG = {
     "draw_distance": "off",          # Enhanced only: off | on (farther map + fog; mod-immediate variant)
     "fullscreen": "on",              # on (borderless full screen, this run only) | off (window)
     "right_stick_look": "on",        # on: right stick = hold L1 + direction (look) | off: original map
+    "deadzone": "10",                # stick dead zone, percent of travel (runtime default ~10%)
+    "rumble": "100",                 # vibration strength, percent (0 = off; 100 = as the game sends)
     "games": {},
 }
 
@@ -407,8 +409,26 @@ def key_mapping(keys: dict) -> dict:
     return want
 
 
+DEADZONES = ("0", "5", "10", "15", "20", "25", "30")
+RUMBLE_LEVELS = ("0", "25", "50", "75", "100")
+
+
+def deadzone_raw(cfg: dict) -> int:
+    """Launcher percent -> the runtime's raw stick units (0..32767); 10% = 3277 = runtime default."""
+    pct = cfg.get("deadzone", "10")
+    pct = int(pct) if pct in DEADZONES else 10
+    return (pct * 32767 + 50) // 100
+
+
 def apply_input_map(exe_dir: Path, right_stick_look: bool, cfg: dict | None = None) -> None:
-    m = controls(cfg or {})
+    cfg = cfg or {}
+    m = controls(cfg)
+    # Stick dead zone: the runtime takes it from settings.toml [controller] (over game.toml and
+    # input.ini). p1_deadzone is written too: a per-player value would otherwise win.
+    dz = deadzone_raw(cfg)
+    _merge_ini(exe_dir / "settings.toml", "controller", {"deadzone": str(dz), "p1_deadzone": str(dz)},
+               "# psxrecomp user settings. [controller] deadzone / p1_deadzone are managed by the\n"
+               "# Shadow Legacy launcher (Controls) and rewritten at each launch.\n\nsettings_format = 2\n")
     _merge_ini(exe_dir / "input.ini", "mapping", pad_mapping(m["pad"], right_stick_look))
     _merge_ini(exe_dir / "keybinds.ini", "player1", key_mapping(m["keys"]),
                "# Keyboard keybinds. [player1] button keys are managed by the Shadow Legacy launcher\n"
@@ -454,6 +474,8 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     # Right stick = look: Tenchu 1 via input.ini (cmd_launch), Tenchu 2 (analog pad) via the
     # right_stick_look.c pad transform, which reads this.
     env["SHADOW_RIGHT_STICK_LOOK"] = "1" if cfg.get("right_stick_look", "on") == "on" else "0"
+    # Vibration strength (pad_host.c scales the runtime's SDL rumble calls; host output only).
+    env["SHADOW_RUMBLE"] = cfg.get("rumble", "100") if cfg.get("rumble", "100") in RUMBLE_LEVELS else "100"
     if cfg.get("fullscreen", "on") == "on":
         env["PSX_GAME_MODE"] = "1"
     else:
@@ -520,7 +542,8 @@ def cmd_config(a) -> int:
                "antialiasing": {"off", "fxaa", "fxaa_hq"}, "texture_filtering": {"nearest", "bilinear"},
                "aspect_ratio": {"4:3", "16:9"}, "pgxp": {"off", "on"},
                "smooth_motion": {"off", "on"}, "draw_distance": {"off", "on"},
-               "fullscreen": {"off", "on"}, "right_stick_look": {"off", "on"}}
+               "fullscreen": {"off", "on"}, "right_stick_look": {"off", "on"},
+               "deadzone": set(DEADZONES), "rumble": set(RUMBLE_LEVELS)}
     if a.key not in allowed:
         return result({"ok": False, "errors": [f"unsupported key {a.key}"]}, 2)
     if allowed[a.key] and a.value not in allowed[a.key]:

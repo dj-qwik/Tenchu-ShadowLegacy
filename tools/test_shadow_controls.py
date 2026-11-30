@@ -166,6 +166,29 @@ class Controls(unittest.TestCase):
         shadow.apply_input_map(self.d, True, {})
         self.assertEqual(first, self.read("input.ini"))
 
+    def test_deadzone_settings_toml(self):
+        self.assertEqual(shadow.deadzone_raw({}), 3277)            # runtime default kept
+        self.assertEqual(shadow.deadzone_raw({"deadzone": "25"}), 8192)
+        self.assertEqual(shadow.deadzone_raw({"deadzone": "bogus"}), 3277)
+        # A runtime-written settings.toml keeps its other tables and top-level keys.
+        self.write("settings.toml", "# psxrecomp user settings\n\nsettings_format = 2\n\n"
+                                    "[video]\nrenderer = \"opengl\"\n")
+        shadow.apply_input_map(self.d, True, {"deadzone": "20"})
+        s = ini(self.read("settings.toml"))
+        self.assertEqual(s["controller"], {"deadzone": "6553", "p1_deadzone": "6553"})
+        self.assertEqual(s["video"], {"renderer": "\"opengl\""})
+        self.assertEqual(s[""], {"settings_format": "2"})
+        # Created when missing, with the top-level format key before any table.
+        (self.d / "settings.toml").unlink()
+        shadow.apply_input_map(self.d, True, {})
+        text = self.read("settings.toml")
+        self.assertLess(text.index("settings_format"), text.index("\n[controller]"))
+        self.assertEqual(ini(text)["controller"]["deadzone"], "3277")
+
+    def test_rumble_env(self):
+        self.assertEqual(shadow.RUMBLE_LEVELS[-1], "100")
+        self.assertIn("0", shadow.RUMBLE_LEVELS)
+
     def test_invalid_saved_values_fall_back(self):
         cfg = {"controls": {"pad": {"cross": "guide", "bogus": "a"}, "keys": {"start": "F5", "up": "W"}}}
         m = shadow.controls(cfg)

@@ -23,7 +23,9 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
    You should see farther before the darkness; report hard edges where the level stops,
    scenery drawn in front of things it should be behind, guards popping in, or slowdown (KI-025).
 10. Try button remapping: Settings → Controls. Swap two controller buttons (e.g. Cross and
-    Circle), start a game and check they swapped; then "Reset controller" (KI-026).
+    Circle), start a game and check they swapped; then "Reset controller" (KI-026). In Tenchu 2
+    also try Vibration Off / 50% / Full and, if the
+    character creeps with the stick untouched, a higher Stick dead zone.
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |
@@ -44,6 +46,7 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | Draw distance "Far" — Tenchu 2 (story missions) | Done (opt-in) — draw limit word raised only inside the draw functions; ~+30% Training Course; off = bit-identical; player/camera unchanged in frame-matched A/B; speed unchanged (docs/phase5/DRAW_DISTANCE.md, KI-025) | A |
 | Button remapping (launcher Settings → Controls; controller + keyboard, both games) | Done — writes the runtime's input.ini / keybinds.ini at launch; unit tests 7/7; real key presses reach both games as the remapped buttons (docs/phase5/BUTTON_REMAPPING.md) | A (keyboard) / U (controller) |
 | Button remapping manual check | Pending — user (KI-026) | M |
+| Stick dead zone + vibration strength (launcher Controls; settings.toml / SDL rumble wrap) | Done — verified with an SDL virtual test pad: dead zone 10%/20%/0% pass or hold an injected stick as expected; vibration scaled at the pad (docs/phase5/DEADZONE_RUMBLE.md) | A |
 
 ## Phase 4 — Fidelity (automated parts done; manual items open)
 

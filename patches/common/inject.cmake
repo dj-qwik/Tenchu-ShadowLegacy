@@ -27,6 +27,14 @@ function(shadow_legacy_apply_patches)
     target_link_options(psx-runtime PRIVATE "-Wl,--wrap=gr_display_mode_changed")
     message(STATUS "shadow-legacy: + display_mode_dedupe.c (--wrap=gr_display_mode_changed)")
   endif()
+  # Vibration strength (SHADOW_RUMBLE, launcher Controls) and an env-gated virtual test pad:
+  # pad_host.c wraps two SDL3 calls; host output only (docs/phase5/DEADZONE_RUMBLE.md).
+  if(NOT SHADOW_LEGACY_NO_PAD_HOST)
+    target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/pad_host.c")
+    # SDL3 names (the runtime's default backend maps the SDL2 calls onto these).
+    target_link_options(psx-runtime PRIVATE "-Wl,--wrap=SDL_RumbleGamepad" "-Wl,--wrap=SDL_Init")
+    message(STATUS "shadow-legacy: + pad_host.c (--wrap=SDL_RumbleGamepad, SDL_Init)")
+  endif()
   # Smooth motion stale display-buffer fix (patched copy of one framework source, build tree only).
   if(NOT SHADOW_LEGACY_NO_FG_PATCH)
     include("${SHADOW_LEGACY_PATCH_DIR}/fg_buffer_patch.cmake")

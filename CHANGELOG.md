@@ -2,6 +2,19 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.12-dev] — 2026-11-30 — Stick dead zone and vibration strength
+### Added
+- Launcher Settings → Controls: Stick dead zone (0–30%, default 10% = the runtime's own) and
+  Vibration (Off, 25/50/75%, Full). The dead zone goes into the runtime's `settings.toml`
+  `[controller]` at launch; vibration is scaled by `patches/common/pad_host.c`, linked with
+  `--wrap=SDL_RumbleGamepad` (host output only). Launcher 0.3.3-dev.
+- Env-gated SDL virtual test pad (`SHADOW_TEST_VPAD`, `--wrap=SDL_Init`) for checking stick and
+  vibration handling without a person.
+### Verified
+- Unit tests 9/9; dead zone holds/passes an injected stick as expected at 0/10/20%; vibration
+  reaching the pad is unchanged at Full, exactly half at 50%, none at Off (T2 story replay).
+  Replays in sync (T2 ×2, T1). Real controller not tested yet.
+
 ## [0.5.11-dev] — 2026-11-30 — Tenchu 2 Mission Editor widescreen
 ### Added
 - Mission Editor missions (TRIAL.EXE) now present 16:9 like story missions, with the HUD in the
