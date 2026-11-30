@@ -2,6 +2,21 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.7-dev] — 2026-11-30 — KI-024: Smooth motion wall chunks and trails
+### Fixed
+- Smooth motion: chunks of wall near the camera vanishing and moving things leaving trails.
+  Tenchu starts drawing its next frame into the buffer it just flipped to while that buffer's
+  in-between frames are still shown; the framework's redraw method seeded them from that
+  live surface. `patches/common/fg_seed.inc.c` (inserted by `fg_buffer_patch.cmake`) seeds
+  them from a copy taken at the flip. Third framework defect patched in our build.
+### Added
+- `frame_gen` diagnostics `sl_late`, `sl_cnt`, `sl_buf`, `sl_seed` (our patch);
+  `SHADOW_FG_SEED=0` for A/B; `tools/fg_shots.py --off`.
+### Verified
+- Counters: every in-between frame seeded from the copy (T1 1,676, T2 1,497; a third would
+  have read a half-drawn buffer); generation rates unchanged; replays in sync ×6. Manual
+  play pending.
+
 ## [0.5.6-dev] — 2026-11-30 — Play-test fixes (launcher, controls, display)
 ### Changed
 - Launcher: a game's log is hidden while it runs and cleared after a clean exit (it covered

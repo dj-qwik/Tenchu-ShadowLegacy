@@ -18,7 +18,8 @@ unchanged. The number of in-between frames follows the display: one on a 60 Hz s
 
 ## What it took
 Turning it on did nothing in Tenchu (`generated` stayed 0). Two framework defects blocked it,
-both fixed in our patch layer without modifying the pinned submodule:
+and a third showed in play-testing (KI-024), all fixed in our patch layer without modifying
+the pinned submodule:
 
 1. **A sync point every frame.** Tenchu writes GP1(08h) (display mode) every game frame with
    the same value (libgpu `PutDispEnv`). The runtime treats every write as a mode change; with
@@ -38,7 +39,26 @@ both fixed in our patch layer without modifying the pinned submodule:
    submodule stays clean) that forgets remembered buffers a newly learned one overlaps.
    Configuration fails if the patched text is not found, so a framework bump re-checks it.
 
-Both defects are upstream issues worth reporting to PSXRecomp.
+3. **In-between frames read a buffer the game is already redrawing (KI-024).** The user
+   saw chunks of wall near the camera vanish while moving, and enemies leave trails. The
+   redraw method starts each in-between frame from the newer real frame's image and copies
+   the strips along a view's edges from it, reading the displayed buffer's *live* surface.
+   Counters (`frame_gen` `sl_cnt`, both games, original and user settings) show every
+   gameplay draw lands in the buffer just flipped to, after its second VBlank: Tenchu starts
+   its next frame there (black clear first, nearest polygons last) while that buffer's
+   in-between frames are still being shown. 33% of T1's and 34% of T2's in-between frames
+   were drawn after that had started (`sl_seed[2]`, 14 s windows), so wherever the redrawn
+   frame left a gap (T1's black sky, the edge strips, culled near polygons) they showed the
+   half-drawn future frame: black where near walls belong, objects at their next position.
+   (The earlier guess, that the frame lists close before the last polygons arrive, was
+   ruled out: 0 draws reach the displayed buffer between its flip and its second VBlank.)
+   Fix: `patches/common/fg_seed.inc.c`, inserted by `fg_buffer_patch.cmake`, copies the
+   displayed buffer (hr and wide surfaces) at the flip, right after the real frame is
+   composed, as reprojection already does with its snapshot, and in-between frames read
+   that copy. One extra blit per game frame. `SHADOW_FG_SEED=0` restores the old behaviour
+   for A/B diagnosis.
+
+All three defects are upstream issues worth reporting to PSXRecomp.
 
 ## Launch wiring
 `tools/shadow.py`: `smooth_motion = on` (Enhanced) sets `PSX_RENDER_THREAD=1` and
@@ -53,6 +73,15 @@ See TESTING.md (2026-11-30 rows) for the commands; summary:
   the camera fit fails, that game frame is shown without in-betweens).
 - **Images** (`tools/fg_shots.py`, present-shot bursts): generated frames step smoothly
   between the real ones; no tears or holes seen in T1 or T2 bursts.
+- **KI-024 fix** (2026-11-30, T1 16:9 + PGXP + Far, T2 16:9 + PGXP): every in-between frame
+  seeded from the flip-time copy (T1 1,676 / 1,676, T2 1,497 / 1,497, 0 fallbacks) including
+  the 554 / 507 that would have read a half-drawn buffer; generation rates unchanged (T1
+  ~134/s in the same stretch, T2 23.5 real + 106 generated/s). Bursts: the unfixed build's
+  in-between frame with black edge strips (T1 b13300 #17, 2,585 hole pixels) has no
+  counterpart after the fix (worst 193, scattered single pixels present before as well).
+  The defect is timing-dependent (about 1 in 50 captured frames showed it), so a burst
+  without it proves little; the counters are the evidence. No enemy is on either replay
+  route, so the trail part is covered by the mechanism, not by an image of an enemy.
 - **Game state** (`tools/replay_check.py play`): all three routes in sync, 0 RAM pages, with
   the two fixes and Smooth motion off, and again with `PSX_RENDER_THREAD=1 PSX_FRAME_GEN=1`
   (headless fast replays exercise the path; generation itself only draws from surplus).
@@ -63,4 +92,6 @@ See TESTING.md (2026-11-30 rows) for the commands; summary:
 ## Tools
 - `tools/fg_probe.py` — `frame_gen` and `render_thread` counters over a replay window
   (`--off` for the baseline).
-- `tools/fg_shots.py` — present-shot bursts of real (`r`) and generated (`g`) frames.
+- `tools/fg_shots.py` — present-shot bursts of real (`r`) and generated (`g`) frames
+  (`--off`: generation off, every present).
+- `frame_gen` JSON `sl_*` fields (our patch): see `patches/common/fg_buffer_patch.cmake`.

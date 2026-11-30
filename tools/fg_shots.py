@@ -7,7 +7,8 @@
 
 Writes <out_dir>/b<frame>_NN_{r|g}_f<flip>.png in composition order (r = real game frame,
 g = generated in-between frame), via the runtime's present_shot burst
-(PSX_PRESENT_SHOT_BURST). Render thread and frame generation are forced on.
+(PSX_PRESENT_SHOT_BURST). Render thread and frame generation are forced on (--off: generation
+off, so the burst holds every present, flips and second VBlanks alike).
 """
 from __future__ import annotations
 
@@ -28,13 +29,14 @@ def main() -> int:
     ap.add_argument("game"); ap.add_argument("replay", type=Path); ap.add_argument("config", type=Path)
     ap.add_argument("out", type=Path); ap.add_argument("frames")
     ap.add_argument("--burst", type=int, default=8); ap.add_argument("--port", type=int, default=4379)
+    ap.add_argument("--off", action="store_true", help="Smooth motion off (render thread still on): every present")
     a = ap.parse_args()
     out = a.out.resolve(); (out / "card").mkdir(parents=True, exist_ok=True)
     exe, _t, disc, bios = paths(a.game)
     env = dict(os.environ)
     env["PATH"] = r"C:\msys64\mingw64\bin;" + env.get("PATH", "")
     env.update({"PSX_INTERNAL_RESOLUTION": "2x", "PSX_REPLAY_EXIT_AT_END": "1", "PSX_RENDER_THREAD": "1",
-                "PSX_FRAME_GEN": "1", "PSX_PRESENT_SHOT_BURST": str(a.burst)})
+                "PSX_FRAME_GEN": "0" if a.off else "1", "PSX_PRESENT_SHOT_BURST": str(a.burst)})
     args = [str(exe), "--game", str(a.config.resolve()), "--disc", str(disc), "--bios", str(bios),
             "--memcard-dir", str(out / "card"), "--no-launcher", "--hidden-window", "--debug-port", str(a.port),
             "--replay", str(a.replay.resolve()), "--replay-verdict", str(out / "verdict.json")]
