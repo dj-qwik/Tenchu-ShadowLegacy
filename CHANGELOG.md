@@ -2,6 +2,21 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.4-dev] — 2026-11-30 — Phase 5: Smooth motion (60+ FPS presentation)
+### Added
+- Launcher Settings → "Smooth motion (60+ FPS)" (Enhanced only, off by default);
+  `shadow.py config set smooth_motion on` → render thread + framework frame generation.
+- `patches/common/display_mode_dedupe.c` (`--wrap=gr_display_mode_changed`): display-mode hook
+  only on a real change (Tenchu rewrites GP1(08h) every frame → a sync point every frame).
+- `patches/common/fg_buffer_patch.cmake`: build-tree patched copy of the framework's
+  `gpu_gl_renderer.c` that forgets stale overlapping display buffers (menu 640×478).
+- `tools/fg_probe.py`, `tools/fg_shots.py`; `docs/phase5/SMOOTH_MOTION.md`.
+### Verified
+- Both games generate in-between frames (T1 ~133/s, T2 ~114/s on a 165 Hz panel); replays
+  bit-identical with the fixes and with Smooth motion on (6/6).
+### Known
+- KI-024 (camera-fit rejections, latency, manual play pending).
+
 ## [0.5.3-dev] — 2026-11-30 — Phase 5: widescreen HUD in the wide corners
 ### Added
 - `patches/common/hud_anchor.c` (linked by `inject.cmake` per title): guarded wrap of the libgs

@@ -99,6 +99,13 @@ PGXP is not armed the build replays bit-identically to the base flavour (~5% slo
 fast replays). `PGXP=0 & $m -l scripts/build_game.sh <game>` builds the base flavour. Switching
 flavour recompiles everything (~14-18 min). Arming is runtime config (`shadow_config.py --pgxp`).
 
+**Other patch-layer pieces** (`patches/common/inject.cmake`, each with an opt-out cache flag):
+`hud_anchor.c` (16:9 HUD corners; `SHADOW_LEGACY_NO_HUD_ANCHOR`), `display_mode_dedupe.c`
+linked with `--wrap=gr_display_mode_changed` (`SHADOW_LEGACY_NO_DISPLAY_MODE_DEDUPE`), and a
+build-tree patched copy of the framework's `gpu_gl_renderer.c` (`fg_buffer_patch.cmake`;
+`SHADOW_LEGACY_NO_FG_PATCH`). The submodules are never modified. If a framework bump changes the
+patched text, configuration stops with a message naming the file to re-check.
+
 ## Tenchu 2 (verified 2026-11-29)
 Same flow with `games/tenchu2` (upstream @dab97c4, identical framework/ui/rbengine pins):
 ```powershell

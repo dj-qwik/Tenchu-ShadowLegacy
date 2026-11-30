@@ -64,4 +64,5 @@ rewind (framework defaults).
 | Option | Default | Effect on gameplay |
 |---|---|---|
 | Widescreen 16:9 (Enhanced → Aspect ratio) | Off (4:3); Classic always 4:3 | Wider horizontal view during missions. The games' own "is it on screen" checks see the wider view, so objects in the revealed side strips are drawn and animated as visible (KI-021). Game timing is unchanged (identical CPU cycles in replays). At 4:3 the build is bit-identical to the original. Manual balance check pending. |
+| Smooth motion (Enhanced → Smooth motion) | Off; Classic never | None: game logic stays at its 30 FPS; extra frames are drawn from recorded data. Up to half a game frame of extra display latency. Replays bit-identical with it on. |
 | Anti-wobble PGXP (Enhanced → Anti-wobble) | Off; Classic never | None: presentation only (sub-pixel vertices, perspective-correct textures). Replays bit-identical with it on. Precise culling, which would change game logic, is not used. |

@@ -1,7 +1,7 @@
 # Renderer
 
 Status: Classic and Enhanced presets implemented (2026-11-29); 16:9 widescreen implemented
-(experimental, opt-in); PGXP anti-wobble implemented (experimental, opt-in); 60 FPS and Remastered are planned. PSXRecomp's OpenGL renderer is the baseline; Vulkan is experimental.
+(experimental, opt-in); PGXP anti-wobble implemented (experimental, opt-in); Smooth motion 60+ FPS presentation implemented (experimental, opt-in); Remastered is planned. PSXRecomp's OpenGL renderer is the baseline; Vulkan is experimental.
 
 ## Presets (launcher → `tools/shadow.py launch_args`, applied as runtime env overrides)
 | Mode | Internal resolution | Anti-aliasing | Textures | Status |
@@ -57,7 +57,7 @@ evidence: [docs/phase5/PGXP_TENCHU.md](docs/phase5/PGXP_TENCHU.md).
 |---|---|---|---|
 | Reduce wobble / texture warp | PGXP hook flavour (`-DSHADOW_LEGACY_PGXP=ON`, default build) + `[video] geometry_correction`, `perspective_texturing`, `pgxp_cpu_mode` | None beyond validation; no AOT rebuild needed | **Implemented (experimental, off by default)** — see below |
 | Draw distance / fog | `[[draw_distance.clamp]]` (main EXE only), `fov_scale` | Ghidra on MAIN/GAME.EXE; Tenchu's EXEs are secondary, so applicability is unclear | Investigate |
-| 60 FPS | Presentation interpolation or `frame_generation` (no logic change) | None for presentation; true 60 Hz logic would need game patches after frame-rate-dependent logic is mapped | Planned; must not change gameplay timing (bible §6) |
+| 60+ FPS | Framework Smooth motion (`PSX_FRAME_GEN`, render thread) + our two framework fixes | None per title | **Done (presentation, experimental)** — logic stays 30 Hz; [docs/phase5/SMOOTH_MOTION.md](docs/phase5/SMOOTH_MOTION.md) |
 | HUD corner anchoring | Wrap of the libgs sprite call (`hud_anchor.c`) | HUD caller addresses per title | **Done** (16:9) |
 
 ## Rules

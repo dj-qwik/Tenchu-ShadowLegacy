@@ -20,6 +20,18 @@ function(shadow_legacy_apply_patches)
     target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/gpu_preference.c")
     message(STATUS "shadow-legacy: + gpu_preference.c (prefer discrete GPU on hybrid laptops)")
   endif()
+  # Display-mode hook only on a real change (display_mode_dedupe.c): Tenchu rewrites GP1(08h)
+  # every frame, which made each frame a render-thread sync and starved Smooth motion.
+  if(NOT SHADOW_LEGACY_NO_DISPLAY_MODE_DEDUPE)
+    target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/display_mode_dedupe.c")
+    target_link_options(psx-runtime PRIVATE "-Wl,--wrap=gr_display_mode_changed")
+    message(STATUS "shadow-legacy: + display_mode_dedupe.c (--wrap=gr_display_mode_changed)")
+  endif()
+  # Smooth motion stale display-buffer fix (patched copy of one framework source, build tree only).
+  if(NOT SHADOW_LEGACY_NO_FG_PATCH)
+    include("${SHADOW_LEGACY_PATCH_DIR}/fg_buffer_patch.cmake")
+    shadow_legacy_patch_fg_buffers()
+  endif()
   # Widescreen HUD corner anchoring (docs/phase5/HUD_WIDESCREEN.md): a guarded wrap of the
   # title's sprite routine that tags HUD packets; inert at 4:3. Title from the source folder.
   get_filename_component(_sl_game "${CMAKE_SOURCE_DIR}" NAME)

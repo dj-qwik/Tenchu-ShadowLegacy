@@ -75,6 +75,7 @@ DEFAULT_CONFIG = {
     "texture_filtering": "bilinear", # Enhanced only: nearest | bilinear
     "aspect_ratio": "4:3",           # Enhanced only: 4:3 | 16:9 (native-wide, per-title fragments)
     "pgxp": "off",                   # Enhanced only: off | on (sub-pixel geometry, perspective textures)
+    "smooth_motion": "off",          # Enhanced only: off | on (generated in-between frames, render thread)
     "games": {},
 }
 
@@ -320,6 +321,14 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     env["SHADOW_ASPECT"] = aspect if toml.name != "game.toml" else "4:3"   # informational (logs/tests)
     env["SHADOW_PGXP"] = "on" if pgxp else "off"                           # informational
     env["PSX_INTERNAL_RESOLUTION"] = GRAPHICS_MODES.get(mode) or cfg.get("internal_resolution", "2x")
+    # Smooth motion (docs/phase5/SMOOTH_MOTION.md): the games run their logic at 30 fps; the
+    # renderer draws in-between frames from recorded data (no game code re-runs). Needs the
+    # render thread. Classic always shows only the game's own frames.
+    smooth = mode != "classic" and cfg.get("smooth_motion", "off") == "on"
+    env["PSX_FRAME_GEN"] = "1" if smooth else "0"
+    if smooth:
+        env["PSX_RENDER_THREAD"] = "1"
+    env["SHADOW_SMOOTH_MOTION"] = "on" if smooth else "off"                # informational
     if mode == "classic":   # original presentation: no post AA, point-sampled textures
         env["PSX_AA_MODE"], env["PSX_TEXTURE_FILTER"] = "off", "0"
     else:
@@ -340,7 +349,7 @@ def cmd_launch(a) -> int:
     emit(f"Launching {GAMES[a.game]['title']} (profile {cfg['profile']}, {cfg['graphics_mode']}, "
          f"internal resolution {env['PSX_INTERNAL_RESOLUTION']}, AA {env['PSX_AA_MODE']}, "
          f"texture filter {env['PSX_TEXTURE_FILTER']}, aspect {env['SHADOW_ASPECT']}, "
-         f"PGXP {env['SHADOW_PGXP']})")
+         f"PGXP {env['SHADOW_PGXP']}, smooth motion {env['SHADOW_SMOOTH_MOTION']})")
     t0 = time.time()
     with log.open("wb") as lf:
         p = subprocess.Popen(args, cwd=str(cwd), env=env, stdout=lf, stderr=subprocess.STDOUT)
@@ -378,7 +387,8 @@ def cmd_config(a) -> int:
         return 0
     allowed = {"graphics_mode": set(GRAPHICS_MODES), "internal_resolution": None,
                "antialiasing": {"off", "fxaa", "fxaa_hq"}, "texture_filtering": {"nearest", "bilinear"},
-               "aspect_ratio": {"4:3", "16:9"}, "pgxp": {"off", "on"}}
+               "aspect_ratio": {"4:3", "16:9"}, "pgxp": {"off", "on"},
+               "smooth_motion": {"off", "on"}}
     if a.key not in allowed:
         return result({"ok": False, "errors": [f"unsupported key {a.key}"]}, 2)
     if allowed[a.key] and a.value not in allowed[a.key]:
