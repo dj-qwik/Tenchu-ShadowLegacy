@@ -77,6 +77,8 @@ DEFAULT_CONFIG = {
     "pgxp": "off",                   # Enhanced only: off | on (sub-pixel geometry, perspective textures)
     "smooth_motion": "off",          # Enhanced only: off | on (generated in-between frames, render thread)
     "draw_distance": "off",          # Enhanced only: off | on (farther map + fog; mod-immediate variant)
+    "fullscreen": "on",              # on (borderless full screen, this run only) | off (window)
+    "right_stick_look": "on",        # on: right stick = hold L1 + direction (look) | off: original map
     "games": {},
 }
 
@@ -300,6 +302,45 @@ def cmd_build(a) -> int:
     return result({"ok": True, "game": a.game, "exe": str(b / g["exe"]), "seconds": secs})
 
 
+# Controller "right stick looks" (both games: holding L1 + a direction is the look view). The
+# runtime's gamepad map lives in input.ini next to the executable; each PSX button lists the
+# sources that press it. These five keys are managed by the launcher; everything else in the
+# file is left as the player or the runtime wrote it.
+_LOOK_ON = {"l1": "leftshoulder, rightx-, rightx+, righty-, righty+",
+            "up": "dpup, righty-", "down": "dpdown, righty+",
+            "left": "dpleft, rightx-", "right": "dpright, rightx+"}
+_LOOK_OFF = {"l1": "leftshoulder", "up": "dpup", "down": "dpdown", "left": "dpleft", "right": "dpright"}
+
+
+def apply_input_map(exe_dir: Path, right_stick_look: bool) -> None:
+    want = _LOOK_ON if right_stick_look else _LOOK_OFF
+    ini = exe_dir / "input.ini"
+    lines = ini.read_text(encoding="utf-8", errors="replace").splitlines() if ini.is_file() else []
+    out, section, seen, have_mapping = [], "", set(), False
+    for raw in lines:
+        s = raw.strip()
+        if s.startswith("[") and s.endswith("]"):
+            if section == "mapping":   # add any managed key the section lacked
+                out += [f"{k} = {v}" for k, v in want.items() if k not in seen]
+            section = s[1:-1].strip().lower()
+            have_mapping = have_mapping or section == "mapping"
+            out.append(raw)
+            continue
+        key = s.split("=", 1)[0].strip().lower() if "=" in s and not s.startswith((";", "#")) else ""
+        if section == "mapping" and key in want:
+            out.append(f"{key} = {want[key]}")
+            seen.add(key)
+        else:
+            out.append(raw)
+    if section == "mapping":
+        out += [f"{k} = {v}" for k, v in want.items() if k not in seen]
+    if not have_mapping:
+        out += ["", "[mapping]"] + [f"{k} = {v}" for k, v in want.items()]
+    text = "\n".join(out) + "\n"
+    if not ini.is_file() or ini.read_text(encoding="utf-8", errors="replace") != text:
+        ini.write_text(text, encoding="utf-8", newline="\n")
+
+
 def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     g = GAMES[game]
     gd = ROOT / "games" / game
@@ -334,6 +375,12 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     # which selects the farther map variant at session start. Classic is always the original.
     far = mode != "classic" and cfg.get("draw_distance", "off") == "on"
     env["SHADOW_DRAW_DISTANCE"] = "1" if far else "0"
+    # Full screen: the runtime's game mode (PSX_GAME_MODE=1) starts borderless full screen for
+    # this run only, without rewriting the player's saved window setting (Alt+Enter toggles).
+    if cfg.get("fullscreen", "on") == "on":
+        env["PSX_GAME_MODE"] = "1"
+    else:
+        env.pop("PSX_GAME_MODE", None)
     if mode == "classic":   # original presentation: no post AA, point-sampled textures
         env["PSX_AA_MODE"], env["PSX_TEXTURE_FILTER"] = "off", "0"
     else:
@@ -349,6 +396,7 @@ def cmd_launch(a) -> int:
         missing = [k for k in ("built", "staged") if not st[k]] + ([] if cfg.get("bios") else ["bios"])
         return result({"ok": False, "errors": [f"not ready: missing {', '.join(missing)}"]}, 1)
     args, env, cwd = launch_args(cfg, a.game)
+    apply_input_map(cwd, cfg.get("right_stick_look", "on") == "on")
     CRASHES.mkdir(parents=True, exist_ok=True)
     log = STATE / f"last_run_{a.game}.log"
     emit(f"Launching {GAMES[a.game]['title']} (profile {cfg['profile']}, {cfg['graphics_mode']}, "
@@ -394,7 +442,8 @@ def cmd_config(a) -> int:
     allowed = {"graphics_mode": set(GRAPHICS_MODES), "internal_resolution": None,
                "antialiasing": {"off", "fxaa", "fxaa_hq"}, "texture_filtering": {"nearest", "bilinear"},
                "aspect_ratio": {"4:3", "16:9"}, "pgxp": {"off", "on"},
-               "smooth_motion": {"off", "on"}, "draw_distance": {"off", "on"}}
+               "smooth_motion": {"off", "on"}, "draw_distance": {"off", "on"},
+               "fullscreen": {"off", "on"}, "right_stick_look": {"off", "on"}}
     if a.key not in allowed:
         return result({"ok": False, "errors": [f"unsupported key {a.key}"]}, 2)
     if allowed[a.key] and a.value not in allowed[a.key]:

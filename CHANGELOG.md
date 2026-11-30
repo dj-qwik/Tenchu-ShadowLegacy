@@ -2,6 +2,19 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.6-dev] — 2026-11-30 — Play-test fixes (launcher, controls, display)
+### Changed
+- Launcher: a game's log is hidden while it runs and cleared after a clean exit (it covered
+  the game buttons); failures still show the log.
+- Games start in borderless full screen (launcher Settings → Display, default Full screen):
+  `PSX_GAME_MODE=1` for that run only; the saved window setting is untouched.
+- Right stick looks around (Settings → Right stick, default on): `shadow.py` manages five
+  `input.ini` mapping lines (right stick = hold L1 + direction). Tenchu 1 only for now.
+### Found
+- KI-024: Smooth motion causes the wall chunks vanishing near the camera and the enemy trails
+  reported in play-testing (composed frames only; the game's own frames are intact).
+- `tools/frame_ring.py` (present-image ring dump).
+
 ## [0.5.5-dev] — 2026-11-30 — Phase 5: Tenchu 1 extended draw distance
 ### Added
 - Launcher Settings → "Draw distance" (Original / Far, Enhanced only, Tenchu 1);

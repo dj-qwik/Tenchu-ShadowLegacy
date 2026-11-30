@@ -64,6 +64,7 @@ private:
     char new_profile_[32] = {};
     bool diag_loaded_ = false;
     bool task_done_ = false;
+    bool play_task_ = false;   // the running/last task is a game launch (log hidden unless it fails)
     bool quit_ = false;
     std::string last_result_;
     ImVec2 o_{0, 0};

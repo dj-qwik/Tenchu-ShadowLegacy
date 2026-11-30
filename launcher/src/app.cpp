@@ -101,6 +101,7 @@ bool App::has_saves(const JVal& g) const {
 
 void App::start_task(const std::string& title, const std::string& args) {
     message_.clear();
+    play_task_ = false;
     if (!task_.start(env_, title, args)) {
         message_ = "Could not start the task.";
         message_error_ = true;
@@ -121,6 +122,7 @@ void App::action_import_bios() {
 
 void App::action_play(const std::string& g) {
     start_task("Playing " + game(g)["title"].s(), "launch " + g + " --wait");
+    play_task_ = true;   // its log stays hidden; shown only if the launch or the game fails
 }
 
 bool App::run_action(const std::string& action) {
@@ -398,6 +400,10 @@ void App::frame(float t) {
             message_error_ = task_.exit_code() != 0;
             message_ = task_.title() + (message_error_ ? " ended unexpectedly." : " \xE2\x80\x94 done.");
         }
+        // A game that started and exited cleanly leaves nothing to read: drop its log so the
+        // panel does not cover the game buttons. Failures keep the log on screen.
+        if (play_task_ && !message_error_) task_.clear();
+        play_task_ = false;
         refresh();
     }
 
@@ -414,7 +420,8 @@ void App::frame(float t) {
     title_block(dl, !home);
     nav(dl);
     footer(dl);
-    const bool show_task = task_.running() || !task_.lines(1).empty();
+    // A running game's log is not shown (the game is on screen; its buttons stay reachable).
+    const bool show_task = (task_.running() && !play_task_) || (!task_.running() && !task_.lines(1).empty());
     const ImVec2 ca = P(350, home ? 404 : 252), cb = P(1640, show_task ? 724 : 832);
     if (!env_.ok) {
         ImGui::SetCursorScreenPos(ca);
@@ -639,6 +646,8 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     choice("Smooth motion (60+ FPS)", "smooth_motion", "off", {{"off", "Off (original 30 FPS)"}, {"on", "On (experimental)"}});
     choice("Draw distance", "draw_distance", "off", {{"off", "Original"}, {"on", "Far (Tenchu 1, experimental)"}});
     ImGui::EndDisabled();
+    choice("Display", "fullscreen", "on", {{"on", "Full screen"}, {"off", "Window"}});
+    choice("Right stick", "right_stick_look", "on", {{"on", "Look around (no L1 needed)"}, {"off", "Original (hold L1 to look)"}});
     ImGui::TextDisabled("Widescreen widens the 3D view during missions; menus and movies stay 4:3.");
     ImGui::TextDisabled("Anti-wobble stops 3D polygons jittering and textures warping; it needs 2x or higher.");
     ImGui::TextDisabled("Smooth motion draws in-between frames up to your screen's refresh rate; game speed is unchanged.");

@@ -57,6 +57,13 @@ left stick drives the D-pad), Tenchu 2 an analog DualShock.
 | Cross/Circle/Square/Triangle + left stick reach the game | ✅ M (user, 2026-11-29: all four face buttons and four stick directions seen in `pad_status`) | — (same runtime code path; not pressed) |
 | Rumble in game | — | — |
 
+**Right stick looks around** (launcher Settings → Right stick, default on; 2026-11-30): the
+launcher writes five managed lines into `input.ini` next to the game (`l1`, `up`, `down`, `left`,
+`right` also take the right-stick directions), so pushing the right stick acts as holding L1 +
+that direction, the games' look view. Works in Tenchu 1 (digital pad). **Not in Tenchu 2 yet**: it
+presents an analog pad, and the runtime does not turn stick axes into button presses in analog
+mode. Original mapping restored exactly when set to Off.
+
 Framework shortcuts on the pad: Select+R1 save-state menu, Select+L1 fast forward, Select+R3
 rewind (framework defaults).
 
