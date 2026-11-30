@@ -36,8 +36,11 @@ evidence: [docs/phase5/WIDESCREEN_TENCHU.md](docs/phase5/WIDESCREEN_TENCHU.md).
   widened sites only change the revealed strips. HUD stays at its 4:3 position, unstretched.
   FMV, menus and title are 4:3. Guest timing is identical at 16:9. Guest RAM differs because
   objects in the strips count as on-screen (KI-021).
-- **Not yet**: HUD anchoring to the wide corners (the HUD currently sits inset, as in 4:3),
-  T2 Mission Editor missions (present 4:3), 21:9, and manual play-through (M). See KI-022.
+- **HUD in the wide corners** (2026-11-30): a guarded wrap of each title's libgs sprite call
+  tags packets from the HUD functions left/right by screen third; inert at 4:3, game state
+  unchanged. [docs/phase5/HUD_WIDESCREEN.md](docs/phase5/HUD_WIDESCREEN.md).
+- **Not yet**: T2 Mission Editor missions (present 4:3), 21:9, and manual play-through (M).
+  See KI-022.
 
 ## PGXP anti-wobble (implemented 2026-11-29, experimental, off by default)
 Launcher Settings → "Anti-wobble (PGXP)" (Enhanced only). Sub-pixel vertex positions and
@@ -55,7 +58,7 @@ evidence: [docs/phase5/PGXP_TENCHU.md](docs/phase5/PGXP_TENCHU.md).
 | Reduce wobble / texture warp | PGXP hook flavour (`-DSHADOW_LEGACY_PGXP=ON`, default build) + `[video] geometry_correction`, `perspective_texturing`, `pgxp_cpu_mode` | None beyond validation; no AOT rebuild needed | **Implemented (experimental, off by default)** — see below |
 | Draw distance / fog | `[[draw_distance.clamp]]` (main EXE only), `fov_scale` | Ghidra on MAIN/GAME.EXE; Tenchu's EXEs are secondary, so applicability is unclear | Investigate |
 | 60 FPS | Presentation interpolation or `frame_generation` (no logic change) | None for presentation; true 60 Hz logic would need game patches after frame-rate-dependent logic is mapped | Planned; must not change gameplay timing (bible §6) |
-| HUD scaling | Only with widescreen paths | With widescreen | Planned |
+| HUD corner anchoring | Wrap of the libgs sprite call (`hud_anchor.c`) | HUD caller addresses per title | **Done** (16:9) |
 
 ## Rules
 - Classic stays pixel-comparable to DuckStation at native resolution; it is the regression

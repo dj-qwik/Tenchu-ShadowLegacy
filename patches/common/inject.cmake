@@ -20,6 +20,15 @@ function(shadow_legacy_apply_patches)
     target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/gpu_preference.c")
     message(STATUS "shadow-legacy: + gpu_preference.c (prefer discrete GPU on hybrid laptops)")
   endif()
+  # Widescreen HUD corner anchoring (docs/phase5/HUD_WIDESCREEN.md): a guarded wrap of the
+  # title's sprite routine that tags HUD packets; inert at 4:3. Title from the source folder.
+  get_filename_component(_sl_game "${CMAKE_SOURCE_DIR}" NAME)
+  if(_sl_game MATCHES "^tenchu[12]$" AND NOT SHADOW_LEGACY_NO_HUD_ANCHOR)
+    target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/hud_anchor.c")
+    set_source_files_properties("${SHADOW_LEGACY_PATCH_DIR}/hud_anchor.c" TARGET_DIRECTORY psx-runtime
+      PROPERTIES COMPILE_DEFINITIONS "SHADOW_LEGACY_GAME_${_sl_game}=1")
+    message(STATUS "shadow-legacy: + hud_anchor.c (${_sl_game} widescreen HUD corners)")
+  endif()
   # Static (AOT) overlay shard built from the player's disc by scripts/aot_static.sh with
   # our profile patches/<id>/aot/overlays.json: the title's secondary executables
   # (MAIN/MENU/... EXE) as native code. Upstream title CMakeLists pass no

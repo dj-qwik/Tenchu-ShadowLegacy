@@ -2,6 +2,17 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.3-dev] — 2026-11-30 — Phase 5: widescreen HUD in the wide corners
+### Added
+- `patches/common/hud_anchor.c` (linked by `inject.cmake` per title): guarded wrap of the libgs
+  sprite call (T1 `0x80062508`, T2 wrapper `0x80017888`); packets written for the HUD functions
+  are tagged left/right/centre by screen third, so the HUD moves to the wide corners at 16:9.
+  Declines at 4:3 and for non-HUD callers. `-DSHADOW_LEGACY_NO_HUD_ANCHOR=ON` leaves it out.
+- `tools/gpu_census.py`, `tools/fn_callers.py`; `docs/phase5/HUD_WIDESCREEN.md`.
+### Verified
+- HUD at the wide corners in T1 Level 1 and the T2 Training Course; 4:3 replays bit-identical;
+  16:9 replays end on the same cycle with the same RAM difference as before (KI-021).
+
 ## [0.5.2-dev] — 2026-11-29 — Phase 5: PGXP (anti-wobble) and controller default
 ### Added
 - Launcher Settings → "Anti-wobble (PGXP)" (Enhanced only, off by default); `shadow.py config set pgxp on`.
