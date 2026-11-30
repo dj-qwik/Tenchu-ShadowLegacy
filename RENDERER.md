@@ -42,6 +42,9 @@ evidence: [docs/phase5/WIDESCREEN_TENCHU.md](docs/phase5/WIDESCREEN_TENCHU.md).
 - **T2 Mission Editor missions** (2026-11-30): wide too. TRIAL.EXE keeps no usable state
   word, so a world-scene predicate reports gameplay while TRIAL's HUD is being drawn
   (`hud_anchor.c`, package `shadow.widescreen`); its HUD is anchored to the corners.
+- **T2 briefing transitions** (2026-11-30): in GAME.EXE too, wide only while the HUD is drawn
+  (a native-scene predicate forces 4:3 otherwise), which removes the wide fly-over panels and the
+  briefing/loading-screen flicker. In-engine cutscenes without a HUD present 4:3.
 - **Not yet**: 21:9, and manual play-through (M). See KI-022.
 
 ## PGXP anti-wobble (implemented 2026-11-29, experimental, off by default)

@@ -81,7 +81,25 @@ extracted) and disassembles it. Candidate patterns were confirmed by reading the
     that was within 30 VBlanks. It returns 0 otherwise, so GAME.EXE keeps the state-word gate.
     Host-side only. The culls in TRIAL were already widened at 16:9 (constant margin), so
     only presentation changes. The few frames before the HUD first appears in a mission stay 4:3.
+  - T2 story missions, from 2026-11-30 (KI-022 item 2): the same HUD signal now decides
+    GAME.EXE as well. A 16:9 presentation timeline over the story route showed that the
+    state-word gate (a) presented the fly-over panels (13156–13526) wide, so the level showed
+    beside the panel, and (b) flickered between 4:3 and wide every few frames on the loading
+    screen and the briefing text (12752–14288), because its word is a stack slot rewritten
+    within a frame. While GAME.EXE is loaded (two code words of its sprite wrapper), a
+    native-scene predicate (`gpu_ws_set_native_scene_predicate`, checked before anything else)
+    forces 4:3 unless a GAME HUD routine drew within the last 12 VBlanks. The world-scene
+    predicate reports wide while it did. The state-word gate remains as the fallback when the
+    `shadow.widescreen` package is disabled. Trade-off: in-engine cutscenes without a HUD now
+    present 4:3 (safe fallback).
   - A mission whose state differs from the verified ones falls back to 4:3, never a broken frame.
+
+## Verification results (Tenchu 2 briefing transitions, 2026-11-30)
+- `ws_timeline.py` (scratch) at 16:9, presented 4:3 vs wide per sample: before, story route
+  wide 13077–13592 (fly-over) plus 10 short wide flickers (5–35 frames each) 12752–14288; after, 4:3 without a
+  break from the title to 14294, then wide without a break to 17300 (gameplay, HUD drawn).
+  Editor route after: 4:3 to 13252, wide to the end. `local/reports/tenchu2/brief_before/`,
+  `brief_after/`, `brief_after_editor/`.
 
 ## Verification results (Tenchu 2 Mission Editor, 2026-11-30)
 - `ws_ab.py` at 16:9 on the editor route (Shiunsai's First Test): briefing (12500) presents

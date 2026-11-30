@@ -26,6 +26,9 @@
  * 4:3. TRIAL draws its HUD only while a mission is in play, so the TRIAL entry also notes the
  * host VBlank at which a HUD routine last drew, and a world-scene predicate reports "gameplay"
  * while that is recent. Host-side state only; the guest is untouched.
+ * Briefing transitions (2026-11-30): GAME.EXE uses the same signal. Its state-word gate let the
+ * briefing fly-over panels through wide and flickered on briefing/loading screens, so while
+ * GAME.EXE is loaded a native-scene predicate presents 4:3 unless its HUD is being drawn.
  */
 #include <stdint.h>
 
@@ -71,7 +74,7 @@ static const SlRange k_hud_trial[] = {{0x80040D78u, 0x80041044u}, {0x8004BA48u, 
 static const SlHudTitle k_titles[] = {
     {"shadow.hud_anchor:tenchu2", 0x80017888u,
      {0x30A6FFFFu, 0x8F850620u, 0x27BDFFE8u, 0xAFBF0010u},
-     0x800CD430u, k_hud_game, 2, 0},
+     0x800CD430u, k_hud_game, 2, 1},
     {"shadow.hud_anchor:tenchu2_trial", 0x800182A8u,
      {0x30A6FFFFu, 0x8F850730u, 0x27BDFFE8u, 0xAFBF0010u},
      0x800CFC50u, k_hud_trial, 3, 1}};
@@ -83,7 +86,7 @@ static const SlHudTitle k_titles[] = {
 static uint32_t s_vblank = 0;
 static uint32_t s_hud_seen = 0;
 static int s_hud_seen_valid = 0;
-#define SL_SCENE_HOLD_VBLANKS 30u   /* HUD redraws every game frame (2 VBlanks); 0.5 s grace */
+#define SL_SCENE_HOLD_VBLANKS 12u   /* HUD redraws every game frame (2 VBlanks); 0.2 s grace */
 
 /* GP0 words for one command starting with word w, or 0 to stop walking (unknown/variable). */
 static int sl_gp0_words(uint32_t w) {
@@ -207,18 +210,34 @@ static int sl_hud_wrap_0(struct CPUState* cpu) { return sl_hud_wrap(&k_titles[0]
 #if defined(SHADOW_LEGACY_GAME_tenchu2)
 static int sl_hud_wrap_1(struct CPUState* cpu) { return sl_hud_wrap(&k_titles[1], cpu); }
 
-/* Editor gate: native-wide consults this before the game's state-word gate; 0 defers to it,
- * so GAME.EXE (whose entry never marks) keeps its own gate unchanged. */
-static int sl_editor_world_scene(void) {   /* pure: read-only, no guest access */
+/* Gameplay = a HUD routine drew within the last SL_SCENE_HOLD_VBLANKS (GAME or TRIAL). */
+static int sl_hud_recent(void) {
     return s_hud_seen_valid && s_vblank - s_hud_seen <= SL_SCENE_HOLD_VBLANKS;
+}
+
+/* Native-wide consults the world-scene predicate before the title's state-word gate: nonzero
+ * presents wide. Pure (no guest access). */
+static int sl_world_scene(void) { return sl_hud_recent(); }
+
+/* Native-scene predicate (checked first of all): nonzero forces 4:3. While GAME.EXE is loaded
+ * and its HUD is not being drawn (briefing text, the fly-over panels, loading screens) the frame
+ * is presented 4:3. GAME's state-word gate could not separate the fly-overs from gameplay and
+ * flickered (its word is a stack slot, rewritten within a frame). Reads two code words. */
+static int sl_native_scene(void) {
+    const SlHudTitle* g = &k_titles[0];
+    if (psx_mod_read_word(g->func) != g->guard[0] || psx_mod_read_word(g->func + 4u) != g->guard[1])
+        return 0;   /* not GAME.EXE: defer */
+    return !sl_hud_recent();
 }
 
 /* Host clock for the editor gate (package shadow.widescreen; host state only). The runtime
  * clears the world-scene predicate at every session start, so activation installs it. */
 static void sl_vblank(void) { s_vblank++; }
+void gpu_ws_set_native_scene_predicate(int (*predicate)(void));   /* runtime gpu.h */
 static void sl_ws_editor_activate(void) {
     s_hud_seen_valid = 0;
-    psx_mod_set_world_scene_predicate(sl_editor_world_scene);
+    psx_mod_set_world_scene_predicate(sl_world_scene);
+    gpu_ws_set_native_scene_predicate(sl_native_scene);
     psx_mod_counter_add("shadow.ws_editor.activated", 1);
 }
 #endif

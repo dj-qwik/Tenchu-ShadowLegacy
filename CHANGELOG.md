@@ -2,6 +2,17 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.13-dev] — 2026-11-30 — Tenchu 2 briefing transitions at 16:9
+### Fixed
+- Story-mission briefing fly-over panels presented wide (level visible beside the panel), and
+  the loading screen and briefing text flickered between 4:3 and wide (the state-word gate reads
+  a stack slot). In GAME.EXE the frame is now wide only while the HUD is drawn: a native-scene
+  predicate forces 4:3 otherwise (`hud_anchor.c`). In-engine cutscenes without a HUD present
+  4:3. KI-022 item 2.
+### Verified
+- 16:9 story timeline: 4:3 unbroken to gameplay, wide unbroken after; editor route unchanged.
+  4:3 replays in sync ×2; 16:9 replays identical to before (same pages and end cycles).
+
 ## [0.5.12-dev] — 2026-11-30 — Stick dead zone and vibration strength
 ### Added
 - Launcher Settings → Controls: Stick dead zone (0–30%, default 10% = the runtime's own) and
