@@ -39,8 +39,10 @@ evidence: [docs/phase5/WIDESCREEN_TENCHU.md](docs/phase5/WIDESCREEN_TENCHU.md).
 - **HUD in the wide corners** (2026-11-30): a guarded wrap of each title's libgs sprite call
   tags packets from the HUD functions left/right by screen third; inert at 4:3, game state
   unchanged. [docs/phase5/HUD_WIDESCREEN.md](docs/phase5/HUD_WIDESCREEN.md).
-- **Not yet**: T2 Mission Editor missions (present 4:3), 21:9, and manual play-through (M).
-  See KI-022.
+- **T2 Mission Editor missions** (2026-11-30): wide too. TRIAL.EXE keeps no usable state
+  word, so a world-scene predicate reports gameplay while TRIAL's HUD is being drawn
+  (`hud_anchor.c`, package `shadow.widescreen`); its HUD is anchored to the corners.
+- **Not yet**: 21:9, and manual play-through (M). See KI-022.
 
 ## PGXP anti-wobble (implemented 2026-11-29, experimental, off by default)
 Launcher Settings → "Anti-wobble (PGXP)" (Enhanced only). Sub-pixel vertex positions and

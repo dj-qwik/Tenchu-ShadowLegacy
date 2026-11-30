@@ -20,6 +20,12 @@
  * The table is selected per title at compile time (SHADOW_LEGACY_GAME_<id>, set by
  * patches/common/inject.cmake). Each entry is guarded by the routine's first four instruction
  * words, so other executables loaded at the same address are never wrapped.
+ *
+ * Tenchu 2 Mission Editor gate (2026-11-30, docs/phase5/WIDESCREEN_TENCHU.md): the game's
+ * widescreen gate reads GAME.EXE's state word, so Mission Editor missions (TRIAL.EXE) presented
+ * 4:3. TRIAL draws its HUD only while a mission is in play, so the TRIAL entry also notes the
+ * host VBlank at which a HUD routine last drew, and a world-scene predicate reports "gameplay"
+ * while that is recent. Host-side state only; the guest is untouched.
  */
 #include <stdint.h>
 
@@ -36,29 +42,48 @@ typedef struct {
     uint32_t packet_ptr_var;  /* libgs GsOUT_PACKET_P (packet bump allocator) */
     const SlRange* hud;       /* caller ($ra) ranges that are HUD code */
     int hud_count;
+    int marks_scene;          /* 1: a HUD call marks a gameplay frame (editor gate) */
 } SlHudTitle;
 
 #if defined(SHADOW_LEGACY_GAME_tenchu1)
 /* MAIN.EXE: GsSortSprite at 0x80062508 (reads GsOUT_PACKET_P from 0x800C4180 at 0x8006256C).
  * HUD: 0x80049CF0 (ki indicator + health), 0x80049F30 (health digits/bar, via 0x8004A14C),
  * 0x8004A1DC (item box). Gameplay callers measured: 0x80049E54..0x8004A398 only. */
-static const SlRange k_hud[] = {{0x80049CF0u, 0x8004A3D4u}};
-static const SlHudTitle k_title = {
+static const SlRange k_hud_t1[] = {{0x80049CF0u, 0x8004A3D4u}};
+static const SlHudTitle k_titles[] = {{
     "shadow.hud_anchor:tenchu1", 0x80062508u,
     {0x27BDFF50u, 0xAFB00098u, 0x00808021u, 0xAFB300A4u},
-    0x800C4180u, k_hud, 1};
+    0x800C4180u, k_hud_t1, 1, 0}};
 #elif defined(SHADOW_LEGACY_GAME_tenchu2)
 /* GAME.EXE: sort wrapper at 0x80017888 -> GsSortSprite 0x800703B0 (GsOUT_PACKET_P at
  * 0x800CD430, read at 0x80070414). HUD callers: 0x80054AF0 (ki indicator),
- * 0x80060A88 (item box), 0x80060F64 (digits). Gameplay callers measured: these only. */
-static const SlRange k_hud[] = {{0x80054AF0u, 0x80054CA4u}, {0x80060A88u, 0x800610ECu}};
-static const SlHudTitle k_title = {
-    "shadow.hud_anchor:tenchu2", 0x80017888u,
-    {0x30A6FFFFu, 0x8F850620u, 0x27BDFFE8u, 0xAFBF0010u},
-    0x800CD430u, k_hud, 2};
+ * 0x80060A88 (item box), 0x80060F64 (digits). Gameplay callers measured: these only.
+ * TRIAL.EXE (Mission Editor missions): sort wrapper 0x800182A8 -> GsSortSprite 0x8006A0E8
+ * (GsOUT_PACKET_P 0x800CFC50, read at 0x8006A150). Callers measured over the editor route
+ * (fn_callers, 2026-11-30): briefing 0x8005CBDC/0x8005F7xx/0x8005F9xx only; gameplay
+ * 0x80040E8C/0x80040ED0 (ki + health, fn 0x80040D78), 0x8004BBD0 (mission timer,
+ * fn 0x8004BA48), 0x8004BE94..0x8004C074 (item box, fn 0x8004BD68), 0x8004C514/0x8004C53C
+ * (digits, fn 0x8004C404). The two wrappers differ in their second word, so neither guard
+ * matches the other executable. */
+static const SlRange k_hud_game[] = {{0x80054AF0u, 0x80054CA4u}, {0x80060A88u, 0x800610ECu}};
+static const SlRange k_hud_trial[] = {{0x80040D78u, 0x80041044u}, {0x8004BA48u, 0x8004BC1Cu},
+                                      {0x8004BD68u, 0x8004C58Cu}};
+static const SlHudTitle k_titles[] = {
+    {"shadow.hud_anchor:tenchu2", 0x80017888u,
+     {0x30A6FFFFu, 0x8F850620u, 0x27BDFFE8u, 0xAFBF0010u},
+     0x800CD430u, k_hud_game, 2, 0},
+    {"shadow.hud_anchor:tenchu2_trial", 0x800182A8u,
+     {0x30A6FFFFu, 0x8F850730u, 0x27BDFFE8u, 0xAFBF0010u},
+     0x800CFC50u, k_hud_trial, 3, 1}};
 #endif
 
 #if defined(SHADOW_LEGACY_GAME_tenchu1) || defined(SHADOW_LEGACY_GAME_tenchu2)
+
+/* Host VBlank clock and the VBlank at which a scene-marking HUD routine last drew. */
+static uint32_t s_vblank = 0;
+static uint32_t s_hud_seen = 0;
+static int s_hud_seen_valid = 0;
+#define SL_SCENE_HOLD_VBLANKS 30u   /* HUD redraws every game frame (2 VBlanks); 0.5 s grace */
 
 /* GP0 words for one command starting with word w, or 0 to stop walking (unknown/variable). */
 static int sl_gp0_words(uint32_t w) {
@@ -112,25 +137,30 @@ static int sl_cmd_x_extent(uint32_t c, uint32_t word, int32_t* lo, int32_t* hi) 
     return 0;
 }
 
-static int sl_in_hud(uint32_t ra) {
-    for (int i = 0; i < k_title.hud_count; i++)
-        if (ra >= k_title.hud[i].lo && ra < k_title.hud[i].hi) return 1;
+static int sl_in_hud(const SlHudTitle* t, uint32_t ra) {
+    for (int i = 0; i < t->hud_count; i++)
+        if (ra >= t->hud[i].lo && ra < t->hud[i].hi) return 1;
     return 0;
 }
 
-static int sl_hud_wrap(struct CPUState* cpu) {
+static int sl_hud_wrap(const SlHudTitle* t, struct CPUState* cpu) {
     const uint32_t ra = cpu->gpr[31];
+    const int hud = sl_in_hud(t, ra) &&
+                    psx_mod_read_word(ra - 8u) == (0x0C000000u | ((t->func & 0x0FFFFFFFu) >> 2));
+    if (hud && t->marks_scene) {
+        s_hud_seen = s_vblank;
+        s_hud_seen_valid = 1;
+    }
     /* 4:3, menus (gated to 4:3) and non-HUD callers: decline, the original runs as always. */
-    if (psx_mod_widescreen_x_margin() <= 0 || !sl_in_hud(ra) ||
-        psx_mod_read_word(ra - 8u) != (0x0C000000u | ((k_title.func & 0x0FFFFFFFu) >> 2))) {
+    if (psx_mod_widescreen_x_margin() <= 0 || !hud) {
         psx_mod_counter_add("shadow.hud.decline", 1);
         return 0;
     }
-    const uint32_t p0 = psx_mod_read_word(k_title.packet_ptr_var);
+    const uint32_t p0 = psx_mod_read_word(t->packet_ptr_var);
 
     func_override_call_original(cpu);
 
-    const uint32_t p1 = psx_mod_read_word(k_title.packet_ptr_var);
+    const uint32_t p1 = psx_mod_read_word(t->packet_ptr_var);
     if (p1 <= p0 || p1 - p0 > 0x400u) {         /* nothing written, or not a plain bump */
         psx_mod_counter_add("shadow.hud.no_packets", 1);
         return 1;
@@ -173,9 +203,35 @@ static int sl_hud_wrap(struct CPUState* cpu) {
     return 1;
 }
 
+static int sl_hud_wrap_0(struct CPUState* cpu) { return sl_hud_wrap(&k_titles[0], cpu); }
+#if defined(SHADOW_LEGACY_GAME_tenchu2)
+static int sl_hud_wrap_1(struct CPUState* cpu) { return sl_hud_wrap(&k_titles[1], cpu); }
+
+/* Editor gate: native-wide consults this before the game's state-word gate; 0 defers to it,
+ * so GAME.EXE (whose entry never marks) keeps its own gate unchanged. */
+static int sl_editor_world_scene(void) {   /* pure: read-only, no guest access */
+    return s_hud_seen_valid && s_vblank - s_hud_seen <= SL_SCENE_HOLD_VBLANKS;
+}
+
+/* Host clock for the editor gate (package shadow.widescreen; host state only). The runtime
+ * clears the world-scene predicate at every session start, so activation installs it. */
+static void sl_vblank(void) { s_vblank++; }
+static void sl_ws_editor_activate(void) {
+    s_hud_seen_valid = 0;
+    psx_mod_set_world_scene_predicate(sl_editor_world_scene);
+    psx_mod_counter_add("shadow.ws_editor.activated", 1);
+}
+#endif
+
 PSX_MOD_CONSTRUCTOR(shadow_legacy_register_hud_anchor) {
-    (void)func_override_add_guarded(k_title.id, k_title.func, sl_hud_wrap, k_title.guard, 4,
-                                    FO_CREDIT_SELF);
+    (void)func_override_add_guarded(k_titles[0].id, k_titles[0].func, sl_hud_wrap_0,
+                                    k_titles[0].guard, 4, FO_CREDIT_SELF);
+#if defined(SHADOW_LEGACY_GAME_tenchu2)
+    (void)func_override_add_guarded(k_titles[1].id, k_titles[1].func, sl_hud_wrap_1,
+                                    k_titles[1].guard, 4, FO_CREDIT_SELF);
+    (void)psx_mod_register_activation_plugin("shadow.ws_editor", sl_ws_editor_activate);
+    (void)psx_mod_register_vblank_plugin("shadow.ws_editor", sl_vblank);
+#endif
 }
 
 #endif

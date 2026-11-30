@@ -66,9 +66,29 @@ extracted) and disassembles it. Candidate patterns were confirmed by reading the
     strips. The fly-over panel transitions share `0x800652FC` with later gameplay, so they stay
     wide (cosmetic). `0x80084318` (a callback slot) was rejected: it holds its gameplay
     value during the fly-over panels. A single `0x8006D8A0` was rejected: gameplay switches
-    to `0x800652FC` once an exercise starts. Timeline: `ws9`. Mission Editor (TRIAL.EXE)
-    keeps its state elsewhere and presents 4:3 (KI-022).
+    to `0x800652FC` once an exercise starts. Timeline: `ws9`.
+    (Found 2026-11-30 with a write trace: `0x800856E8` is a stack slot, the saved return
+    address at a fixed depth of GAME.EXE's stack at `0x800856C0`, written at `0x80067850` and
+    `0x80069874`.)
+  - T2 Mission Editor (TRIAL.EXE), added 2026-11-30: TRIAL runs on the main stack, where the
+    matching slot (`0x801FFEB0`, value `0x80067258`, the copy of `0x8006D8A0`) is overwritten
+    by other calls several times a frame, and no data word marks gameplay cleanly (sampled
+    over the editor route). The signal used instead is the HUD: TRIAL draws it only in a
+    mission. `patches/common/hud_anchor.c` wraps TRIAL's sprite call (`0x800182A8`) for HUD
+    anchoring anyway; that wrap also notes the host VBlank at which a TRIAL HUD routine drew,
+    and a world-scene predicate (`psx_mod_set_world_scene_predicate`, installed by the
+    `shadow.ws_editor` activation plugin, package `shadow.widescreen`) reports gameplay while
+    that was within 30 VBlanks. It returns 0 otherwise, so GAME.EXE keeps the state-word gate.
+    Host-side only. The culls in TRIAL were already widened at 16:9 (constant margin), so
+    only presentation changes. The few frames before the HUD first appears in a mission stay 4:3.
   - A mission whose state differs from the verified ones falls back to 4:3, never a broken frame.
+
+## Verification results (Tenchu 2 Mission Editor, 2026-11-30)
+- `ws_ab.py` at 16:9 on the editor route (Shiunsai's First Test): briefing (12500) presents
+  4:3 ("no wide surface"); gameplay 13300/13600/14700/15300 present 852×480 wide, scene edge to
+  edge, ki/health gauge in the left corner, items in the right corner, timer centred
+  (`local/reports/tenchu2/ws_editor_on/`).
+- Derived 4:3 config: both routes in_sync, 0 RAM pages.
 
 ## Verification results (Tenchu 1)
 - Derived config at **4:3** replays the Level 1 route bit-identically (in_sync, 0 RAM pages).

@@ -40,6 +40,14 @@ function(shadow_legacy_apply_patches)
     set_source_files_properties("${SHADOW_LEGACY_PATCH_DIR}/hud_anchor.c" TARGET_DIRECTORY psx-runtime
       PROPERTIES COMPILE_DEFINITIONS "SHADOW_LEGACY_GAME_${_sl_game}=1")
     message(STATUS "shadow-legacy: + hud_anchor.c (${_sl_game} widescreen HUD corners)")
+    if(_sl_game STREQUAL "tenchu2")   # Mission Editor widescreen gate (activation + VBlank clock)
+      add_custom_command(TARGET psx-runtime POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${SHADOW_LEGACY_PATCH_DIR}/mods/shadow.widescreen"
+                "$<TARGET_FILE_DIR:psx-runtime>/mods/bundled/shadow.widescreen"
+        COMMENT "shadow-legacy: staging mods/bundled/shadow.widescreen"
+        VERBATIM)
+    endif()
   endif()
   # Optional extended draw distance (draw_distance.c; inert unless SHADOW_DRAW_DISTANCE=1).
   if(_sl_game MATCHES "^tenchu[12]$" AND NOT SHADOW_LEGACY_NO_DRAW_DISTANCE)

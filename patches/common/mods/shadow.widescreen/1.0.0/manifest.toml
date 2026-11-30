@@ -1,0 +1,24 @@
+format_version = 11
+id = "shadow.widescreen"
+version = "1.0.0"
+name = "Widescreen Helpers (Shadow Legacy)"
+author = "Monkey Business Software"
+description = "Lets Tenchu 2 Mission Editor missions use 16:9 like story missions. Follows the Shadow Legacy launcher (Settings > Enhanced > Aspect ratio); at 4:3 this package changes nothing."
+resolver = "declarative"
+save_compatibility = "shared"
+
+# Statically linked plugin: patches/common/hud_anchor.c (MIT). Tenchu 2 only; other titles
+# have no implementation registered under this id.
+[[target]]
+game_id = "*"
+
+[[feature]]
+id = "editor-widescreen"
+name = "Mission Editor Widescreen"
+description = "Follows the Shadow Legacy launcher setting; leave enabled."
+group = "Visual"
+default_enabled = true
+
+[[plugin]]
+feature = "editor-widescreen"
+id = "shadow.ws_editor"

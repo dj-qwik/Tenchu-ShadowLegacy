@@ -14,8 +14,9 @@ gte_game_mode = true
 # a training exercise starts), 0x8006D8A0 in free gameplay. The briefing text sits on a 4:3 tile
 # panel over the 3D level (at 16:9 the level would show in the side strips), so 0x80068880 is
 # excluded; the short fly-over panel transitions stay wide (cosmetic, KI-022).
-# Mission Editor (TRIAL.EXE) missions keep this word elsewhere, so they currently play at 4:3
-# (safe fallback; KI-022).
+# (The word is a GAME.EXE stack slot: a saved return address at a fixed depth.) Mission Editor
+# (TRIAL.EXE) missions are recognised by patches/common/hud_anchor.c instead (their HUD is
+# drawn), through the framework's world-scene predicate, which is consulted before this gate.
 gameplay_state_addr = "0x800856E8"
 gameplay_state_values = ["0x8006D8A0", "0x800652FC"]
 

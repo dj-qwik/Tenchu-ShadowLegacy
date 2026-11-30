@@ -8,7 +8,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 3. Tenchu 2 Mission Editor: create, save, load and play a custom mission.
 4. Try both games on the new native builds (much less interpreter work) and on Enhanced mode.
 5. Try widescreen: launcher Settings → Enhanced → Aspect ratio "16:9 widescreen (experimental)",
-   then play a mission in each game. Look for pop-in or holes at the screen edges, and anything
+   then play a mission in each game, and a Tenchu 2 Mission Editor mission (wide since
+   2026-11-30). Look for pop-in or holes at the screen edges, and anything
    that feels unfair (seeing guards earlier is expected).
 6. Try anti-wobble: Settings → Enhanced → "Anti-wobble (PGXP)" On. Walls and floors should stop
    shimmering and bending; report any thin cracks or gaps in the scenery (KI-023).
@@ -31,7 +32,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | Classic preset: native, no AA, nearest | Done | A |
 | Widescreen 16:9 (both games; Settings → Aspect ratio, off by default) | Done — per-title cull sites + state gates; 4:3 replays bit-identical; wide edges verified by frame-matched A/B (docs/phase5/WIDESCREEN_TENCHU.md) | A |
 | Widescreen manual play / gameplay balance | Pending — user | M |
-| Widescreen gaps: T2 Mission Editor at 4:3, HUD not corner-anchored, T2 briefing transitions (KI-022) | Open | — |
+| Widescreen: T2 Mission Editor missions wide, HUD in the corners (gate = TRIAL HUD drawn; docs/phase5/WIDESCREEN_TENCHU.md) | Done 2026-11-30 — editor gameplay 852×480 wide, briefing 4:3; 4:3 replays in sync | A |
+| Widescreen gaps: T2 briefing fly-over transitions present wide (KI-022) | Open | — |
 | PGXP anti-wobble (both games; Settings → Anti-wobble, off by default) | Done — hook-flavour build is the default; replays bit-identical off and on; T1 100% / T2 100% precise vertices (CPU mode) (docs/phase5/PGXP_TENCHU.md) | A |
 | PGXP manual play | Pending — user (KI-023) | M |
 | Controller: Player 1 = first connected pad (PS5 DualSense verified) | Done — both games open the DualSense automatically; T1 buttons/stick confirmed by the user | A + M |

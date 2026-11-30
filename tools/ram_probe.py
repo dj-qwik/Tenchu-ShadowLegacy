@@ -41,7 +41,8 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=4377)
     ap.add_argument("--wtrace", default="", help="LO-HI: record guest stores to this range; dumped at FRAME_HI")
     ap.add_argument("--wtrace-until", type=int, default=0, help="frame at which to dump the write trace")
-    ap.add_argument("--dump", type=int, default=0, help="frame at which to save all 2 MB of RAM (ram_<frame>.bin)")
+    ap.add_argument("--dump", default="", help="frame(s), comma-separated, at which to save all 2 MB of RAM "
+                                                "(ram_<frame>.bin)")
     a = ap.parse_args()
     out = a.out.resolve(); (out / "card").mkdir(parents=True, exist_ok=True)
     addrs = [int(x, 16) for x in a.addrs.split(",")]
@@ -50,6 +51,7 @@ def main() -> int:
         lhs, fr = s.split("@"); ad, val = lhs.split("=")
         sets.append((int(fr), int(ad, 16), int(val, 0)))
     shots = sorted(int(x) for x in filter(None, a.shots.split(",")))
+    dumps = sorted(int(x) for x in filter(None, a.dump.split(",")))
     exe, _t, disc, bios = paths(a.game)
     env = dict(os.environ); env["PATH"] = r"C:\msys64\mingw64\bin;" + env.get("PATH", "")
     env.setdefault("PSX_INTERNAL_RESOLUTION", "2x"); env["PSX_REPLAY_EXIT_AT_END"] = "1"
@@ -82,12 +84,13 @@ def main() -> int:
                         for k, b in enumerate(val.to_bytes(4, "little")):
                             d.call({"cmd": "write_ram", "addr": f"0x{ad + k:08X}", "val": f"0x{b:02X}"})
                         print(f"set {ad:08X}={val} at frame {f}"); sets.remove((fr, ad, val))
-                if a.dump and f >= a.dump:
+                while dumps and f >= dumps[0]:
+                    t = dumps.pop(0)
                     d.call({"cmd": "pause"})
                     rep = d.call({"cmd": "read_ram", "addr": "0x80000000", "len": 2 * 1024 * 1024}, timeout=60)
-                    (out / f"ram_{a.dump}.bin").write_bytes(bytes.fromhex(rep.get("hex", "")))
+                    (out / f"ram_{t}.bin").write_bytes(bytes.fromhex(rep.get("hex", "")))
                     print(f"dump at frame {d.call({'cmd': 'frame'}).get('frame')}")
-                    d.call({"cmd": "resume"}); a.dump = 0
+                    d.call({"cmd": "continue"})
                 while shots and f >= shots[0]:
                     t = shots.pop(0)
                     s = d.call({"cmd": "screenshot_wide_hires", "path": str(out / f"shot_{t}.png")})

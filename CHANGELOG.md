@@ -2,6 +2,20 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.11-dev] — 2026-11-30 — Tenchu 2 Mission Editor widescreen
+### Added
+- Mission Editor missions (TRIAL.EXE) now present 16:9 like story missions, with the HUD in the
+  wide corners. TRIAL has no usable state word (GAME.EXE's gate word turned out to be a stack
+  slot; TRIAL's copy is overwritten mid-frame), so `hud_anchor.c` wraps TRIAL's sprite call too
+  and a world-scene predicate reports gameplay while TRIAL's HUD is being drawn. New bundled
+  package `shadow.widescreen` (activation installs the predicate; VBlank plugin = host clock).
+### Fixed
+- `tools/ram_probe.py`: `--dump` resumed the game with a command the debug server lacks
+  (`resume`, now `continue`), leaving it paused; `--dump` now takes several frames.
+### Verified
+- 16:9 editor route: briefing 4:3, gameplay wide with corner HUD; 4:3 replays in sync ×2;
+  16:9 editor replay: same 16 RAM pages and end cycle as before the change (guest untouched).
+
 ## [0.5.10-dev] — 2026-11-30 — Button remapping
 ### Added
 - Launcher Settings → Controls: remap the controller (12 buttons) and keyboard (16 buttons) for
