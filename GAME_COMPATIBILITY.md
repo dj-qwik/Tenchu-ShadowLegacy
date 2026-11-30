@@ -60,9 +60,12 @@ left stick drives the D-pad), Tenchu 2 an analog DualShock.
 **Right stick looks around** (launcher Settings → Right stick, default on; 2026-11-30): the
 launcher writes five managed lines into `input.ini` next to the game (`l1`, `up`, `down`, `left`,
 `right` also take the right-stick directions), so pushing the right stick acts as holding L1 +
-that direction, the games' look view. Works in Tenchu 1 (digital pad). **Not in Tenchu 2 yet**: it
-presents an analog pad, and the runtime does not turn stick axes into button presses in analog
-mode. Original mapping restored exactly when set to Off.
+that direction, the games' look view. That works for Tenchu 1's digital pad. Tenchu 2 presents an
+analog pad, where the runtime does not turn stick axes into button presses, so it uses a title pad
+transform instead (`patches/common/right_stick_look.c`, package `shadow.controls`,
+`SHADOW_RIGHT_STICK_LOOK=1`): while the right stick is pushed past a deadzone, L1 is held, the
+matching D-pad bits are pressed and the left stick carries the right stick's position. Unit-tested;
+in-game feel pending (user). Original mapping restored exactly when set to Off.
 
 Framework shortcuts on the pad: Select+R1 save-state menu, Select+L1 fast forward, Select+R3
 rewind (framework defaults).

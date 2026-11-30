@@ -1,0 +1,23 @@
+format_version = 11
+id = "shadow.controls"
+version = "1.0.0"
+name = "Modern Controls (Shadow Legacy)"
+author = "Monkey Business Software"
+description = "Right stick looks around (as holding L1 and steering). Controlled by the Shadow Legacy launcher (Settings > Right stick); with that setting off this package changes nothing."
+resolver = "declarative"
+save_compatibility = "shared"
+
+# Statically linked plugin: patches/common/right_stick_look.c (MIT).
+[[target]]
+game_id = "*"
+
+[[feature]]
+id = "right-stick-look"
+name = "Right Stick Look"
+description = "Follows the Shadow Legacy launcher setting; leave enabled."
+group = "Controls"
+default_enabled = true
+
+[[plugin]]
+feature = "right-stick-look"
+id = "shadow.right_stick_look"

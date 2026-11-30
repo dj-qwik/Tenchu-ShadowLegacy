@@ -377,6 +377,9 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     env["SHADOW_DRAW_DISTANCE"] = "1" if far else "0"
     # Full screen: the runtime's game mode (PSX_GAME_MODE=1) starts borderless full screen for
     # this run only, without rewriting the player's saved window setting (Alt+Enter toggles).
+    # Right stick = look: Tenchu 1 via input.ini (cmd_launch), Tenchu 2 (analog pad) via the
+    # right_stick_look.c pad transform, which reads this.
+    env["SHADOW_RIGHT_STICK_LOOK"] = "1" if cfg.get("right_stick_look", "on") == "on" else "0"
     if cfg.get("fullscreen", "on") == "on":
         env["PSX_GAME_MODE"] = "1"
     else:

@@ -56,6 +56,20 @@ function(shadow_legacy_apply_patches)
       COMMENT "shadow-legacy: staging mods/bundled/shadow.draw-distance"
       VERBATIM)
   endif()
+  # Right stick = look for analog pads (right_stick_look.c; Tenchu 2; inert unless
+  # SHADOW_RIGHT_STICK_LOOK=1). Tenchu 1's digital pad is covered by the launcher's input.ini map.
+  if(_sl_game MATCHES "^tenchu[12]$" AND NOT SHADOW_LEGACY_NO_RIGHT_STICK_LOOK)
+    target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/right_stick_look.c")
+    set_source_files_properties("${SHADOW_LEGACY_PATCH_DIR}/right_stick_look.c" TARGET_DIRECTORY psx-runtime
+      PROPERTIES COMPILE_DEFINITIONS "SHADOW_LEGACY_GAME_${_sl_game}=1")
+    message(STATUS "shadow-legacy: + right_stick_look.c (${_sl_game}, opt-in at launch)")
+    add_custom_command(TARGET psx-runtime POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory
+              "${SHADOW_LEGACY_PATCH_DIR}/mods/shadow.controls"
+              "$<TARGET_FILE_DIR:psx-runtime>/mods/bundled/shadow.controls"
+      COMMENT "shadow-legacy: staging mods/bundled/shadow.controls"
+      VERBATIM)
+  endif()
   # Static (AOT) overlay shard built from the player's disc by scripts/aot_static.sh with
   # our profile patches/<id>/aot/overlays.json: the title's secondary executables
   # (MAIN/MENU/... EXE) as native code. Upstream title CMakeLists pass no

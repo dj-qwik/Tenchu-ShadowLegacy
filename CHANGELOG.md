@@ -2,6 +2,15 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.8-dev] — 2026-11-30 — Right stick looks around in Tenchu 2
+### Added
+- Tenchu 2: right-stick look (launcher Settings → Right stick, default on). T2 reads the pad in
+  analog mode, where `input.ini` stick-to-button mappings do nothing, so a pad transform
+  plugin (`patches/common/right_stick_look.c`, package `shadow.controls`) turns a deflected
+  right stick into L1 held + left-stick look. `shadow.py` passes `SHADOW_RIGHT_STICK_LOOK`.
+### Verified
+- Unit harness 5/5; build; plugin registers; T2 replays in sync ×2. In-game feel pending.
+
 ## [0.5.7-dev] — 2026-11-30 — KI-024: Smooth motion wall chunks and trails
 ### Fixed
 - Smooth motion: chunks of wall near the camera vanishing and moving things leaving trails.

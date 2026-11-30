@@ -12,7 +12,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
    that feels unfair (seeing guards earlier is expected).
 6. Try anti-wobble: Settings → Enhanced → "Anti-wobble (PGXP)" On. Walls and floors should stop
    shimmering and bending; report any thin cracks or gaps in the scenery (KI-023).
-7. Play Tenchu 2 with the PS5 controller once (Tenchu 1 was confirmed); check rumble.
+7. Play Tenchu 2 with the PS5 controller once (Tenchu 1 was confirmed); check rumble, and
+   that the right stick now looks around (no L1 needed) in both games.
 8. Try Smooth motion: Settings → Enhanced → "Smooth motion (60+ FPS)" On. Camera turns and
    running should look fluid; report hitches, ghosting or input lag (KI-024). The vanishing
    wall chunks and enemy trails from the first play-test are fixed in the build (2026-11-30):
