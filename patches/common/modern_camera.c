@@ -31,6 +31,11 @@
 #include "func_override.h"
 #include "mod_plugins.h"
 
+#if !defined(SHADOW_LEGACY_GAME_tenchu1) && !defined(SHADOW_LEGACY_GAME_tenchu2)
+int shadow_analog_transform(const PSXModPadFrame* f, PSXModPadOutput* out) { (void)f; (void)out; return 0; }
+int shadow_analog_enabled(void) { return 0; }
+#endif
+
 #if defined(SHADOW_LEGACY_GAME_tenchu1) || defined(SHADOW_LEGACY_GAME_tenchu2)
 
 #define SL_YAW_SPEED   2.6f    /* rad/s at full deflection */
@@ -40,6 +45,7 @@
 #define SL_DZ          0.22f   /* right-stick dead zone (fraction of full travel) */
 
 static float s_yaw = 0.0f, s_pitch = 0.0f;
+static int s_orbit = 0;   /* SHADOW_MODERN_CAMERA=1 */
 static Uint64 s_last_ms = 0;
 static int s_r3_was = 0;
 
@@ -108,11 +114,67 @@ static void sl_turn(double* x, double* y, double* z) {
 
 static uint32_t sl_rd(uint32_t a) { return psx_mod_read_word(a); }
 
+/* ---- Analog movement (SHADOW_ANALOG_MOVE=1; docs/phase5/ANALOG_MOVEMENT.md) ----------------
+ * The games use tank controls (forward = facing, left/right turn). With this on, the left
+ * stick gives a direction relative to the view and the character runs that way:
+ *  - the look-at wrap records the camera's forward direction (the orbited view when the orbit
+ *    camera is on);
+ *  - the pad transform (sl_analog_transform, registered by right_stick_look.c) turns the stick
+ *    into a wanted facing and presents the game with directions only;
+ *  - Tenchu 1: the game is sent "forward" and the player's facing (rotation record pointed to
+ *    by gp+0x818 of MAIN.EXE, gp = 0x80095340, +2, 4096 per turn) is turned toward the wanted
+ *    one here, before the next player update, only in its stand (0x501), run (0x600) and
+ *    turn-in-place (0x505) states (gp+0x824);
+ *  - Tenchu 2: nothing is written. Its pad is already read relative to the live camera, which
+ *    swings behind the character as it turns (so a held direction circles); the transform
+ *    gives it the latched world direction re-expressed in the live camera's frame.
+ * Facing convention (both games, measured): 0 runs toward -Z; facing = atan2(dx, dz) + 2048. */
+static int s_analog = 0;
+static float s_cam_fx = 0.0f, s_cam_fz = 1.0f;
+static int s_cam_valid = 0;
+static volatile int s_want = -1;          /* wanted facing 0..4095, -1 = none */
+static volatile Uint64 s_want_ms = 0;
+
+#if defined(SHADOW_LEGACY_GAME_tenchu1)
+#define SL_T1_GP 0x80095340u
+static void sl_t1_steer(void) {
+    if (s_want < 0 || SDL_GetTicks() - s_want_ms > 150) return;
+    const uint32_t st = psx_mod_read_word(SL_T1_GP + 0x824u) & 0xFFFFu;
+    if (st != 0x501u && st != 0x600u && st != 0x505u) return;
+    const uint32_t rp = psx_mod_read_word(SL_T1_GP + 0x818u);
+    if ((rp & 3u) || rp < 0x80010000u || rp >= 0x80200000u) return;
+    const uint32_t w = psx_mod_read_word(rp);
+    const int cur = (int)((w >> 16) & 0xFFFu);
+    int d = (s_want - cur) & 0xFFF;
+    if (d > 2048) d -= 4096;
+    /* Smooth but quick: the look-at runs at the game's 30 Hz, so 250 per call is ~1.8 turns/s. */
+    const int lim = 250;
+    if (d > lim) d = lim;
+    if (d < -lim) d = -lim;
+    const uint32_t ny = (uint32_t)((cur + d) & 0xFFF);
+    psx_mod_write_word(rp, (w & 0x0000FFFFu) | (ny << 16));
+    psx_mod_counter_add("shadow.analog.t1_steer", 1);
+}
+#endif
+
 static int sl_lookat(struct CPUState* cpu) {
     const uint32_t rec = cpu->gpr[4];
     psx_mod_counter_add("shadow.camera.calls", 1);
-    sl_update();
-    if ((s_yaw == 0.0f && s_pitch == 0.0f) || (rec & 3u) || rec < 0x80000000u || rec >= 0x80800000u) {
+    if (s_orbit) sl_update();
+    /* Camera forward for analog movement: target - eye of a normal record, orbit applied. */
+    if (s_analog && !(rec & 3u) && rec >= 0x80000000u && rec < 0x80800000u) {
+        const int32_t ex = (int32_t)sl_rd(rec), ez = (int32_t)sl_rd(rec + 8u);
+        const int32_t tx = (int32_t)sl_rd(rec + 12u), tz = (int32_t)sl_rd(rec + 20u);
+        if (ex || ez) {   /* the game's own view direction (the orbit is applied in the transform) */
+            const double fx = (double)tx - ex, fz = (double)tz - ez;
+            const double m = sqrt(fx * fx + fz * fz);
+            if (m > 1.0) { s_cam_fx = (float)(fx / m); s_cam_fz = (float)(fz / m); s_cam_valid = 1; }
+        }
+#if defined(SHADOW_LEGACY_GAME_tenchu1)
+        sl_t1_steer();
+#endif
+    }
+    if (!s_orbit || (s_yaw == 0.0f && s_pitch == 0.0f) || (rec & 3u) || rec < 0x80000000u || rec >= 0x80800000u) {
         func_override_call_original(cpu);
         return 1;
     }
@@ -146,9 +208,67 @@ static int sl_lookat(struct CPUState* cpu) {
     return 1;
 }
 
+/* Pad transform part of analog movement (called by right_stick_look.c's transform; main
+ * thread, offline play only, never under replay). Returns 1 when it rewrote the pad. */
+#define SL_B_UP    (1u << 4)
+#define SL_B_RIGHT (1u << 5)
+#define SL_B_DOWN  (1u << 6)
+#define SL_B_LEFT  (1u << 7)
+#define SL_B_L1    (1u << 10)
+#define SL_B_DIRS  (SL_B_UP | SL_B_RIGHT | SL_B_DOWN | SL_B_LEFT)
+
+int shadow_analog_transform(const PSXModPadFrame* f, PSXModPadOutput* out) {
+    if (!s_analog || !s_cam_valid) return 0;
+    const float dx = (float)((int)f->lx - 0x80), dy = (float)((int)f->ly - 0x80);
+    const float m = sqrtf(dx * dx + dy * dy);
+    uint32_t b = f->buttons & 0xFFFFu;                       /* active-low, without the stick fold */
+    static int engaged = 0;
+    static float lfx = 0.0f, lfz = 1.0f;
+    if (m < 40.0f || !(b & SL_B_L1)) { s_want = -1; engaged = 0; return 0; }   /* at rest, or L1 look */
+    /* The games' cameras swing behind the character as it turns; following that live would
+     * keep moving the goal (the character spins). So the view direction is latched when the
+     * stick leaves the dead zone and kept until it returns; orbit-camera turns still apply. */
+    if (!engaged) { engaged = 1; lfx = s_cam_fx; lfz = s_cam_fz; }
+    const float oc = cosf(s_yaw), os = sinf(s_yaw);
+    /* Stick up = away from the camera, right = screen right. PS1 world: Y down, so with the
+     * view forward f = (fx, fz) screen right is (fz, -fx). */
+    const float fx = lfx * oc - lfz * os, fz = lfx * os + lfz * oc;
+    const float wx = fx * (-dy) + fz * dx, wz = fz * (-dy) - fx * dx;
+    const int want = ((int)lroundf(atan2f(wx, wz) * (4096.0f / 6.2831853f)) + 2048) & 0xFFF;
+    s_want = want;
+    s_want_ms = SDL_GetTicks();
+    b |= SL_B_DIRS;                                           /* release the D-pad directions */
+#if defined(SHADOW_LEGACY_GAME_tenchu1)
+    b &= ~SL_B_UP;                                            /* forward; the facing is turned in sl_t1_steer */
+#else
+    /* Tenchu 2 already reads its pad relative to the live camera, which swings behind the
+     * character as it turns, so a held direction chases the camera round in circles. Give it
+     * the latched world direction expressed in the live camera's frame instead. */
+    const float wm = sqrtf(wx * wx + wz * wz);
+    if (wm < 1e-3f) return 0;
+    const float ux = wx / wm, uz = wz / wm;
+    const float sy = ux * s_cam_fx + uz * s_cam_fz;           /* along the live view */
+    const float sx = ux * s_cam_fz - uz * s_cam_fx;           /* along the live screen right */
+    const float mag = m > 127.0f ? 127.0f : m;
+    int ox = 128 + (int)lroundf(sx * mag), oy = 128 - (int)lroundf(sy * mag);
+    out->lx = (uint32_t)(ox < 0 ? 0 : ox > 255 ? 255 : ox);
+    out->ly = (uint32_t)(oy < 0 ? 0 : oy > 255 ? 255 : oy);
+    out->rx = f->rx;
+    out->ry = f->ry;
+#endif
+    out->buttons = b;
+    psx_mod_counter_add("shadow.analog.transform", 1);
+    return 1;
+}
+
+int shadow_analog_enabled(void) { return s_analog; }
+
 PSX_MOD_CONSTRUCTOR(shadow_legacy_register_modern_camera) {
     const char* e = getenv("SHADOW_MODERN_CAMERA");
-    if (!(e && e[0] == '1')) return;
+    const char* a = getenv("SHADOW_ANALOG_MOVE");
+    s_orbit = e && e[0] == '1';
+    s_analog = a && a[0] == '1';
+    if (!s_orbit && !s_analog) return;
     static const struct { const char* id; uint32_t fn; uint32_t g[4]; } k[] = {
 #if defined(SHADOW_LEGACY_GAME_tenchu1)
         {"shadow.camera:t1_lookat", 0x80064058u,

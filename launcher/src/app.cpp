@@ -840,6 +840,10 @@ void App::controls_section() {
     combo("Stick sensitivity", "stick_sensitivity", "100",
           {{"50", "50%"}, {"75", "75%"}, {"100", "100% (original)"}, {"125", "125%"}, {"150", "150%"},
            {"200", "200%"}});
+    ImGui::SameLine(0, S(40));
+    combo("Left stick", "analog_move", "off",
+          {{"off", "Tank (original)"}, {"on", "Direction (experimental)"}});
+    ImGui::TextDisabled("Left stick Direction: your character runs the way you point the stick, relative to the camera.");
     ImGui::TextDisabled("Raise the dead zone if your character creeps with the stick untouched. Vibration is "
                         "Tenchu 2 only (Tenchu 1's digital pad has no motors).");
     ImGui::TextDisabled("Higher stick sensitivity reaches full speed with less tilt; lower gives finer control near "

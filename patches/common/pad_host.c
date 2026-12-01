@@ -56,7 +56,36 @@ static int sl_dz(void) {
     return dz;
 }
 
+/* Test pad schedule (verification only): SHADOW_TEST_VPAD_SCRIPT = "ms:lx:ly;ms:lx:ly;..."
+ * sets the virtual pad's left stick at those times after it is attached. */
+static SDL_Joystick* s_vpad = NULL;
+static Uint64 s_vpad_t0 = 0;
+static void sl_vpad_schedule(void) {
+    static const char* sc = NULL;
+    static int init = 0, last = -1;
+    if (!s_vpad) return;
+    if (!init) { init = 1; sc = getenv("SHADOW_TEST_VPAD_SCRIPT"); }
+    if (!sc || !*sc) return;
+    const Uint64 el = SDL_GetTicks() - s_vpad_t0;
+    int idx = 0, pick = -1, lx = 0, ly = 0;
+    for (const char* p = sc; *p; ++idx) {
+        long ms = strtol(p, (char**)&p, 10);
+        long x = *p == ':' ? strtol(p + 1, (char**)&p, 10) : 0;
+        long y = *p == ':' ? strtol(p + 1, (char**)&p, 10) : 0;
+        if ((Uint64)ms <= el) { pick = idx; lx = (int)x; ly = (int)y; }
+        while (*p && *p != ';') ++p;
+        if (*p == ';') ++p;
+    }
+    if (pick >= 0 && pick != last) {
+        last = pick;
+        SDL_SetJoystickVirtualAxis(s_vpad, SDL_GAMEPAD_AXIS_LEFTX, (Sint16)SDL_clamp(lx, -32768, 32767));
+        SDL_SetJoystickVirtualAxis(s_vpad, SDL_GAMEPAD_AXIS_LEFTY, (Sint16)SDL_clamp(ly, -32768, 32767));
+        psx_mod_counter_add("shadow.test.vpad_step", 1);
+    }
+}
+
 Sint16 __wrap_SDL_GetGamepadAxis(SDL_Gamepad* gamepad, SDL_GamepadAxis axis) {
+    sl_vpad_schedule();
     const Sint16 raw = __real_SDL_GetGamepadAxis(gamepad, axis);
     const int sens = sl_sens();
     if (sens == 100) return raw;
@@ -147,6 +176,8 @@ static void sl_attach_test_pad(void) {
         if (rx && *rx) SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_RIGHTX, (Sint16)SDL_clamp(atoi(rx), -32768, 32767));
         if (ry && *ry) SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_RIGHTY, (Sint16)SDL_clamp(atoi(ry), -32768, 32767));
         psx_mod_counter_add("shadow.test.vpad_attached", 1);
+        s_vpad = j;
+        s_vpad_t0 = SDL_GetTicks();
     }
 }
 

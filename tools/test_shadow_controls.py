@@ -224,6 +224,15 @@ class Controls(unittest.TestCase):
         self.assertEqual(rs(right_stick_look="bogus"), ("1", "0"))
         self.assertEqual(shadow.right_stick_mode(dict(base, right_stick_look="orbit")), "orbit")
 
+    def test_analog_move_env(self):
+        base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin", graphics_mode="enhanced")
+        _, env, _ = shadow.launch_args(dict(base), "tenchu1")
+        self.assertEqual(env["SHADOW_ANALOG_MOVE"], "0")                  # default: tank controls
+        _, env, _ = shadow.launch_args(dict(base, analog_move="on"), "tenchu2")
+        self.assertEqual(env["SHADOW_ANALOG_MOVE"], "1")
+        _, env, _ = shadow.launch_args(dict(base, analog_move="bogus"), "tenchu2")
+        self.assertEqual(env["SHADOW_ANALOG_MOVE"], "0")
+
     def test_invalid_saved_values_fall_back(self):
         cfg = {"controls": {"pad": {"cross": "guide", "bogus": "a"}, "keys": {"start": "F5", "up": "W"}}}
         m = shadow.controls(cfg)

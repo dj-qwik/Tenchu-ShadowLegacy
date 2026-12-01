@@ -20,6 +20,10 @@
 
 #include "mod_plugins.h"
 
+/* Analog movement (modern_camera.c): its pad step runs inside this file's transform. */
+int shadow_analog_transform(const PSXModPadFrame* f, PSXModPadOutput* out);
+int shadow_analog_enabled(void);
+
 #if defined(SHADOW_LEGACY_GAME_tenchu2)
 
 #define SL_DZ 0x30u            /* deadzone around 0x80 (about 38% of full deflection) */
@@ -48,20 +52,40 @@ static int sl_look_transform(const PSXModPadFrame* f, PSXModPadOutput* out) {
     return 1;
 }
 
+static int s_look = 0;
+static int sl_pad_transform(const PSXModPadFrame* f, PSXModPadOutput* out) {
+    if (s_look && sl_look_transform(f, out)) return 1;   /* right stick pushed: look wins */
+    return shadow_analog_transform(f, out);              /* left stick: analog movement (modern_camera.c) */
+}
+
 static void sl_rsl_activate(void) {
     const char* e = getenv("SHADOW_RIGHT_STICK_LOOK");
-    if (!(e && e[0] == '1')) return;
+    s_look = e && e[0] == '1';
+    if (!s_look && !shadow_analog_enabled()) return;
     static const PSXModPadTransform t = {
         sizeof(PSXModPadTransform),
         PSX_MOD_PAD_TYPE_BIT(PSX_MOD_PAD_DIGITAL) | PSX_MOD_PAD_TYPE_BIT(PSX_MOD_PAD_DUALSHOCK),
         PSX_MOD_PAD_DUALSHOCK,   /* Tenchu 2 presents a DualShock (game.toml default_mode analog) */
-        sl_look_transform};
+        sl_pad_transform};
     if (psx_mod_set_pad_transform(0u, &t))
         psx_mod_counter_add("shadow.right_stick_look.registered", 1);
     else
         psx_mod_counter_add("shadow.right_stick_look.refused", 1);
 }
 
+#elif defined(SHADOW_LEGACY_GAME_tenchu1)
+/* Tenchu 1 presents a digital pad; its right-stick look is the input.ini map. A transform is
+ * registered only for analog movement. */
+static void sl_rsl_activate(void) {
+    if (!shadow_analog_enabled()) return;
+    static const PSXModPadTransform t = {
+        sizeof(PSXModPadTransform), PSX_MOD_PAD_TYPE_BIT(PSX_MOD_PAD_DIGITAL), PSX_MOD_PAD_DIGITAL,
+        shadow_analog_transform};
+    if (psx_mod_set_pad_transform(0u, &t))
+        psx_mod_counter_add("shadow.analog.registered", 1);
+    else
+        psx_mod_counter_add("shadow.analog.refused", 1);
+}
 #else
 static void sl_rsl_activate(void) {}
 #endif

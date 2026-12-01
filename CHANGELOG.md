@@ -2,6 +2,20 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.20-dev] — 2026-12-01 — Direction-based analog movement
+### Added
+- Settings → Controls → Left stick "Direction (experimental)", off by default: the character runs
+  the way the left stick points, relative to the camera (`SHADOW_ANALOG_MOVE`,
+  `patches/common/modern_camera.c` + `right_stick_look.c` transform). Tenchu 1 (tank controls):
+  the game is sent "forward" and the player's facing is turned toward the stick direction while
+  standing/running/turning. Tenchu 2 (already camera-relative, but its follow camera made held
+  directions circle): its stick gets the direction latched at push time, re-expressed in the live
+  camera's frame; nothing written. docs/phase5/ANALOG_MOVEMENT.md.
+- Test pad: `SHADOW_TEST_VPAD_SCRIPT` schedules the virtual pad's left stick (verification only).
+### Verified
+- Live runs in both games: right / toward camera / up-left / up each run straight the expected
+  way. Real-controller feel pending (M).
+
 ## [0.5.19-dev] — 2026-12-01 — Launcher music and click sounds; camera tilt inverted
 ### Added
 - Launcher audio (`launcher/src/audio.cpp`, `launcher/audio/manifest.json`): the maintainer's menu

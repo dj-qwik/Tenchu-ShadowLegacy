@@ -83,6 +83,7 @@ DEFAULT_CONFIG = {
     "deadzone": "10",                # stick dead zone, percent of travel (runtime default ~10%)
     "rumble": "100",                 # vibration strength, percent (0 = off; 100 = as the game sends)
     "stick_sensitivity": "100",      # stick travel outside the dead zone, percent (100 = original)
+    "analog_move": "off",            # on: left stick = direction relative to the view (not tank controls)
     "volume": "100",                 # master volume, percent (host output only)
     "games": {},
 }
@@ -499,6 +500,9 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     rs = right_stick_mode(cfg)
     env["SHADOW_RIGHT_STICK_LOOK"] = "1" if rs == "on" else "0"
     env["SHADOW_MODERN_CAMERA"] = "1" if rs == "orbit" else "0"
+    # Left stick "Direction" (docs/phase5/ANALOG_MOVEMENT.md): run the way the stick points,
+    # relative to the view, instead of tank controls. Optional, off by default.
+    env["SHADOW_ANALOG_MOVE"] = "1" if cfg.get("analog_move", "off") == "on" else "0"
     # Vibration strength (pad_host.c scales the runtime's SDL rumble calls; host output only).
     env["SHADOW_RUMBLE"] = cfg.get("rumble", "100") if cfg.get("rumble", "100") in RUMBLE_LEVELS else "100"
     # Stick sensitivity (pad_host.c scales stick travel outside the dead zone, which it gets in
@@ -582,7 +586,7 @@ def cmd_config(a) -> int:
                "antialiasing": {"off", "fxaa", "fxaa_hq"}, "texture_filtering": {"nearest", "bilinear"},
                "aspect_ratio": set(ASPECTS), "pgxp": {"off", "on"},
                "smooth_motion": {"off", "on"}, "draw_distance": {"off", "on"},
-               "fullscreen": {"off", "on"}, "right_stick_look": set(RIGHT_STICK),
+               "fullscreen": {"off", "on"}, "right_stick_look": set(RIGHT_STICK), "analog_move": {"off", "on"},
                "deadzone": set(DEADZONES), "rumble": set(RUMBLE_LEVELS),
                "texture_lod": set(TEXTURE_LODS), "stick_sensitivity": set(STICK_SENS),
                "volume": set(VOLUMES)}
