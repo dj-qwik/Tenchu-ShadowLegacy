@@ -30,7 +30,10 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 11. Try Master volume (Settings, e.g. 50%) and Stick sensitivity (Settings → Controls, 150% and
     50%) in Tenchu 2: the game should be quieter, and the character should reach full running
     speed with less tilt at 150% and still at full tilt at 50%.
-12. Optional, only with a 21:9 screen (the maintainer has none, 2026-12-01): try Aspect ratio
+12. Try the orbit camera: Settings → Right stick "Orbit camera" (Enhanced). In a mission, the
+    right stick should circle the view around your character (up/down tilts it), R3 resets it.
+    Report how it feels, walls the view passes through, and anything odd with the sky (Tenchu 2).
+13. Optional, only with a 21:9 screen (the maintainer has none, 2026-12-01): try Aspect ratio
     "21:9 ultrawide" in a mission in each game. Until then 21:9 rests on the automated checks
     and stays labelled experimental.
 
@@ -66,6 +69,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | Master volume / stick sensitivity manual check | Pending — user | M |
 | Ultrawide 21:9 (Settings → Aspect ratio, both games) | Done 2026-12-01 — same cull sites (aspect-derived margin 120); 41 frame-matched shots fill edge to edge, HUD in the corners, briefing 4:3; replays cycle-identical, RAM differs as at 16:9 (KI-021) | A |
 | Ultrawide manual play | Optional — no 21:9 display available; automated checks only | U |
+| Orbit camera (5g; Settings → Right stick "Orbit camera", Enhanced only, off by default) | Done 2026-12-01 — guarded wrap of the shared look-at routine (T1 MAIN, T2 GAME + TRIAL); full-circle orbit and pitch limits shown in all three routes; stick idle → replays in sync; stick held → timing and the player's path unchanged (docs/phase5/MODERN_CAMERA.md) | A |
+| Orbit camera manual play | Pending — user | M |
 | Subtitles research (5f) | Done 2026-12-01 — T1 story-scene text exists and is loaded (English; FR/IT also on disc); briefings already on screen in both games; no text for FMVs; T2 story scenes undetermined. No feature added (docs/phase5/SUBTITLES.md) | A (data) / U (T1 display) |
 | Stick dead zone + vibration strength (launcher Controls; settings.toml / SDL rumble wrap) | Done — verified with an SDL virtual test pad: dead zone 10%/20%/0% pass or hold an injected stick as expected; vibration scaled at the pad (docs/phase5/DEADZONE_RUMBLE.md) | A |
 

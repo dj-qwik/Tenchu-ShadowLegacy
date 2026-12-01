@@ -674,7 +674,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
         if (ImGui::SliderInt("Master volume", &vol, 0, 100, "%d%%")) vol = (vol + 5) / 10 * 10;
         if (ImGui::IsItemDeactivatedAfterEdit()) set("volume", std::to_string(vol));
     }
-    choice("Right stick", "right_stick_look", "on", {{"on", "Look around (no L1 needed)"}, {"off", "Original (hold L1 to look)"}});
+    choice("Right stick", "right_stick_look", "on", {{"on", "Look around (no L1 needed)"}, {"orbit", "Orbit camera (Enhanced, experimental)"}, {"off", "Original (hold L1 to look)"}});
     ImGui::TextDisabled("Widescreen widens the 3D view during missions; menus and movies stay 4:3.");
     ImGui::TextDisabled("Anti-wobble stops 3D polygons jittering and textures warping; it needs 2x or higher.");
     ImGui::TextDisabled("Smooth motion draws in-between frames up to your screen's refresh rate; game speed is unchanged.");

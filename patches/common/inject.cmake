@@ -88,6 +88,13 @@ function(shadow_legacy_apply_patches)
       COMMENT "shadow-legacy: staging mods/bundled/shadow.controls"
       VERBATIM)
   endif()
+  # Optional orbit camera on the right stick (modern_camera.c; inert unless SHADOW_MODERN_CAMERA=1).
+  if(_sl_game MATCHES "^tenchu[12]$" AND NOT SHADOW_LEGACY_NO_MODERN_CAMERA)
+    target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/modern_camera.c")
+    set_source_files_properties("${SHADOW_LEGACY_PATCH_DIR}/modern_camera.c" TARGET_DIRECTORY psx-runtime
+      PROPERTIES COMPILE_DEFINITIONS "SHADOW_LEGACY_GAME_${_sl_game}=1")
+    message(STATUS "shadow-legacy: + modern_camera.c (${_sl_game}, opt-in at launch)")
+  endif()
   # Static (AOT) overlay shard built from the player's disc by scripts/aot_static.sh with
   # our profile patches/<id>/aot/overlays.json: the title's secondary executables
   # (MAIN/MENU/... EXE) as native code. Upstream title CMakeLists pass no

@@ -141,6 +141,11 @@ static void sl_attach_test_pad(void) {
         int v = atoi(e);
         v = v < -32768 ? -32768 : v > 32767 ? 32767 : v;
         SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_LEFTX, (Sint16)v);
+        /* Optional right stick X/Y (orbit-camera test, modern_camera.c). */
+        const char* rx = getenv("SHADOW_TEST_VPAD_RX");
+        const char* ry = getenv("SHADOW_TEST_VPAD_RY");
+        if (rx && *rx) SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_RIGHTX, (Sint16)SDL_clamp(atoi(rx), -32768, 32767));
+        if (ry && *ry) SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_RIGHTY, (Sint16)SDL_clamp(atoi(ry), -32768, 32767));
         psx_mod_counter_add("shadow.test.vpad_attached", 1);
     }
 }

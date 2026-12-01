@@ -396,6 +396,18 @@ def _merge_ini(path: Path, section: str, want: dict, header: str = "") -> None:
         path.write_text(text, encoding="utf-8", newline="\n")
 
 
+RIGHT_STICK = ("on", "off", "orbit")   # look (hold L1 + direction) | original | orbit camera
+
+
+def right_stick_mode(cfg: dict) -> str:
+    """Effective right-stick use. Orbit is Enhanced-only; in Classic it falls back to look."""
+    v = cfg.get("right_stick_look", "on")
+    v = v if v in RIGHT_STICK else "on"
+    if v == "orbit" and cfg.get("graphics_mode", "enhanced") == "classic":
+        v = "on"
+    return v
+
+
 def pad_mapping(pad: dict, right_stick_look: bool) -> dict:
     want = {d: f"dp{d}" for d in ("up", "down", "left", "right")}
     want.update(pad)
@@ -482,7 +494,11 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     # this run only, without rewriting the player's saved window setting (Alt+Enter toggles).
     # Right stick = look: Tenchu 1 via input.ini (cmd_launch), Tenchu 2 (analog pad) via the
     # right_stick_look.c pad transform, which reads this.
-    env["SHADOW_RIGHT_STICK_LOOK"] = "1" if cfg.get("right_stick_look", "on") == "on" else "0"
+    # "orbit" (Enhanced only; docs/phase5/MODERN_CAMERA.md): modern_camera.c turns the view
+    # around the player with the right stick instead; the look mapping is then off.
+    rs = right_stick_mode(cfg)
+    env["SHADOW_RIGHT_STICK_LOOK"] = "1" if rs == "on" else "0"
+    env["SHADOW_MODERN_CAMERA"] = "1" if rs == "orbit" else "0"
     # Vibration strength (pad_host.c scales the runtime's SDL rumble calls; host output only).
     env["SHADOW_RUMBLE"] = cfg.get("rumble", "100") if cfg.get("rumble", "100") in RUMBLE_LEVELS else "100"
     # Stick sensitivity (pad_host.c scales stick travel outside the dead zone, which it gets in
@@ -518,7 +534,7 @@ def cmd_launch(a) -> int:
         missing = [k for k in ("built", "staged") if not st[k]] + ([] if cfg.get("bios") else ["bios"])
         return result({"ok": False, "errors": [f"not ready: missing {', '.join(missing)}"]}, 1)
     args, env, cwd = launch_args(cfg, a.game)
-    apply_input_map(cwd, cfg.get("right_stick_look", "on") == "on", cfg)
+    apply_input_map(cwd, right_stick_mode(cfg) == "on", cfg)
     CRASHES.mkdir(parents=True, exist_ok=True)
     log = STATE / f"last_run_{a.game}.log"
     emit(f"Launching {GAMES[a.game]['title']} (profile {cfg['profile']}, {cfg['graphics_mode']}, "
@@ -566,7 +582,7 @@ def cmd_config(a) -> int:
                "antialiasing": {"off", "fxaa", "fxaa_hq"}, "texture_filtering": {"nearest", "bilinear"},
                "aspect_ratio": set(ASPECTS), "pgxp": {"off", "on"},
                "smooth_motion": {"off", "on"}, "draw_distance": {"off", "on"},
-               "fullscreen": {"off", "on"}, "right_stick_look": {"off", "on"},
+               "fullscreen": {"off", "on"}, "right_stick_look": set(RIGHT_STICK),
                "deadzone": set(DEADZONES), "rumble": set(RUMBLE_LEVELS),
                "texture_lod": set(TEXTURE_LODS), "stick_sensitivity": set(STICK_SENS),
                "volume": set(VOLUMES)}

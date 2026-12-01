@@ -212,6 +212,18 @@ class Controls(unittest.TestCase):
             _, env, _ = shadow.launch_args(dict(base, aspect_ratio="21:9", graphics_mode="classic"), game)
             self.assertEqual(env["SHADOW_ASPECT"], "4:3")          # Classic is always original
 
+    def test_right_stick_orbit_camera(self):
+        base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin", graphics_mode="enhanced")
+        def rs(**kw):
+            _, env, _ = shadow.launch_args(dict(base, **kw), "tenchu2")
+            return env["SHADOW_RIGHT_STICK_LOOK"], env["SHADOW_MODERN_CAMERA"]
+        self.assertEqual(rs(), ("1", "0"))                                # default: look
+        self.assertEqual(rs(right_stick_look="orbit"), ("0", "1"))
+        self.assertEqual(rs(right_stick_look="off"), ("0", "0"))
+        self.assertEqual(rs(right_stick_look="orbit", graphics_mode="classic"), ("1", "0"))   # Classic: look
+        self.assertEqual(rs(right_stick_look="bogus"), ("1", "0"))
+        self.assertEqual(shadow.right_stick_mode(dict(base, right_stick_look="orbit")), "orbit")
+
     def test_invalid_saved_values_fall_back(self):
         cfg = {"controls": {"pad": {"cross": "guide", "bogus": "a"}, "keys": {"start": "F5", "up": "W"}}}
         m = shadow.controls(cfg)

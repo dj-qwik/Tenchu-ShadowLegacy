@@ -2,6 +2,19 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.18-dev] — 2026-12-01 — Orbit camera (Phase 5 completion 5g)
+### Added
+- Launcher Settings → Right stick "Orbit camera (Enhanced, experimental)": the right stick turns
+  the view around the player, R3 resets (`patches/common/modern_camera.c`, `SHADOW_MODERN_CAMERA`).
+  It wraps the look-at routine both games share (T1 MAIN `0x80064058`, T2 GAME `0x800725D0`,
+  TRIAL `0x8006C198`), turning the camera record only for that call. Classic falls back to "Look
+  around". `shadow.py config right_stick_look orbit`.
+- Test pad: `SHADOW_TEST_VPAD_RX` / `_RY` hold the virtual pad's right stick (verification only).
+### Verified
+- Full-circle orbit and pitch limits in the T1 route and both T2 routes; stick idle → replays
+  in sync; stick held → timing, game camera and player path unchanged (RAM differs). Feel on a
+  real controller pending (M). docs/phase5/MODERN_CAMERA.md.
+
 ## [0.5.17-dev] — 2026-12-01 — Subtitles research (Phase 5 completion 5f)
 ### Research
 - docs/phase5/SUBTITLES.md: Tenchu 1's story scenes have their own English subtitle text (loaded
