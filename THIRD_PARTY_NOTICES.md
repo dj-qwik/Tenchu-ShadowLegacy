@@ -28,6 +28,12 @@ trademarks/copyrights of their owners, and this unofficial noncommercial project
 to them. The launcher works without the art (procedural fallback), so it can be removed or
 replaced without code changes.
 
+**Launcher audio** (`launcher/audio/`), committed at the maintainer's direction on 2026-12-01.
+Not covered by the MIT license. `menu_theme.mp3`: original composition by the maintainer
+(Monkey Business Software), all rights reserved by its author. `click_sword.mp3`: sound effect
+generated with ElevenLabs Sound Effects on the maintainer's account, used under that account's
+ElevenLabs terms. The launcher runs silently without these files.
+
 Reference-only, **no code used** (no license → all rights reserved):
 Fuuzetsu/tenchu-decomp, Heromachine/Tenchu-SA-Recomp.
 

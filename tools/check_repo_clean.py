@@ -32,6 +32,11 @@ BAD_NAME = re.compile(
 SECRET = re.compile(rb"(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16})")
 KNOWN_BIOS_SHA256 = {"71af94d1e47a68c11e8fdb9f8368040601514a42a5a399cda48c7d3bff1e99d3"}
 ALLOW_LARGE = {"Tenchu_Shadow_Legacy_Master_Plan_BIN_CUE.pdf"}
+# Reviewed large files, pinned by content: path -> SHA-256. A changed file needs a new review.
+ALLOW_LARGE_SHA256 = {
+    # Maintainer's original menu theme, published at their direction 2026-12-01 (THIRD_PARTY_NOTICES).
+    "launcher/audio/menu_theme.mp3": "4e2a555bc71fe30fc1d10ffc3a1ce162d70b5170c45154fd7e047f43995e8b1a",
+}
 
 
 def git(*args: str) -> str:
@@ -58,7 +63,8 @@ def check() -> int:
         if BAD_NAME.search(p):
             problems.append(f"forbidden path pattern: {p}")
         data = staged_blob(p)
-        if len(data) > MAX_BYTES and Path(p).name not in ALLOW_LARGE:
+        if (len(data) > MAX_BYTES and Path(p).name not in ALLOW_LARGE
+                and ALLOW_LARGE_SHA256.get(p) != hashlib.sha256(data).hexdigest()):
             problems.append(f"file larger than {MAX_BYTES} bytes (review needed): {p} ({len(data)} B)")
         if data[:8] == b"PS-X EXE":
             problems.append(f"PlayStation executable content: {p}")
