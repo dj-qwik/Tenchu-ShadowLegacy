@@ -54,6 +54,19 @@ framing/gameplay, texture filtering/AA, jitter/warp reduction, draw distance/fog
 validated 60 FPS (identify frame-rate-dependent logic first; original timing stays as fallback).
 Input: DualSense/Xbox/KBM, remap, dead zones, vibration, optional modern camera.
 
+### Phase 5 completion order (maintainer: finish Phase 5 before Phase 6, 2026-11-30)
+Framework support checked 2026-11-30 at the pin:
+| # | Item | Framework | Our work |
+|---|---|---|---|
+| 5a | 8K internal resolution | `internal_resolution = "5k"/"8k"` supported | Launcher option + `shadow.py` validation; perf note |
+| 5b | Anisotropic filtering | `[video] texture_lod` + `anisotropic_filtering` 1..16 (`PSX_TEXTURE_LOD`, `PSX_ANISO`) | Launcher option; A/B screenshots; replays |
+| 5c | Master volume | `host_volume_set` (host-only), no env/config hook in our launch path | Set at startup from our injected code; launcher slider |
+| 5d | Stick sensitivity | Mouse sensitivity only | Scale stick axes in `pad_host.c`, launcher option (player input, like dead zone) |
+| 5e | Ultrawide 21:9 | `aspect_ratio` up to 32:9; culls are aspect-derived | Derived 21:9 config, verify culls, HUD corners, gates, replays |
+| 5f | Subtitles | — | Research: what text each game has for voiced scenes; implement only where the game's own data allows |
+| 5g | Optional modern camera | — | Per-title RE: right-stick camera, off by default (Classic untouched) |
+Then the Phase 5 manual checks (PROGRESS "Waiting on the user").
+
 ## Phase 6 — Remastered mode
 HD texture/model replacement system, lighting/shadows/AO, fog/particles/weather, water,
 bloom/tone mapping, optional RT and upscalers, high refresh rate.
@@ -62,7 +75,9 @@ R0 preset · R1 120+ FPS · R2 post passes (tone map, sharpen, SSAO, depth fog) 
 R4 HD texture pipeline · R5 research spikes (models, water, weather, lighting) · R6 follow-ups.
 Acceptance: every feature opt-in and presentation-only (replays bit-identical), perf budget met,
 no retail-derived assets in git, plus Phase 4 manual play done and M checks per feature.
-Proposed deviations (RT, DLSS/FSR 2+, model content) await the maintainer's decision.
+Maintainer decisions 2026-11-30 (plan §8): finish Phase 5 carry-over first; AI texture upscaler
+allowed; RT skipped if no good method; FSR 1 instead of DLSS/FSR 2+; replacement models wanted
+(own or properly licensed).
 
 ## Phase 7 — Release engineering
 Mod manager, packaging (no retail data), updates & rollback, comprehensive QA.
@@ -77,6 +92,9 @@ Mod manager, packaging (no retail data), updates & rollback, comprehensive QA.
 | 2026-11-29 | Framework's intended widescreen route (title mod-catalog trusted plugin) | Aspect selected through `[video] aspect_ratio` in a derived `shadow.game*.toml` (upstream `game.toml` + `patches/<game>/widescreen.toml`) | Same native-wide renderer path, no compiled plugin inside an upstream CMake target, no upstream edits. Cull sites use the framework's guarded helpers (identity at 4:3), so one build serves both aspects. See docs/phase5/WIDESCREEN_TENCHU.md. |
 | 2026-11-30 | Rule "pin upstream, no upstream edits" (ours) | Three pinned-framework Smooth-motion defects are fixed in our build only (the third, KI-024, added the same day: in-between frames read a buffer the game was already redrawing): a link-time wrap (`--wrap=gr_display_mode_changed`) and a configure-time patched copy of `gpu_gl_renderer.c` in the build tree | The submodule stays at its pin and clean; the patched copy is generated from the pinned file and configuration fails if its anchor text changes, so a bump re-checks it. Both are presentation-only (replays bit-identical). Report upstream and drop them when fixed there. See docs/phase5/SMOOTH_MOTION.md. |
 | 2026-11-30 | Bible §6 "60 FPS" | 60+ FPS is presentation (generated in-between frames); game logic stays 30 Hz | Changing logic rate changes gameplay timing; the frame-rate-dependent logic is unmapped. Interpolation keeps gameplay identical (replays bit-identical). |
+
+| 2026-11-30 | Bible §5 "optional ray tracing" | Not planned unless a sound method appears | PS1 primitive stream has no scene geometry, materials or lights; maintainer: skip if no good way. |
+| 2026-11-30 | Bible §5 "DLSS, FSR or other upscaling" | FSR 1 (spatial) only | Temporal upscalers need motion vectors; DLSS needs NVIDIA's proprietary SDK. Maintainer accepted. |
 
 ## Risks
 - **Disk space**: ~23 GB free; upstream caps local generated output at 20 GiB per title. Monitor

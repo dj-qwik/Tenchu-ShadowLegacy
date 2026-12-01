@@ -38,8 +38,8 @@ when evidence warrants, as long as its *goals* are met — record every deviatio
    legal/licensing or other essential decisions.
 
 ## Local environment (verified 2026-11-29)
-- Windows 11 x64, i5-13500HX, 16 GB RAM, RTX 4050 Laptop + Intel UHD. **Disk: ~23 GB free on C:
-  — watch generated-code and build sizes.**
+- Windows 11 x64, i5-13500HX, 16 GB RAM, RTX 4050 Laptop + Intel UHD. **Disk: ~45 GB free on C:
+  (2026-11-30, user freed space) — still watch generated-code and build sizes.**
 - Toolchain: MSYS2 at `C:\msys64`, **MINGW64** environment (matches upstream release CI):
   GCC 16.2.0, CMake 4.5.1, Ninja 1.13.2, Python 3.14, SDL2, Vulkan headers, shaderc/glslc 2026.4.
   Use it from PowerShell via:

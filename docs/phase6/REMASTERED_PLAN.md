@@ -83,10 +83,18 @@ Bible §5/§7 items still open: ultrawide 21:9, anisotropic filtering (check the
 optional modern camera, stick sensitivity, volume and subtitle options. Plus the Phase 5 manual
 checks in PROGRESS "Waiting on the user" 4–10.
 
-## 8. Decisions needed from the maintainer
-- **D1**: start R0–R3 now (work in parallel with the open manual play), or finish Phase 5
-  carry-over first?
-- **D2**: texture upscaling for R4: a built-in deterministic upscaler (xBR/ScaleFX-style, no
-  downloads), or an AI upscaler such as Real-ESRGAN (needs a download with your approval, large,
-  better results)?
-- **D3**: accept the three proposed deviations in §6.
+## 8. Maintainer decisions (2026-11-30)
+- **D1 — order**: finish the Phase 5 carry-over (§7) before starting Phase 6.
+- **D2 — texture upscaler**: use a better, larger AI upscaler (e.g. Real-ESRGAN class). Disk
+  freed (C: 45 GB free on 2026-11-30). Each download is still named (file, source, size, licence)
+  when it happens; the model and tool stay local, outside git.
+- **D3 — deviations**:
+  - Ray tracing: skip it if there is no good way to do it (accepted as proposed).
+  - FSR 1 instead of DLSS / FSR 2+: accepted.
+  - Models: **not** accepted as "system only". The maintainer wants replacement models: made by
+    us, or reusing others' work where needed. Conditions we apply: reused models must carry a
+    licence that allows our noncommercial use and redistribution (or be shipped as a separate
+    user download that we only point to); no models ripped from other commercial games; credit in
+    THIRD_PARTY_NOTICES. Models made from the retail games' own meshes are retail-derived and stay
+    local like texture dumps. R5a therefore covers the replacement system *and* a content route
+    (tooling to export a reference mesh locally, author/import a replacement, and pack it).
