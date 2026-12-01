@@ -72,7 +72,8 @@ HD texture/model replacement system, lighting/shadows/AO, fog/particles/weather,
 bloom/tone mapping, optional RT and upscalers, high refresh rate.
 Plan (2026-11-30): [docs/phase6/REMASTERED_PLAN.md](docs/phase6/REMASTERED_PLAN.md). Milestones
 R0 preset (**done 2026-12-01**) · R1 120+ FPS (**done 2026-12-01**) · R2 post passes (**done 2026-12-01**) (tone map, sharpen, SSAO, depth fog) · R3 FSR 1 (**done 2026-12-01**) · R4 HD texture pipeline (**done 2026-12-01**, KI-027) ·
-R5 research spikes (models, water, weather, lighting) · R6 follow-ups.
+R5 research spikes (**done 2026-12-01**, [R5_SPIKES.md](docs/phase6/R5_SPIKES.md): models go,
+water no-go for now, weather go, lighting go in screen space) · R6 follow-ups.
 Acceptance: every feature opt-in and presentation-only (replays bit-identical), perf budget met,
 no retail-derived assets in git, plus Phase 4 manual play done and M checks per feature.
 Maintainer decisions 2026-11-30 (plan §8): finish Phase 5 carry-over first; AI texture upscaler
@@ -95,6 +96,8 @@ Mod manager, packaging (no retail data), updates & rollback, comprehensive QA.
 
 | 2026-11-30 | Bible §5 "optional ray tracing" | Not planned unless a sound method appears | PS1 primitive stream has no scene geometry, materials or lights; maintainer: skip if no good way. |
 | 2026-11-30 | Bible §5 "DLSS, FSR or other upscaling" | FSR 1 (spatial) only | Temporal upscalers need motion vectors; DLSS needs NVIDIA's proprietary SDK. Maintainer accepted. |
+| 2026-12-01 | Bible §5 "water" | Water reflections not planned for now (R5b no-go); HD water textures through R4 instead | Water is ordinary textured polygons; post passes cannot tell it apart without per-texture material tags, which the pinned framework lacks. Revisit if upstream adds them. |
+| 2026-12-01 | Bible §5 "dynamic lighting" | Screen-space lighting only (R5d) | The games light by baked vertex colours; no light or normal data exists beyond what the depth buffer gives. |
 | 2026-12-01 | Our plan R3 "AMD FidelityFX FSR 1 shaders" | Own GLSL implementation of the published EASU/RCAS algorithms, fed the source size by link-time present wraps (`fsr_grid.c`) | No download or extra licence; the framework's post chain only sees the window-sized image, so the pass needs the real grid either way. Same algorithm and presets. |
 
 ## Risks

@@ -223,3 +223,8 @@ training, off vs on and per pass; debug views of depth/mask/crease and of the AO
 - Hash stability: the T2 Mission Editor route matched its textures from a pack collected in
   the same session's routes; palette-cycled and animated textures were not specifically
   checked (none flagged as unmatched; 2-3% of draws stay original).
+
+### R5 — research spikes (done 2026-12-01; report [R5_SPIKES.md](R5_SPIKES.md))
+Models go (T1 character part loop and draw call located; parts hidden and replaced by injected
+geometry), water no-go for now (needs per-texture material tags), weather go (prototype pass),
+lighting go in screen space (prototype normals). R6 candidates are listed in the report.

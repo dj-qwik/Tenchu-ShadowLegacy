@@ -102,6 +102,20 @@ function(shadow_legacy_apply_patches)
       PROPERTIES COMPILE_DEFINITIONS "SHADOW_LEGACY_GAME_${_sl_game}=1")
     message(STATUS "shadow-legacy: + modern_camera.c (${_sl_game}, opt-in at launch)")
   endif()
+  # R5a research hook for replacement models (model_spike.c; Tenchu 1; inert unless
+  # SHADOW_MODEL_SPIKE is set by a developer). Its package lets activation allocate a GPU arena.
+  if(_sl_game STREQUAL "tenchu1" AND NOT SHADOW_LEGACY_NO_MODEL_SPIKE)
+    target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/model_spike.c")
+    set_source_files_properties("${SHADOW_LEGACY_PATCH_DIR}/model_spike.c" TARGET_DIRECTORY psx-runtime
+      PROPERTIES COMPILE_DEFINITIONS "SHADOW_LEGACY_GAME_${_sl_game}=1")
+    add_custom_command(TARGET psx-runtime POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory
+              "${SHADOW_LEGACY_PATCH_DIR}/mods/shadow.model-spike"
+              "$<TARGET_FILE_DIR:psx-runtime>/mods/bundled/shadow.model-spike"
+      COMMENT "shadow-legacy: staging mods/bundled/shadow.model-spike"
+      VERBATIM)
+    message(STATUS "shadow-legacy: + model_spike.c (tenchu1, research hook, env-gated)")
+  endif()
   # Static (AOT) overlay shard built from the player's disc by scripts/aot_static.sh with
   # our profile patches/<id>/aot/overlays.json: the title's secondary executables
   # (MAIN/MENU/... EXE) as native code. Upstream title CMakeLists pass no

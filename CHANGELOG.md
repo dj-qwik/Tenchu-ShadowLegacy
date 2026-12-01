@@ -2,6 +2,18 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.6.7-dev] — 2026-12-01 — Phase 6 R5: research spikes
+### Added
+- `docs/phase6/R5_SPIKES.md`: go / no-go with evidence for replacement models (go), water
+  reflections (no-go for now), weather (go) and lighting (go, screen space).
+- `patches/common/model_spike.c` + package `shadow.model-spike`: Tenchu 1 research hook at the
+  character part draw (survey / hide / inject test geometry); inert unless a developer sets
+  `SHADOW_MODEL_SPIKE`.
+- Prototype passes `patches/common/postfx/proto/weather.glsl` and `light.glsl` (not wired).
+### Verified
+- Player's 15 body parts hidden and replaced by injected geometry in Tenchu 1; rain/snow and
+  depth-normal prototypes on missions 1, 5, 10. Replay with the hook built in but unset: TESTING.md.
+
 ## [0.6.6-dev] — 2026-12-01 — Phase 6 R4: HD textures
 ### Added
 - Remastered effects → **HD textures** (show your local pack) and **Collect textures** (save the

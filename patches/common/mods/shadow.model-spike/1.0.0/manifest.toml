@@ -1,0 +1,23 @@
+format_version = 11
+id = "shadow.model-spike"
+version = "1.0.0"
+name = "Model Replacement Research (Shadow Legacy)"
+author = "Monkey Business Software"
+description = "Research hook for replacement character models (Phase 6 R5a). Does nothing unless a developer sets SHADOW_MODEL_SPIKE; the launcher never does."
+resolver = "declarative"
+save_compatibility = "shared"
+
+# Statically linked plugin: patches/common/model_spike.c (MIT).
+[[target]]
+game_id = "*"
+
+[[feature]]
+id = "model-spike"
+name = "Model Replacement Research"
+description = "Developer research hook; inert in normal play. Leave enabled."
+group = "Visual"
+default_enabled = true
+
+[[plugin]]
+feature = "model-spike"
+id = "shadow.model_spike"

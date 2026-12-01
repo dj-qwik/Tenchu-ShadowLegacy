@@ -58,7 +58,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | R2 post passes: ambient occlusion, depth fog, filmic tone mapping, sharpening (Remastered switches) | Done 2026-12-01 — composed-frame A/B in both games; AO/fog use the PGXP depth buffer (docs/phase6/REMASTERED_PLAN.md §9) | A |
 | R3 FSR 1 upscaling (Remastered "Upscaling": Off / FSR Quality / FSR Performance) | Done 2026-12-01 — own EASU + RCAS passes, live source grid via `fsr_grid.c`; closer to a full-resolution render than a plain scale-up in T1 (+0.5 to +1.6 dB), ~19% less GPU power than 5x at the same frame rate (docs/phase6/REMASTERED_PLAN.md §9) | A |
 | R4 HD texture pipeline (collect → local Real-ESRGAN upscale → pack; launcher switches and game-page row) | Done 2026-12-01 — both games round-trip (T1 173 / T2 175 textures, 97-98% of texture draws replaced); T1 replay exact; T2 cycle-exact but 2 RAM pages differ (KI-027) (docs/phase6/HD_TEXTURES.md) | A |
-| R5–R6 | Not started (next: R5 research spikes: models, water, weather, lighting) | U |
+| R5 research spikes | Done 2026-12-01 — models **go** (player's 15 body parts found, hidden and replaced with injected test geometry in T1), water **no-go for now**, weather **go** (depth-aware rain/snow prototype), lighting **go, screen space** (clean depth normals) (docs/phase6/R5_SPIKES.md) | A |
+| R6 follow-ups | Not started — candidates: weather and lighting passes (small), replacement-model pipeline (large; needs model content) | U |
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |
