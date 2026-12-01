@@ -667,6 +667,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     choice("Aspect ratio", "aspect_ratio", "4:3", {{"4:3", "4:3 (original)"}, {"16:9", "16:9 widescreen (experimental)"}, {"21:9", "21:9 ultrawide (experimental)"}});
     choice("Anti-wobble (PGXP)", "pgxp", "off", {{"off", "Off (original)"}, {"on", "On (experimental)"}});
     choice("Smooth motion (60+ FPS)", "smooth_motion", "off", {{"off", "Off (original 30 FPS)"}, {"on", "On (experimental)"}});
+    choice("Display sync", "display_sync", "fixed", {{"fixed", "Match display refresh"}, {"vrr", "Variable refresh (G-Sync/FreeSync only)"}});
     choice("Draw distance", "draw_distance", "off", {{"off", "Original"}, {"on", "Far (experimental)"}});
     ImGui::EndDisabled();
     ImGui::BeginDisabled(mode != "remastered");
@@ -684,7 +685,8 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     choice("Right stick", "right_stick_look", "on", {{"on", "Look around (no L1 needed)"}, {"orbit", "Orbit camera (Enhanced, experimental)"}, {"off", "Original (hold L1 to look)"}});
     ImGui::TextDisabled("Widescreen widens the 3D view during missions; menus and movies stay 4:3.");
     ImGui::TextDisabled("Anti-wobble stops 3D polygons jittering and textures warping; it needs 2x or higher.");
-    ImGui::TextDisabled("Smooth motion draws in-between frames up to your screen's refresh rate; game speed is unchanged.");
+    ImGui::TextDisabled("Smooth motion draws in-between frames up to your screen's refresh rate (138 FPS measured on a 165 Hz laptop); game speed is unchanged.");
+    ImGui::TextDisabled("Variable refresh is only for G-Sync/FreeSync displays; on others it can tear.");
     ImGui::TextDisabled("Distant textures: mipmaps stop far floors and walls shimmering; anisotropic keeps them sharp at an angle.");
     ImGui::TextDisabled("2x is recommended on laptop GPUs: above it, menus can drop below full speed and audio may crackle. 5K/8K are far more demanding still.");
     ImGui::Separator();

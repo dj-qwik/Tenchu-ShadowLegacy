@@ -100,6 +100,7 @@ DEFAULT_CONFIG = {
     "analog_move": "off",            # on: left stick = direction relative to the view (not tank controls)
     "volume": "100",                 # master volume, percent (host output only)
     "bloom": "medium",               # Remastered only: off | low | medium | high
+    "display_sync": "fixed",         # Enhanced/Remastered: fixed (match display) | vrr (G-Sync/FreeSync)
     "games": {},
 }
 
@@ -502,6 +503,13 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     if smooth:
         env["PSX_RENDER_THREAD"] = "1"
     env["SHADOW_SMOOTH_MOTION"] = "on" if smooth else "off"                # informational
+    # Display sync (Phase 6 R1): "vrr" presents each frame when ready on G-Sync/FreeSync panels
+    # (framework PSX_VSYNC=2); Smooth motion then targets the panel's maximum refresh. "fixed"
+    # leaves the player's own setting (settings.toml) alone. Classic never changes it.
+    if mode != "classic" and cfg.get("display_sync", "fixed") == "vrr":
+        env["PSX_VSYNC"] = "2"
+    else:
+        env.pop("PSX_VSYNC", None)
     # Extended draw distance (docs/phase5/DRAW_DISTANCE.md): read by patches/common/draw_distance.c,
     # which selects the farther map variant at session start. Classic is always the original.
     far = mode != "classic" and cfg.get("draw_distance", "off") == "on"
@@ -615,7 +623,8 @@ def cmd_config(a) -> int:
                "fullscreen": {"off", "on"}, "right_stick_look": set(RIGHT_STICK), "analog_move": {"off", "on"},
                "deadzone": set(DEADZONES), "rumble": set(RUMBLE_LEVELS),
                "texture_lod": set(TEXTURE_LODS), "stick_sensitivity": set(STICK_SENS),
-               "volume": set(VOLUMES), "bloom": set(BLOOM_LEVELS)}
+               "volume": set(VOLUMES), "bloom": set(BLOOM_LEVELS),
+               "display_sync": {"fixed", "vrr"}}
     if a.key not in allowed:
         return result({"ok": False, "errors": [f"unsupported key {a.key}"]}, 2)
     if allowed[a.key] and a.value not in allowed[a.key]:

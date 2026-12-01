@@ -2,6 +2,14 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.6.2-dev] — 2026-12-01 — Phase 6 R1: 120+ FPS
+### Added
+- Settings → "Display sync" (Enhanced/Remastered): Match display refresh (default) or Variable
+  refresh for G-Sync/FreeSync displays (`PSX_VSYNC=2`; Smooth motion then targets the panel maximum).
+### Verified
+- Smooth motion on the T1 route: 138 presented frames/s on the 165 Hz laptop panel, 120 at a
+  simulated 144 Hz, 101 at 120 Hz; same 138 with variable refresh. Feel on screen pending (M).
+
 ## [0.6.1-dev] — 2026-12-01 — Phase 6 R0: Remastered preset
 ### Added
 - Launcher Settings → Presentation → "Remastered" (Enhanced settings + "Remastered effects"):

@@ -247,6 +247,15 @@ class Controls(unittest.TestCase):
         _, env, _ = shadow.launch_args(dict(base, graphics_mode="classic", bloom="high"), "tenchu2")
         self.assertNotIn("PSX_BLOOM", env)
 
+    def test_display_sync(self):
+        base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin", graphics_mode="remastered")
+        _, env, _ = shadow.launch_args(dict(base), "tenchu1")
+        self.assertNotIn("PSX_VSYNC", env)                                # fixed: player's setting
+        _, env, _ = shadow.launch_args(dict(base, display_sync="vrr"), "tenchu1")
+        self.assertEqual(env["PSX_VSYNC"], "2")
+        _, env, _ = shadow.launch_args(dict(base, display_sync="vrr", graphics_mode="classic"), "tenchu2")
+        self.assertNotIn("PSX_VSYNC", env)
+
     def test_invalid_saved_values_fall_back(self):
         cfg = {"controls": {"pad": {"cross": "guide", "bogus": "a"}, "keys": {"start": "F5", "up": "W"}}}
         m = shadow.controls(cfg)

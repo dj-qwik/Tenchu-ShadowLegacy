@@ -71,7 +71,7 @@ Then the Phase 5 manual checks (PROGRESS "Waiting on the user").
 HD texture/model replacement system, lighting/shadows/AO, fog/particles/weather, water,
 bloom/tone mapping, optional RT and upscalers, high refresh rate.
 Plan (2026-11-30): [docs/phase6/REMASTERED_PLAN.md](docs/phase6/REMASTERED_PLAN.md). Milestones
-R0 preset (**done 2026-12-01**) · R1 120+ FPS · R2 post passes (tone map, sharpen, SSAO, depth fog) · R3 FSR 1 ·
+R0 preset (**done 2026-12-01**) · R1 120+ FPS (**done 2026-12-01**) · R2 post passes (tone map, sharpen, SSAO, depth fog) · R3 FSR 1 ·
 R4 HD texture pipeline · R5 research spikes (models, water, weather, lighting) · R6 follow-ups.
 Acceptance: every feature opt-in and presentation-only (replays bit-identical), perf budget met,
 no retail-derived assets in git, plus Phase 4 manual play done and M checks per feature.

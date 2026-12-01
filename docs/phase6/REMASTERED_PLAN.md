@@ -1,6 +1,6 @@
 # Phase 6 — Remastered mode: plan
 
-Status: plan (2026-11-30); **R0 done 2026-12-01** (see §9). Verification levels as in ROADMAP.md:
+Status: plan (2026-11-30); **R0, R1 done 2026-12-01** (see §9). Verification levels as in ROADMAP.md:
 **B** build · **A** automated runtime · **M** manual play · **U** untested.
 
 ## 1. What the bible asks for
@@ -119,3 +119,25 @@ checks in PROGRESS "Waiting on the user" 4–10.
   `PSX_BLOOM=1.6`: see TESTING.md. Launcher screenshots `local/reports/launcher/shots/*_r0.png`.
 - Test-harness note: back-to-back runs on the same debug port can connect to the previous
   process while it exits (two "connection reset" failures on 2026-12-01); use a new port per run.
+
+### R1 — 120+ FPS (done 2026-12-01)
+- Smooth motion already targets the display's refresh rate (and the panel maximum with variable
+  refresh); the framework has no rate cap, and a cap below the panel would need its own pacing
+  (judder if faked with `PSX_HOST_REFRESH_HZ`). So R1 measures what is delivered and adds a
+  "Display sync" option instead of a "Target refresh" list (deviation from the plan's wording,
+  same goal).
+- Measured with `tools/fg_probe.py` (Smooth motion on, T1 route frames 11400-12600, guest steady
+  at 59.9 fps, 30 game frames/s), frames presented per second = real + generated:
+
+  | Display | Presented/s | Generated/s | Real/s |
+  |---|---|---|---|
+  | 165 Hz panel (the laptop) | 138 | 113 | 25 |
+  | 144 Hz (simulated, `PSX_HOST_REFRESH_HZ`) | 120 | 95 | 25 |
+  | 120 Hz (simulated) | 101 | 76 | 25 |
+  | Variable refresh on the 165 Hz panel (`PSX_VSYNC=2`) | 138 | 113 | 25 |
+
+  About 4.7 generated frames per second are rejected on purpose (the camera fit fails, "few
+  inliers"); the real frame shows instead. Acceptance (>= 120 on the laptop panel) met.
+- Launcher (Enhanced/Remastered): "Display sync": Match display refresh (default, the player's
+  own setting is untouched) or Variable refresh (G-Sync/FreeSync only; `PSX_VSYNC=2`).
+- Replays with Smooth motion + variable refresh: see TESTING.md.
