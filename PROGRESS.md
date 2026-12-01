@@ -44,7 +44,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | Item | Status | Level |
 |---|---|---|
 | Plan: milestones R0–R6, acceptance gate, proposed deviations (docs/phase6/REMASTERED_PLAN.md) | Written; decisions D1–D3 recorded 2026-11-30 (Phase 5 carry-over first) | — |
-| R0–R6 | Not started | U |
+| R0 Remastered preset (launcher mode, bloom Off/Low/Medium/High, diagnostics) | Done 2026-12-01 — bloom passes confirmed on composed frames; Classic/Enhanced unchanged (docs/phase6/REMASTERED_PLAN.md §9) | A |
+| R1–R6 | Not started (next: R1 120+ FPS) | U |
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |

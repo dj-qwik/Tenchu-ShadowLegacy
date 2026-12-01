@@ -63,7 +63,21 @@ GRAPHICS_MODES = {
     # mode -> internal resolution passed to the runtime (PSX_INTERNAL_RESOLUTION)
     "classic": "native",        # original resolution, the fidelity baseline
     "enhanced": None,           # uses config "internal_resolution" (default 2x, KI-012)
+    "remastered": None,         # Enhanced settings + the Phase 6 passes (docs/phase6/REMASTERED_PLAN.md)
 }
+# Remastered: framework bloom strength ([video] bloom, PSX_BLOOM 0..2; OpenGL post chain).
+BLOOM_LEVELS = {"off": "0", "low": "0.5", "medium": "1.0", "high": "1.6"}
+
+
+def remastered_passes(cfg: dict) -> dict:
+    """Active Phase 6 presentation passes for this config ({} outside Remastered)."""
+    if cfg.get("graphics_mode") != "remastered":
+        return {}
+    out = {}
+    bloom = cfg.get("bloom", "medium")
+    if bloom in BLOOM_LEVELS and bloom != "off":
+        out["bloom"] = bloom
+    return out
 DEFAULT_CONFIG = {
     "version": 1,
     "bios": None,
@@ -85,6 +99,7 @@ DEFAULT_CONFIG = {
     "stick_sensitivity": "100",      # stick travel outside the dead zone, percent (100 = original)
     "analog_move": "off",            # on: left stick = direction relative to the view (not tank controls)
     "volume": "100",                 # master volume, percent (host output only)
+    "bloom": "medium",               # Remastered only: off | low | medium | high
     "games": {},
 }
 
@@ -528,6 +543,15 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     lod = lod if lod in TEXTURE_LODS else "off"
     env["PSX_TEXTURE_LOD"] = "0" if lod == "off" else "1"
     env["PSX_ANISO"] = lod[:-1] if lod.endswith("x") else "1"
+    # Remastered (Phase 6): Enhanced plus presentation-only post passes. The upstream game.toml
+    # already selects the OpenGL renderer, which these passes need. Outside Remastered nothing is
+    # set, so Classic/Enhanced keep the framework defaults (bloom 0).
+    passes = remastered_passes(cfg)
+    env["SHADOW_REMASTERED"] = ",".join(f"{k}={v}" for k, v in passes.items()) if mode == "remastered" else ""
+    if mode == "remastered":
+        env["PSX_BLOOM"] = BLOOM_LEVELS[passes["bloom"]] if "bloom" in passes else "0"
+    else:
+        env.pop("PSX_BLOOM", None)
     return args, env, exe.parent
 
 
@@ -546,7 +570,9 @@ def cmd_launch(a) -> int:
          f"texture filter {env['PSX_TEXTURE_FILTER']}, texture LOD {env['PSX_TEXTURE_LOD']}"
          f"/aniso {env['PSX_ANISO']}, aspect {env['SHADOW_ASPECT']}, "
          f"PGXP {env['SHADOW_PGXP']}, smooth motion {env['SHADOW_SMOOTH_MOTION']}, "
-         f"draw distance {'far' if env['SHADOW_DRAW_DISTANCE'] == '1' else 'original'})")
+         f"draw distance {'far' if env['SHADOW_DRAW_DISTANCE'] == '1' else 'original'}"
+         + (f", Remastered passes: {env['SHADOW_REMASTERED'] or 'none'}" if cfg["graphics_mode"] == "remastered" else "")
+         + ")")
     t0 = time.time()
     with log.open("wb") as lf:
         p = subprocess.Popen(args, cwd=str(cwd), env=env, stdout=lf, stderr=subprocess.STDOUT)
@@ -589,7 +615,7 @@ def cmd_config(a) -> int:
                "fullscreen": {"off", "on"}, "right_stick_look": set(RIGHT_STICK), "analog_move": {"off", "on"},
                "deadzone": set(DEADZONES), "rumble": set(RUMBLE_LEVELS),
                "texture_lod": set(TEXTURE_LODS), "stick_sensitivity": set(STICK_SENS),
-               "volume": set(VOLUMES)}
+               "volume": set(VOLUMES), "bloom": set(BLOOM_LEVELS)}
     if a.key not in allowed:
         return result({"ok": False, "errors": [f"unsupported key {a.key}"]}, 2)
     if allowed[a.key] and a.value not in allowed[a.key]:
@@ -673,6 +699,9 @@ def cmd_diagnostics(_a) -> int:
                                          if k in ("game", "exit_hex", "seconds")}} for c in crashes],
         "logs": winpath(ROOT / "local" / "reports"),
     }
+    cfg = load_config()
+    out["presentation"] = {"mode": cfg.get("graphics_mode", "enhanced"),
+                           "remastered_passes": remastered_passes(cfg)}
     print(json.dumps(out, indent=2))
     return 0
 

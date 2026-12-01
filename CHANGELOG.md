@@ -2,6 +2,16 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.6.1-dev] — 2026-12-01 — Phase 6 R0: Remastered preset
+### Added
+- Launcher Settings → Presentation → "Remastered" (Enhanced settings + "Remastered effects"):
+  first effect is the framework's bloom (Off / Low / Medium / High → `PSX_BLOOM` 0 / 0.5 / 1.0 / 1.6).
+  `shadow.py config graphics_mode remastered`, `config bloom`; Diagnostics and the launch log list
+  the active passes; Games badge lit in Remastered.
+### Verified
+- Composed-frame capture shows bloom running (strength 1.6, 10,494 passes) and glowing bright
+  areas; Classic/Enhanced env unchanged (unit tests 14/14). Look-and-feel pending (M).
+
 ## [0.5.20-dev] — 2026-12-01 — Direction-based analog movement
 ### Added
 - Settings → Controls → Left stick "Direction (experimental)", off by default: the character runs

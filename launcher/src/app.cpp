@@ -369,8 +369,9 @@ void App::badges(ImDrawList* dl) {
         {IconGamepad, "Native Build", "Each game is recompiled to native Windows x64 code on this PC from your own disc.", true},
         {IconMonitor, "4K / HD", "Internal resolution up to 4K in Enhanced mode. 2x is recommended on laptop GPUs.", true},
         {IconAtom, "Enhanced", "Enhanced presentation (higher internal resolution). Classic keeps the original look.",
-         mode == "enhanced"},
-        {IconSparkle, "Remastered", "HD assets and modern lighting: planned (Phase 6), not available yet.", false}};
+         mode == "enhanced" || mode == "remastered"},
+        {IconSparkle, "Remastered", "Enhanced plus modern post effects (Phase 6, growing). Choose it in Settings.",
+         mode == "remastered"}};
     const float xs[4] = {555, 742, 899, 1062}, ws[4] = {178, 148, 154, 176};
     for (int i = 0; i < 4; ++i) {
         ImVec2 a = P(xs[i], 852), b = P(xs[i] + ws[i], 908);
@@ -612,7 +613,8 @@ void App::page_game(ImVec2 a, ImVec2 b) {
     ImGui::SameLine(0, 16);
     if (outline_button("Back", ImVec2(120, 48))) set_page(Page::Games);
     ImGui::SameLine(0, 20);
-    const char* mode = status_["config"]["graphics_mode"].s() == "classic" ? "Classic (original resolution)" : "Enhanced";
+    const std::string gm = status_["config"]["graphics_mode"].s("enhanced");
+    const char* mode = gm == "classic" ? "Classic (original resolution)" : gm == "remastered" ? "Remastered" : "Enhanced";
     ImGui::TextDisabled("Graphics: %s  \xC2\xB7  change in Settings", mode);
     ImGui::EndChild();
 }
@@ -636,12 +638,10 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     if (ImGui::RadioButton("Enhanced", mode == "enhanced")) set("graphics_mode", "enhanced");
     ImGui::SameLine(200);
     ImGui::TextDisabled("Higher internal resolution, anti-aliasing and smooth textures.");
-    ImGui::BeginDisabled(true);
-    ImGui::RadioButton("Remastered", false);
-    ImGui::EndDisabled();
+    if (ImGui::RadioButton("Remastered", mode == "remastered")) set("graphics_mode", "remastered");
     ImGui::SameLine(200);
-    ImGui::TextDisabled("HD assets and modern lighting \xE2\x80\x94 planned (Phase 6).");
-    ImGui::BeginDisabled(mode != "enhanced");
+    ImGui::TextDisabled("Enhanced plus modern post effects (Phase 6, growing; more to come).");
+    ImGui::BeginDisabled(mode == "classic");
     const char* res[] = {"2x", "3x", "4x", "720p", "1080p", "1440p", "4k", "5k", "8k"};
     std::string cur = cfg["internal_resolution"].s("2x");
     ImGui::SetNextItemWidth(160);
@@ -668,6 +668,10 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     choice("Anti-wobble (PGXP)", "pgxp", "off", {{"off", "Off (original)"}, {"on", "On (experimental)"}});
     choice("Smooth motion (60+ FPS)", "smooth_motion", "off", {{"off", "Off (original 30 FPS)"}, {"on", "On (experimental)"}});
     choice("Draw distance", "draw_distance", "off", {{"off", "Original"}, {"on", "Far (experimental)"}});
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(mode != "remastered");
+    ImGui::TextDisabled("Remastered effects");
+    choice("Bloom", "bloom", "medium", {{"off", "Off"}, {"low", "Low"}, {"medium", "Medium"}, {"high", "High"}});
     ImGui::EndDisabled();
     choice("Display", "fullscreen", "on", {{"on", "Full screen"}, {"off", "Window"}});
     {   // Master volume: 0..100 in steps of 10; written when the slider is released.
@@ -979,6 +983,13 @@ void App::page_diagnostics(ImVec2 a, ImVec2 b) {
     kv("Free disk", buf);
     kv("UI fonts", f_.system_fonts ? "Windows system fonts" : "fallback font (system fonts not found)");
     kv("Artwork", art_.error.empty() ? art_.dir : art_.dir + "  (" + art_.error + ")");
+    {   // Presentation mode and the Remastered passes the next launch will use.
+        const JVal& pr = diag_["presentation"];
+        std::string m = pr["mode"].s("enhanced"), passes;
+        for (auto& kvp : pr["remastered_passes"].obj) passes += (passes.empty() ? "" : ", ") + kvp.first + " " + kvp.second.s();
+        if (m == "remastered") m += passes.empty() ? "  (no passes on)" : "  (" + passes + ")";
+        kv("Presentation", m);
+    }
     ImGui::PushFont(f_.serif_b, 20.0f);
     ImGui::Text("Recent crashes");
     ImGui::PopFont();

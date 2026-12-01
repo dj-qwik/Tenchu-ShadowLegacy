@@ -233,6 +233,20 @@ class Controls(unittest.TestCase):
         _, env, _ = shadow.launch_args(dict(base, analog_move="bogus"), "tenchu2")
         self.assertEqual(env["SHADOW_ANALOG_MOVE"], "0")
 
+    def test_remastered_preset(self):
+        base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin")
+        _, env, _ = shadow.launch_args(dict(base, graphics_mode="enhanced"), "tenchu1")
+        self.assertNotIn("PSX_BLOOM", env)                                # Enhanced: framework default
+        self.assertEqual(env["SHADOW_REMASTERED"], "")
+        _, env, _ = shadow.launch_args(dict(base, graphics_mode="remastered", aspect_ratio="16:9"), "tenchu1")
+        self.assertEqual((env["PSX_BLOOM"], env["SHADOW_REMASTERED"]), ("1.0", "bloom=medium"))
+        self.assertEqual(env["SHADOW_ASPECT"], "16:9")                    # Enhanced settings still apply
+        self.assertNotEqual(env["PSX_INTERNAL_RESOLUTION"], "native")
+        _, env, _ = shadow.launch_args(dict(base, graphics_mode="remastered", bloom="off"), "tenchu2")
+        self.assertEqual((env["PSX_BLOOM"], env["SHADOW_REMASTERED"]), ("0", ""))
+        _, env, _ = shadow.launch_args(dict(base, graphics_mode="classic", bloom="high"), "tenchu2")
+        self.assertNotIn("PSX_BLOOM", env)
+
     def test_invalid_saved_values_fall_back(self):
         cfg = {"controls": {"pad": {"cross": "guide", "bogus": "a"}, "keys": {"start": "F5", "up": "W"}}}
         m = shadow.controls(cfg)

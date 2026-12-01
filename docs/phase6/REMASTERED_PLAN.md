@@ -1,7 +1,7 @@
 # Phase 6 — Remastered mode: plan
 
-Status: plan (2026-11-30). Nothing in this document is implemented yet. Verification levels as
-in ROADMAP.md: **B** build · **A** automated runtime · **M** manual play · **U** untested.
+Status: plan (2026-11-30); **R0 done 2026-12-01** (see §9). Verification levels as in ROADMAP.md:
+**B** build · **A** automated runtime · **M** manual play · **U** untested.
 
 ## 1. What the bible asks for
 Bible §5 "Remastered Mode" and §10 Phase 6 ("replacement texture and model systems, lighting
@@ -98,3 +98,24 @@ checks in PROGRESS "Waiting on the user" 4–10.
     THIRD_PARTY_NOTICES. Models made from the retail games' own meshes are retail-derived and stay
     local like texture dumps. R5a therefore covers the replacement system *and* a content route
     (tooling to export a reference mesh locally, author/import a replacement, and pack it).
+
+## 9. Progress
+### R0 — Remastered preset (done 2026-12-01)
+- Launcher Settings → Presentation → **Remastered** is selectable. It runs every Enhanced setting
+  (resolution, AA, textures, widescreen, PGXP, Smooth motion, draw distance) plus a "Remastered
+  effects" section. The Games badge and game page name the mode.
+- First effect: the framework's built-in bloom (`PSX_BLOOM`, OpenGL post chain), Off / Low 0.5 /
+  Medium 1.0 (default) / High 1.6. Later milestones add their passes to the same section and to
+  `remastered_passes()` in `tools/shadow.py`.
+- OpenGL: both upstream `game.toml` files already select `renderer = "opengl"` and the derived
+  configs keep it, so nothing extra is forced.
+- Outside Remastered, `PSX_BLOOM` is not set (framework default 0): Classic and Enhanced unchanged.
+- Diagnostics shows the mode and active passes ("remastered (bloom medium)"); the launch log line
+  lists them too.
+- Verification: unit tests (14/14) for the env mapping; composed-frame capture (`present_shot`,
+  which includes post passes; `screenshot`/`screenshot_hires` are taken before them) of T1 frame
+  11550 with bloom 0 vs 1.6: debug `bloom` reports strength 1.6 and 10,494 passes run (0 when off),
+  bright areas glow (mean brightness 30.6 -> 31.2 on this dark night scene); replays with
+  `PSX_BLOOM=1.6`: see TESTING.md. Launcher screenshots `local/reports/launcher/shots/*_r0.png`.
+- Test-harness note: back-to-back runs on the same debug port can connect to the previous
+  process while it exits (two "connection reset" failures on 2026-12-01); use a new port per run.
