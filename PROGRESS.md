@@ -27,6 +27,12 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
     also try Vibration Off / 50% / Full and, if the
     character creeps with the stick untouched, a higher Stick dead zone.
 
+## Phase 6 — Remastered mode (planning, 2026-11-30)
+| Item | Status | Level |
+|---|---|---|
+| Plan: milestones R0–R6, acceptance gate, proposed deviations (docs/phase6/REMASTERED_PLAN.md) | Written; decisions D1–D3 pending (maintainer) | — |
+| R0–R6 | Not started | U |
+
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |
 |---|---|---|

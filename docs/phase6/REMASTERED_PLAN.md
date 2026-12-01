@@ -1,0 +1,92 @@
+# Phase 6 — Remastered mode: plan
+
+Status: plan (2026-11-30). Nothing in this document is implemented yet. Verification levels as
+in ROADMAP.md: **B** build · **A** automated runtime · **M** manual play · **U** untested.
+
+## 1. What the bible asks for
+Bible §5 "Remastered Mode" and §10 Phase 6 ("replacement texture and model systems, lighting
+upgrades and advanced rendering"):
+1. HD replacement textures, enhanced character models and environmental assets.
+2. Dynamic lighting, high-resolution shadows and ambient occlusion.
+3. Volumetric fog, enhanced particles and weather effects.
+4. Water and reflection improvements, optional bloom and tone mapping.
+5. Optional ray tracing; DLSS, FSR or other suitable upscaling.
+6. High refresh rate targeting 120 FPS or higher.
+
+Two caveats from the bible govern this phase. These are "targets, not existing verified
+features": prioritise fidelity and stability over post-processing. And it warns against jumping to
+cosmetics while fundamental gameplay remains broken (see §4).
+
+## 2. What the pinned framework already gives us
+Surveyed 2026-11-30 in `games/tenchu1/psxrecomp` (same pin for T2). Upstream docs:
+`docs/HD_TEXTURE_PACKS.md`, `POST_EFFECTS.md`, `FRAME_GENERATION.md`, `RENDER_PASSES.md`.
+
+| Bible item | Framework today | Gap for us |
+|---|---|---|
+| HD textures | **Implemented**: dump + replace, DuckStation-compatible names (XXH3 of texture + CLUT), `mods/texture-packs/<game-id>/{replacements,dumps}`, built-in package `psx.enhancement.hd-textures`, plugin calls `psx_mod_set_hd_texture_pack` etc. OpenGL only for display. | Per-title validation (hash stability, animated/palette-cycled textures, VRAM-upload textures), a pack workflow, launcher UI. |
+| Models | **Absent**. Plugins can tag primitives and inject tagged GT3 packets (`mod_plugins.h`), but no mesh replacement. | Research spike before any commitment (§5 R5). |
+| Lighting / shadows / AO | Not present. PGXP depth (`[video] pgxp_depth_buffer`) and a 3D/HUD mask are readable by post passes. | Screen-space passes are feasible; real dynamic lights need per-title scene knowledge. |
+| Fog / particles / weather | Our T1/T2 fog hooks (draw distance). Nothing generic. | Depth-based fog pass is feasible; particles/weather need per-title RE. |
+| Water / reflections | Not present. | Per-title identification of water primitives (texpage tags). |
+| Bloom / tone mapping | **Bloom implemented** (`[video] bloom = 0..2`). User `.pfx` pass chain (GLSL, inputs `source/depth/mask/history`, rgba16f), OpenGL only. No tone-mapping shader. | Write tone-map / sharpen / AO / fog as `.pfx` passes (no C changes). |
+| Upscaling | Internal resolution up to 8K and dynamic; xBR texture filter. No FSR/DLSS. | FSR 1 (spatial, MIT shaders) as a `.pfx` pass is feasible; DLSS/FSR 2+ need motion vectors (see deviations). |
+| Ray tracing | Absent. | Out of reach without real 3D scene data; propose deviation. |
+| 120+ FPS | **Smooth motion** generates up to 15 in-between frames per game frame; VRR / panel max refresh; we already ship it (Phase 5, logic stays 30 Hz). | Verify at 120/144 Hz; launcher option for target rate. |
+
+Consequence: Remastered is **OpenGL-only** for now (Vulkan has no post passes and cannot show
+replacement textures). That matches our default renderer.
+
+## 3. Ground rules for this phase
+- Every Remastered feature is **presentation-only** and opt-in. Proof per feature: the three
+  replay routes stay bit-identical with the feature on (in_sync, 0 RAM pages), the same standard as
+  Phase 5. Anything that changes guest state needs its own documented exception.
+- **No retail-derived assets in git or release packages.** Texture dumps and any upscales made
+  from them are derived from copyrighted game data: they stay in the user's local `mods/` tree
+  (ignored). We ship tools and pipelines, never packs. `check_repo_clean.py` gets a rule for
+  texture-pack folders and image types under `mods/texture-packs/`.
+- Performance budget on the reference laptop (RTX 4050): 1440p internal, all Remastered passes
+  on, Smooth motion on, no dropped game frames. Measured per milestone.
+- Classic stays untouched; Enhanced settings stay as they are. Remastered = Enhanced + the
+  Phase 6 features with Remastered defaults.
+
+## 4. Gate: what must happen before Phase 6 is *accepted*
+The bible's "no cosmetics while gameplay is broken" rule. Nothing is known broken, but Phase 4
+manual play is still open (PROGRESS "Waiting on the user" 1–3: T1 Level 1 + save/load, T2
+Training Course, T2 Mission Editor create/save/load/play).
+- Phase 6 **work** can start now, because every item is opt-in presentation that cannot affect
+  gameplay (replay proof).
+- Phase 6 **acceptance** requires those Phase 4 manual items done, plus M checks of each
+  Remastered feature.
+
+## 5. Milestones (recommended order: cheapest, most certain first)
+| # | Milestone | Content | Acceptance | Risk |
+|---|---|---|---|---|
+| R0 | Remastered preset | Launcher mode "Remastered" (OpenGL forced; Enhanced settings + Remastered section); `shadow.py launch_args` maps it to framework env/config; diagnostics show active passes | B; launcher e2e screenshot; replays bit-identical with preset on (A) | Low |
+| R1 | 120+ FPS | Smooth motion at 120/144 Hz: verify with `PSX_HOST_REFRESH_HZ` overrides, measure generated-frame rate and GPU time; launcher "Target refresh" option (60/120/144/display max) | A: measured generated rate ≥ 120 on the laptop panel or override; replays bit-identical | Low |
+| R2 | Post-processing set | `.pfx` passes in `patches/common/postfx/`: tone mapping (ACES-like, rgba16f), contrast-adaptive sharpening, SSAO from PGXP depth + mask (3D only, HUD untouched), depth fog tint; bloom from framework. Each a launcher toggle | A: replays bit-identical; before/after frame-matched screenshots (`ws_ab.py`-style) per title; perf within budget | Medium (depth only covers opaque 3D; PGXP required) |
+| R3 | FSR 1 upscaling | EASU + RCAS as `.pfx` (AMD FidelityFX FSR 1 shaders, MIT; license recorded in THIRD_PARTY_NOTICES): render at lower internal resolution, upscale to display | A: screenshot comparison vs native internal res; perf gain measured | Low–medium |
+| R4 | HD texture pipeline | Enable framework dump/replace per title; validate hash stability (palette cycling, VRAM uploads, T2 mission editor); `tools/shadow.py textures dump|status|install`; launcher "Texture packs" page (bible §8); local upscale tool for the user's own dumps (method = decision D2) | A: dump→replace round trip shows replacements in both games (screenshots, counters); replays bit-identical; repo guard blocks pack files | Medium (hash churn on animated textures) |
+| R5 | Research spikes | One report each, go/no-go with evidence: (a) model replacement via tagged-packet injection for the player characters; (b) water identification + reflection pass; (c) weather/particle injection; (d) "dynamic lighting" beyond screen space | Report in `docs/phase6/`, decision recorded in ROADMAP | High; may become deviations |
+| R6 | Spike follow-ups | Only those R5 marks "go" | Per spike | — |
+
+## 6. Proposed deviations (to record in ROADMAP once confirmed)
+- **Ray tracing**: no real scene geometry, materials or lights exist beyond the PS1 primitive
+  stream; RT would be a fake. Propose: not planned; screen-space AO/fog instead.
+- **DLSS / FSR 2+**: need motion vectors and a jittered render; DLSS also needs NVIDIA's SDK
+  (proprietary, RTX-only). Propose: FSR 1 (spatial) now; temporal upscaling only if R5 finds
+  per-vertex motion data (Smooth motion's projection could provide it).
+- **Enhanced character models / environmental assets**: no art pipeline and no artist. The
+  system (if R5a is go) can be built; content is out of scope for us.
+
+## 7. Phase 5 carry-over (not Phase 6, listed so it is not lost)
+Bible §5/§7 items still open: ultrawide 21:9, anisotropic filtering (check the framework),
+optional modern camera, stick sensitivity, volume and subtitle options. Plus the Phase 5 manual
+checks in PROGRESS "Waiting on the user" 4–10.
+
+## 8. Decisions needed from the maintainer
+- **D1**: start R0–R3 now (work in parallel with the open manual play), or finish Phase 5
+  carry-over first?
+- **D2**: texture upscaling for R4: a built-in deterministic upscaler (xBR/ScaleFX-style, no
+  downloads), or an AI upscaler such as Real-ESRGAN (needs a download with your approval, large,
+  better results)?
+- **D3**: accept the three proposed deviations in §6.

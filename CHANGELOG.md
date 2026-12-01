@@ -2,6 +2,14 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.6.0-dev] — 2026-11-30 — Phase 6 plan
+### Added
+- `docs/phase6/REMASTERED_PLAN.md`: Remastered-mode plan from the bible's Phase 6 targets and a
+  survey of the pinned framework (HD texture packs, post-pass chain, bloom, PGXP depth and
+  Smooth motion already exist, OpenGL only; no models, tone mapping, AO, FSR/DLSS or RT).
+  Milestones R0–R6, acceptance gate (Phase 4 manual play), proposed deviations, open decisions.
+  Plan only: nothing implemented.
+
 ## [0.5.13-dev] — 2026-11-30 — Tenchu 2 briefing transitions at 16:9
 ### Fixed
 - Story-mission briefing fly-over panels presented wide (level visible beside the panel), and
