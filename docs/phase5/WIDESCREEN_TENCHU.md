@@ -94,6 +94,21 @@ extracted) and disassembles it. Candidate patterns were confirmed by reading the
     present 4:3 (safe fallback).
   - A mission whose state differs from the verified ones falls back to 4:3, never a broken frame.
 
+## Ultrawide 21:9 (2026-12-01, Phase 5 item 5e)
+Selected the same way (`aspect_ratio = "21:9"`, derived `shadow.game.21x9.toml`). No new sites:
+every widened site adds the framework's live margin, which is 120 at 21:9 (wide surface 560 at
+320, 1120×480 at 2x) instead of 53 at 16:9. The object tests stay covered: T1 `|SX| < 241 + 120`
+and T2's tightest `|SX| < 161 + 120` both reach past the 280 half-width. The gates and HUD
+anchoring do not depend on the aspect.
+- `ws_ab.py` at 21:9: T1 route 11400–11685 (20 shots), T2 story 15000–17250 (16), T2 editor
+  (5): gameplay frames fill edge to edge with the HUD in the corners; the editor briefing stays
+  4:3. Black pixels in the outer strips are dark scenery or the night sky (inspected; story
+  frame 16800 also compared with its 16:9 shot), not missing polygons.
+- Replays: all frames played, end cycles identical, RAM differs (7 / 16 / 34 pages; KI-021, as
+  at 16:9). Derived 4:3 still in sync.
+- T1's map draws a fixed block neighbourhood (see above), so the far side edges at 21:9 can show
+  more of the darkness where the level stops; that is draw distance, not a cull.
+
 ## Verification results (Tenchu 2 briefing transitions, 2026-11-30)
 - `ws_timeline.py` (scratch) at 16:9, presented 4:3 vs wide per sample: before, story route
   wide 13077–13592 (fly-over) plus 10 short wide flickers (5–35 frames each) 12752–14288; after, 4:3 without a

@@ -29,6 +29,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 11. Try Master volume (Settings, e.g. 50%) and Stick sensitivity (Settings → Controls, 150% and
     50%) in Tenchu 2: the game should be quieter, and the character should reach full running
     speed with less tilt at 150% and still at full tilt at 50%.
+12. If you have (or can set a window to) a 21:9 screen, try Aspect ratio "21:9 ultrawide" in a
+    mission in each game: look for holes or pop-in at the far edges and HUD placement.
 
 ## Phase 6 — Remastered mode (planning, 2026-11-30)
 | Item | Status | Level |
@@ -60,6 +62,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | Master volume (launcher Settings) | Done 2026-12-01 — runtime host gain set at startup; 40% → host peak exactly 0.40×, SPU output unchanged; replays in sync (docs/phase5/VOLUME_STICK.md) | A |
 | Stick sensitivity 50–200% (launcher Controls) | Done 2026-12-01 — radial scaling outside the dead zone; virtual-pad values match the formula; replays in sync | A |
 | Master volume / stick sensitivity manual check | Pending — user | M |
+| Ultrawide 21:9 (Settings → Aspect ratio, both games) | Done 2026-12-01 — same cull sites (aspect-derived margin 120); 41 frame-matched shots fill edge to edge, HUD in the corners, briefing 4:3; replays cycle-identical, RAM differs as at 16:9 (KI-021) | A |
+| Ultrawide manual play | Pending — user | M |
 | Stick dead zone + vibration strength (launcher Controls; settings.toml / SDL rumble wrap) | Done — verified with an SDL virtual test pad: dead zone 10%/20%/0% pass or hold an injected stick as expected; vibration scaled at the pad (docs/phase5/DEADZONE_RUMBLE.md) | A |
 
 ## Phase 4 — Fidelity (automated parts done; manual items open)

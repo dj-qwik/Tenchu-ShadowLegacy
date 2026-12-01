@@ -36,6 +36,9 @@ evidence: [docs/phase5/WIDESCREEN_TENCHU.md](docs/phase5/WIDESCREEN_TENCHU.md).
   widened sites only change the revealed strips. HUD stays at its 4:3 position, unstretched.
   FMV, menus and title are 4:3. Guest timing is identical at 16:9. Guest RAM differs because
   objects in the strips count as on-screen (KI-021).
+- **21:9 ultrawide** (2026-12-01): the same derived fragments at `aspect_ratio = "21:9"`
+  (margin 120 vs 53 at 16:9; every site is aspect-derived, so no new sites). Verified like 16:9:
+  frame-matched shots fill edge to edge, HUD in the corners, gates unchanged (TESTING.md).
 - **HUD in the wide corners** (2026-11-30): a guarded wrap of each title's libgs sprite call
   tags packets from the HUD functions left/right by screen third; inert at 4:3, game state
   unchanged. [docs/phase5/HUD_WIDESCREEN.md](docs/phase5/HUD_WIDESCREEN.md).

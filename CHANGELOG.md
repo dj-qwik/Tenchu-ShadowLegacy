@@ -2,6 +2,16 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.16-dev] — 2026-12-01 — Ultrawide 21:9 (Phase 5 completion 5e)
+### Added
+- Launcher Settings → Aspect ratio "21:9 ultrawide (experimental)" (Enhanced only); `shadow.py`
+  accepts every aspect `shadow_config.py` derives and falls back to 4:3 for unknown saved values.
+  Same build and cull fragments as 16:9 (all sites take the framework's aspect-derived margin).
+### Verified
+- 41 frame-matched 21:9 shots over the T1 route and both T2 routes: 1120×480, scene edge to edge,
+  HUD in the corners, briefing 4:3. Replays play through cycle-identical; RAM differs as at 16:9
+  (KI-021). Manual play pending (M).
+
 ## [0.5.15-dev] — 2026-12-01 — Master volume and stick sensitivity (Phase 5 completion 5c/5d)
 ### Added
 - Launcher Settings → "Master volume" (0–100%): sets the runtime's host master volume at startup

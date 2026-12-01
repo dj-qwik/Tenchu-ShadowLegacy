@@ -661,7 +661,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     choice("Anti-aliasing", "antialiasing", "fxaa", {{"off", "Off"}, {"fxaa", "FXAA"}, {"fxaa_hq", "FXAA (high quality)"}});
     choice("Texture filtering", "texture_filtering", "bilinear", {{"nearest", "Nearest (original)"}, {"bilinear", "Bilinear (smooth)"}});
     choice("Distant textures", "texture_lod", "off", {{"off", "Original"}, {"mipmap", "Mipmaps"}, {"4x", "Mipmaps + 4x anisotropic"}, {"8x", "Mipmaps + 8x anisotropic"}, {"16x", "Mipmaps + 16x anisotropic"}});
-    choice("Aspect ratio", "aspect_ratio", "4:3", {{"4:3", "4:3 (original)"}, {"16:9", "16:9 widescreen (experimental)"}});
+    choice("Aspect ratio", "aspect_ratio", "4:3", {{"4:3", "4:3 (original)"}, {"16:9", "16:9 widescreen (experimental)"}, {"21:9", "21:9 ultrawide (experimental)"}});
     choice("Anti-wobble (PGXP)", "pgxp", "off", {{"off", "Off (original)"}, {"on", "On (experimental)"}});
     choice("Smooth motion (60+ FPS)", "smooth_motion", "off", {{"off", "Off (original 30 FPS)"}, {"on", "On (experimental)"}});
     choice("Draw distance", "draw_distance", "off", {{"off", "Original"}, {"on", "Far (experimental)"}});

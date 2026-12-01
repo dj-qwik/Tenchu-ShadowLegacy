@@ -201,6 +201,17 @@ class Controls(unittest.TestCase):
         _, env, _ = shadow.launch_args(dict(base, volume="55", stick_sensitivity="999"), "tenchu2")
         self.assertEqual((env["SHADOW_VOLUME"], env["SHADOW_STICK_SENS"]), ("100", "100"))
 
+    def test_aspect_ratio_choice(self):
+        base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin", graphics_mode="enhanced")
+        for game in ("tenchu1", "tenchu2"):
+            args, env, _ = shadow.launch_args(dict(base, aspect_ratio="21:9"), game)
+            self.assertEqual(env["SHADOW_ASPECT"], "21:9")
+            self.assertTrue(args[args.index("--game") + 1].endswith("shadow.game.21x9.toml"))
+            _, env, _ = shadow.launch_args(dict(base, aspect_ratio="99:1"), game)
+            self.assertEqual(env["SHADOW_ASPECT"], "4:3")          # unknown saved value
+            _, env, _ = shadow.launch_args(dict(base, aspect_ratio="21:9", graphics_mode="classic"), game)
+            self.assertEqual(env["SHADOW_ASPECT"], "4:3")          # Classic is always original
+
     def test_invalid_saved_values_fall_back(self):
         cfg = {"controls": {"pad": {"cross": "guide", "bogus": "a"}, "keys": {"start": "F5", "up": "W"}}}
         m = shadow.controls(cfg)

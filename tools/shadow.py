@@ -74,7 +74,7 @@ DEFAULT_CONFIG = {
     "antialiasing": "fxaa",          # Enhanced only: off | fxaa | fxaa_hq
     "texture_filtering": "bilinear", # Enhanced only: nearest | bilinear
     "texture_lod": "off",            # Enhanced only: off | mipmap | 4x | 8x | 16x (mip emulation + anisotropic taps)
-    "aspect_ratio": "4:3",           # Enhanced only: 4:3 | 16:9 (native-wide, per-title fragments)
+    "aspect_ratio": "4:3",           # Enhanced only: 4:3 | 16:9 | 21:9 (native-wide, per-title fragments)
     "pgxp": "off",                   # Enhanced only: off | on (sub-pixel geometry, perspective textures)
     "smooth_motion": "off",          # Enhanced only: off | on (generated in-between frames, render thread)
     "draw_distance": "off",          # Enhanced only: off | on (farther map + fog; mod-immediate variant)
@@ -417,6 +417,7 @@ RUMBLE_LEVELS = ("0", "25", "50", "75", "100")
 TEXTURE_LODS = ("off", "mipmap", "4x", "8x", "16x")
 STICK_SENS = ("50", "75", "100", "125", "150", "200")
 VOLUMES = tuple(str(v) for v in range(0, 101, 10))
+ASPECTS = tuple(shadow_config.ASPECTS)   # 4:3, 16:9, 21:9 (docs/phase5/WIDESCREEN_TENCHU.md)
 
 
 def deadzone_raw(cfg: dict) -> int:
@@ -451,6 +452,8 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     # Titles with a widescreen fragment run on the derived config (identity at 4:3, same native
     # build); the aspect is applied in Enhanced mode only. Classic is always the original 4:3.
     aspect = cfg.get("aspect_ratio", "4:3") if mode != "classic" else "4:3"
+    if aspect not in ASPECTS:
+        aspect = "4:3"   # unknown saved value: original framing
     # PGXP (anti-wobble, perspective-correct textures): Enhanced only, armed via the derived config.
     pgxp = mode != "classic" and cfg.get("pgxp", "off") == "on"
     toml = gd / "game.toml"
@@ -561,7 +564,7 @@ def cmd_config(a) -> int:
         return 0
     allowed = {"graphics_mode": set(GRAPHICS_MODES), "internal_resolution": None,
                "antialiasing": {"off", "fxaa", "fxaa_hq"}, "texture_filtering": {"nearest", "bilinear"},
-               "aspect_ratio": {"4:3", "16:9"}, "pgxp": {"off", "on"},
+               "aspect_ratio": set(ASPECTS), "pgxp": {"off", "on"},
                "smooth_motion": {"off", "on"}, "draw_distance": {"off", "on"},
                "fullscreen": {"off", "on"}, "right_stick_look": {"off", "on"},
                "deadzone": set(DEADZONES), "rumble": set(RUMBLE_LEVELS),
