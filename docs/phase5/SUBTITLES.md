@@ -30,9 +30,9 @@ possibly Tenchu 2 story scenes), adding subtitles would require writing our own 
 which this item excludes.
 
 Open checks:
-1. Tenchu 1: confirm in play that the story scenes show their text (the user's pending Level 1
-   play reaches one at the merchant). If they do **not**, the English text is still loaded, and
-   enabling its display becomes an implementable, optional Enhanced feature.
+1. ~~Tenchu 1: confirm that the story scenes show their text.~~ **Confirmed 2026-12-01**: the
+   opening cut-scenes of missions 2 and 4 show the spoken lines as subtitles ("I sense danger.",
+   captured while building quick-start points, `local/states/tenchu1/m2`, `m4`). Nothing to add.
 2. Tenchu 2: when a route or play reaches a story scene, note whether text is shown; if a later
    finding locates the script text (e.g. inside compressed `VOLUME.DAT` entries), revisit.
 

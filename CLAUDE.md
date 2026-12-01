@@ -66,6 +66,10 @@ when evidence warrants, as long as its *goals* are met — record every deviatio
 - Play: `scripts\play.ps1 -Game tenchu1|tenchu2` (defaults 2× internal resolution, KI-012).
 - Testing tip: time menu inputs by guest frame (`at_frame`) and use held `set_input`; T2's title
   has a press-any-button stage before its menu (KI-014).
+- Fast tests: `tools/quickstart.py` loads a saved start point (T1 any mission m1..m10/a1..a10,
+  T2 training/editor) in ~3 s instead of 3–4.5 min of menus (TESTING.md "Quick start").
+  Use a fresh debug port per run: reusing one right after a game exits can connect to the dying
+  process.
 - `launcher/` — ShadowLegacy.exe (C++/ImGui). UI only; every action goes through
   `tools/shadow.py` (keep logic there). Test with `--screenshot`/`--page` and `tools/launcher_e2e.py`.
 - **Encoding trap:** never rewrite UTF-8 files with Windows PowerShell `Get-Content`/`Set-Content`

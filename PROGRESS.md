@@ -3,8 +3,8 @@
 _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:9 widescreen and PGXP anti-wobble done (experimental, opt-in); PS5 controller is Player 1 by default; 16:9 HUD now sits in the wide corners; Smooth motion 60+ FPS (KI-024 wall chunks/trails fixed 2026-11-30); Tenchu 1 and 2 draw distance (2026-11-30); button remapping in the launcher (2026-11-30). Phase 4 automated parts done. Manual play items for Phases 1, 2, 4 and 5 pending (see "Waiting on the user")._
 
 ## Waiting on the user
-1. Tenchu 1: play Level 1 to the end; save and load. When you reach the merchant, note whether
-   the spoken lines show as text on screen (subtitles research, docs/phase5/SUBTITLES.md).
+1. Tenchu 1: play Level 1 to the end; save and load. (The subtitle question is settled: story
+   scenes show their text, seen 2026-12-01.)
 2. Tenchu 2: play the Training Course; check the prologue (Japanese scroll with English voice?) — KI-013.
 3. Tenchu 2 Mission Editor: create, save, load and play a custom mission.
 4. Try both games on the new native builds (much less interpreter work) and on Enhanced mode.

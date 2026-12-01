@@ -53,6 +53,27 @@ C:\msys64\mingw64\bin\python3.exe -I tools\replay_parts.py diff a.log b.log     
 Replays are only comparable within one build flavour: recordings from a no-shard build live in
 `local/replays/_preaot/` (KI-018). Re-record after an intended behaviour change.
 
+## Quick start: jump straight to a mission (2026-12-01)
+Testing from boot costs 3–4.5 minutes of menus and movies per run. `tools/quickstart.py` keeps
+saved start points (the runtime's own save states) and loads one in about 3 seconds.
+```powershell
+C:\msys64\mingw64\bin\python3.exe -I tools\quickstart.py list                       # points and when they were made
+C:\msys64\mingw64\bin\python3.exe -I tools\quickstart.py make tenchu1 m3 a1         # build points (once per build)
+C:\msys64\mingw64\bin\python3.exe -I tools\quickstart.py run tenchu1 m3             # play/test from mission 3
+```
+- Tenchu 1: `m1`..`m10` (Rikimaru), `a1`..`a10` (Ayame). Built through the game's own menus
+  with the US stage-unlock code on the Select Stage screen (hold R2: Left, Left, Down, Down,
+  Square, Square, Triangle, Square), then Down to the mission. Nothing in game memory is written.
+- Tenchu 2: `training` (story, Training Course), `editor` (Mission Editor, Shiunsai's First
+  Test). Direct story-mission jumps: not yet (its menu-to-game block at 0x80010008.. holds
+  options, not the mission; open).
+- In test scripts: `import quickstart; p, d = quickstart.start("tenchu1", "m3", port)` returns
+  the running game (debug server connected) with the state loaded.
+- Points hold the game's RAM (retail-derived): `local/states/` only, never committed. They are
+  tied to the build that made them; re-make after a rebuild if a load is refused or misbehaves.
+- Replays still need a boot from power-on (that is what they verify); quick start is for
+  feature checks, screenshots and live probes.
+
 ## Launcher tests
 ```powershell
 C:\msys64\mingw64\bin\python3.exe -I tools\launcher_e2e.py tenchu1 --end quit   # clean session

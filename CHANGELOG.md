@@ -2,6 +2,16 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.6.3-dev] — 2026-12-01 — Quick start for testing
+### Added
+- `tools/quickstart.py`: saved start points (runtime save states, local only) that load a mission
+  in ~3 s instead of 3–4.5 min of menus and movies. Tenchu 1: any mission for either character,
+  built through the game's own Select Stage with the US stage-unlock code; Tenchu 2: Training
+  Course and Mission Editor. `list` / `make` / `run`, and `start()` for test scripts.
+### Verified
+- T1 mission 3 built via the code (Select Stage showed "Level 3 Rescue The Captive Ninja", forest
+  start) and loaded in 3.1 s; the other points are listed in TESTING.md as they were built.
+
 ## [0.6.2-dev] — 2026-12-01 — Phase 6 R1: 120+ FPS
 ### Added
 - Settings → "Display sync" (Enhanced/Remastered): Match display refresh (default) or Variable
