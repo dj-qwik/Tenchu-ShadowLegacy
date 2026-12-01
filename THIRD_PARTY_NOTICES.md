@@ -28,6 +28,11 @@ trademarks/copyrights of their owners, and this unofficial noncommercial project
 to them. The launcher works without the art (procedural fallback), so it can be removed or
 replaced without code changes.
 
+**Remastered post passes** (`patches/common/postfx/*.glsl`): our own code (MIT). The tone-mapping
+curve is the published ACES filmic fit by Krzysztof Narkowicz (a formula, used with credit); the
+sharpening pass is our own implementation of the published contrast-adaptive sharpening idea
+(AMD FidelityFX CAS); no AMD source code is included.
+
 **Launcher audio** (`launcher/audio/`), committed at the maintainer's direction on 2026-12-01.
 Not covered by the MIT license. `menu_theme.mp3`: original composition by the maintainer
 (Monkey Business Software), all rights reserved by its author. `click_sword.mp3`: sound effect

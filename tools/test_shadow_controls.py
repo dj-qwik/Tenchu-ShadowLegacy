@@ -239,13 +239,25 @@ class Controls(unittest.TestCase):
         self.assertNotIn("PSX_BLOOM", env)                                # Enhanced: framework default
         self.assertEqual(env["SHADOW_REMASTERED"], "")
         _, env, _ = shadow.launch_args(dict(base, graphics_mode="remastered", aspect_ratio="16:9"), "tenchu1")
-        self.assertEqual((env["PSX_BLOOM"], env["SHADOW_REMASTERED"]), ("1.0", "bloom=medium"))
+        self.assertEqual(env["PSX_BLOOM"], "1.0")
+        self.assertEqual(env["SHADOW_REMASTERED"],
+                         "bloom=medium,ambient_occlusion=on,tone_mapping=on,sharpening=low")   # defaults
         self.assertEqual(env["SHADOW_ASPECT"], "16:9")                    # Enhanced settings still apply
+        self.assertEqual(env["SHADOW_PGXP"], "on")                        # AO needs PGXP depth + mask
         self.assertNotEqual(env["PSX_INTERNAL_RESOLUTION"], "native")
-        _, env, _ = shadow.launch_args(dict(base, graphics_mode="remastered", bloom="off"), "tenchu2")
+        pfx = Path(env["PSX_POST_SHADER"]).read_text(encoding="utf-8")
+        self.assertIn("pass ssao", pfx); self.assertIn("pass sharpen", pfx); self.assertNotIn("pass fog", pfx)
+        self.assertTrue(pfx.index("pass ssao") < pfx.index("pass tonemap") < pfx.index("pass sharpen"))
+        self.assertIn("input u_src source", pfx); self.assertIn("input u_depth depth", pfx)
+        self.assertEqual(env["PSX_PGXP_DEPTH"], "1")                      # AO needs the depth buffer
+        off = dict(base, graphics_mode="remastered", bloom="off", ambient_occlusion="off",
+                   tone_mapping="off", sharpening="off", depth_fog="off")
+        _, env, _ = shadow.launch_args(off, "tenchu2")
         self.assertEqual((env["PSX_BLOOM"], env["SHADOW_REMASTERED"]), ("0", ""))
+        self.assertNotIn("PSX_POST_SHADER", env); self.assertNotIn("PSX_PGXP_DEPTH", env)
+        self.assertEqual(env["SHADOW_PGXP"], "off")
         _, env, _ = shadow.launch_args(dict(base, graphics_mode="classic", bloom="high"), "tenchu2")
-        self.assertNotIn("PSX_BLOOM", env)
+        self.assertNotIn("PSX_BLOOM", env); self.assertNotIn("PSX_POST_SHADER", env)
 
     def test_display_sync(self):
         base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin", graphics_mode="remastered")

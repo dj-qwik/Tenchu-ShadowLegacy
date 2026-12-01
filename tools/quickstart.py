@@ -61,9 +61,9 @@ def points(game: str) -> dict:
     raise SystemExit(f"unknown game {game}")
 
 
-def _launch(game: str, card: Path, port: int, env: dict | None, hidden: bool):
+def _launch(game: str, card: Path, port: int, env: dict | None, hidden: bool, config: str | None = None):
     exe, _t, disc, bios = paths(game)
-    cfg = ROOT / "games" / game / "shadow.game.toml"
+    cfg = ROOT / "games" / game / (config or "shadow.game.toml")
     if not cfg.is_file():
         cfg = ROOT / "games" / game / "game.toml"
     e = dict(os.environ if env is None else env)
@@ -240,7 +240,9 @@ def make(game: str, point: str, port: int = 4450) -> Path:
     return out
 
 
-def start(game: str, point: str, port: int = 4460, env: dict | None = None, hidden: bool = True):
+def start(game: str, point: str, port: int = 4460, env: dict | None = None, hidden: bool = True,
+          config: str | None = None):
+    """config: a derived config name next to game.toml (e.g. shadow.game.pgxp.toml)."""
     src = STATES / game / point
     if not (src / "point.json").is_file():
         raise SystemExit(f"no start point {game}/{point}: run `quickstart.py make {game} {point}` first")
@@ -250,7 +252,7 @@ def start(game: str, point: str, port: int = 4460, env: dict | None = None, hidd
     run = STATES / "_run" / f"{game}_{point}_{port}"
     shutil.rmtree(run, ignore_errors=True)
     shutil.copytree(src, run, ignore=shutil.ignore_patterns("runtime.log", "*.png"))
-    p, d = _launch(game, run, port, env, hidden)
+    p, d = _launch(game, run, port, env, hidden, config)
     # The state replaces everything; load as soon as the runtime accepts requests.
     deadline = time.time() + 60
     while True:

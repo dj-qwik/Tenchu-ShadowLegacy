@@ -46,7 +46,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | Plan: milestones R0–R6, acceptance gate, proposed deviations (docs/phase6/REMASTERED_PLAN.md) | Written; decisions D1–D3 recorded 2026-11-30 (Phase 5 carry-over first) | — |
 | R0 Remastered preset (launcher mode, bloom Off/Low/Medium/High, diagnostics) | Done 2026-12-01 — bloom passes confirmed on composed frames; Classic/Enhanced unchanged (docs/phase6/REMASTERED_PLAN.md §9) | A |
 | R1 120+ FPS (Smooth motion fills the display; "Display sync" option incl. G-Sync/FreeSync) | Done 2026-12-01 — 138 frames/s on the 165 Hz laptop panel, 120 at 144 Hz, 101 at 120 Hz (docs/phase6/REMASTERED_PLAN.md §9) | A |
-| R2–R6 | Not started (next: R2 post-processing set) | U |
+| R2 post passes: ambient occlusion, depth fog, filmic tone mapping, sharpening (Remastered switches) | Done 2026-12-01 — composed-frame A/B in both games; AO/fog use the PGXP depth buffer (docs/phase6/REMASTERED_PLAN.md §9) | A |
+| R3–R6 | Not started (next: R3 FSR 1 upscaling) | U |
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |

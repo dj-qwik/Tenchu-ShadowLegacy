@@ -673,6 +673,11 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     ImGui::BeginDisabled(mode != "remastered");
     ImGui::TextDisabled("Remastered effects");
     choice("Bloom", "bloom", "medium", {{"off", "Off"}, {"low", "Low"}, {"medium", "Medium"}, {"high", "High"}});
+    choice("Ambient occlusion", "ambient_occlusion", "on", {{"off", "Off"}, {"on", "On"}});
+    choice("Depth fog", "depth_fog", "off", {{"off", "Off"}, {"on", "Night mist"}});
+    choice("Tone mapping", "tone_mapping", "on", {{"off", "Off"}, {"on", "Filmic"}});
+    choice("Sharpening", "sharpening", "low", {{"off", "Off"}, {"low", "Low"}, {"high", "High"}});
+    ImGui::TextDisabled("Ambient occlusion and depth fog turn on anti-wobble (PGXP) and its depth buffer.");
     ImGui::EndDisabled();
     choice("Display", "fullscreen", "on", {{"on", "Full screen"}, {"off", "Window"}});
     {   // Master volume: 0..100 in steps of 10; written when the slider is released.

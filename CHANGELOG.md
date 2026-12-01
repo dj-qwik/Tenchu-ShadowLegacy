@@ -2,6 +2,17 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.6.4-dev] — 2026-12-01 — Phase 6 R2: post-processing set
+### Added
+- Remastered effects: Ambient occlusion (on), Depth fog "Night mist" (off), Tone mapping "Filmic"
+  (on), Sharpening Low/High (Low). Our own GLSL passes (`patches/common/postfx/`) chained into one
+  generated preset (`PSX_POST_SHADER`); AO and fog turn on PGXP and its depth buffer.
+- `quickstart.start(..., config=)` to load a point under a derived config (e.g. PGXP).
+### Verified
+- Composed-frame A/B (`present_shot`) on T1 missions 1/4/8 and the T2 Training Course: AO shades
+  creases and contacts, fog tints distant geometry, the filmic curve keeps the night look,
+  no patches after unmasking the colour passes. Look on screen pending (M).
+
 ## [0.6.3-dev] — 2026-12-01 — Quick start for testing
 ### Added
 - `tools/quickstart.py`: saved start points (runtime save states, local only) that load a mission

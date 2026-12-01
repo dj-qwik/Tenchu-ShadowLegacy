@@ -1,6 +1,6 @@
 # Phase 6 — Remastered mode: plan
 
-Status: plan (2026-11-30); **R0, R1 done 2026-12-01** (see §9). Verification levels as in ROADMAP.md:
+Status: plan (2026-11-30); **R0-R2 done 2026-12-01** (see §9). Verification levels as in ROADMAP.md:
 **B** build · **A** automated runtime · **M** manual play · **U** untested.
 
 ## 1. What the bible asks for
@@ -141,3 +141,31 @@ checks in PROGRESS "Waiting on the user" 4–10.
 - Launcher (Enhanced/Remastered): "Display sync": Match display refresh (default, the player's
   own setting is untouched) or Variable refresh (G-Sync/FreeSync only; `PSX_VSYNC=2`).
 - Replays with Smooth motion + variable refresh: see TESTING.md.
+
+### R2 — Post-processing set (done 2026-12-01)
+Four passes in `patches/common/postfx/` (MIT, our own GLSL), chained by `tools/shadow.py` into one
+user preset (`local/postfx/remastered.pfx`, `PSX_POST_SHADER`) in this order; each is a launcher
+switch under Remastered effects:
+- **Ambient occlusion** (default on): crease SSAO from the framework's depth input. For each
+  direction both opposite neighbours must be nearer than the pixel (corners, contacts); a plain
+  slope cancels. Radius is a fraction of the screen height scaled by 1/depth (the cameras sit
+  ~4,000-9,000 units away; a fixed pixel radius did nothing). 3D pixels only (mask).
+- **Depth fog** "Night mist" (default off): blue-grey tint by view depth (3,500-16,000), 35%.
+- **Tone mapping** "Filmic" (default on): ACES fit (Narkowicz's published curve), exposure 1.1,
+  normalised so black and white stay put, saturation 1.06. Whole image.
+- **Sharpening** Low/High (default Low): contrast-adaptive, written from the published idea of
+  AMD CAS (no AMD code). Whole image.
+Findings that shaped it:
+- The depth input is empty unless the PGXP depth buffer is on (`PSX_PGXP_DEPTH=1`); AO and fog
+  turn it (and PGXP) on. The depth buffer alone changed nothing visible (A/B 0.35 mean diff =
+  animation noise).
+- The 3D mask only marks polygons whose position PGXP proved. Masking colour passes left a
+  bright band on part of Tenchu 2's Training Course path, so tone mapping and sharpening run on
+  the whole image (they keep the HUD close to original). AO keeps the mask and simply does not
+  reach the unmarked floor polygons.
+- The first SSAO counted every nearer neighbour and striped sloped floors; the crease form fixed it.
+- Exposure 1.6 washed the games out (mission 4 brightness 52.7 -> 67.9); 1.1 keeps the night look
+  (final: m1 30.5 -> 26.0, m4 52.7 -> 51.5, m8 33.3 -> 28.1, T2 47.2 -> 49.5).
+Verification: composed frames (`present_shot`) from quick-start points T1 m1/m4/m8 and T2
+training, off vs on and per pass; debug views of depth/mask/crease and of the AO factor;
+`local/reports/r2/`. Performance and replays: TESTING.md.
