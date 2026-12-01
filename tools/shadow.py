@@ -73,6 +73,7 @@ DEFAULT_CONFIG = {
     "internal_resolution": "2x",
     "antialiasing": "fxaa",          # Enhanced only: off | fxaa | fxaa_hq
     "texture_filtering": "bilinear", # Enhanced only: nearest | bilinear
+    "texture_lod": "off",            # Enhanced only: off | mipmap | 4x | 8x | 16x (mip emulation + anisotropic taps)
     "aspect_ratio": "4:3",           # Enhanced only: 4:3 | 16:9 (native-wide, per-title fragments)
     "pgxp": "off",                   # Enhanced only: off | on (sub-pixel geometry, perspective textures)
     "smooth_motion": "off",          # Enhanced only: off | on (generated in-between frames, render thread)
@@ -411,6 +412,7 @@ def key_mapping(keys: dict) -> dict:
 
 DEADZONES = ("0", "5", "10", "15", "20", "25", "30")
 RUMBLE_LEVELS = ("0", "25", "50", "75", "100")
+TEXTURE_LODS = ("off", "mipmap", "4x", "8x", "16x")
 
 
 def deadzone_raw(cfg: dict) -> int:
@@ -485,6 +487,13 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     else:
         env["PSX_AA_MODE"] = cfg.get("antialiasing", "fxaa")
         env["PSX_TEXTURE_FILTER"] = "1" if cfg.get("texture_filtering", "bilinear") == "bilinear" else "0"
+    # Distant-texture detail (framework [video] texture_lod / anisotropic_filtering; GL renderer,
+    # presentation only): "mipmap" averages a texel box the size of the screen footprint,
+    # "Nx" adds up to N taps along the footprint's long axis. Classic and "off" keep the faithful path.
+    lod = cfg.get("texture_lod", "off") if mode != "classic" else "off"
+    lod = lod if lod in TEXTURE_LODS else "off"
+    env["PSX_TEXTURE_LOD"] = "0" if lod == "off" else "1"
+    env["PSX_ANISO"] = lod[:-1] if lod.endswith("x") else "1"
     return args, env, exe.parent
 
 
@@ -500,7 +509,8 @@ def cmd_launch(a) -> int:
     log = STATE / f"last_run_{a.game}.log"
     emit(f"Launching {GAMES[a.game]['title']} (profile {cfg['profile']}, {cfg['graphics_mode']}, "
          f"internal resolution {env['PSX_INTERNAL_RESOLUTION']}, AA {env['PSX_AA_MODE']}, "
-         f"texture filter {env['PSX_TEXTURE_FILTER']}, aspect {env['SHADOW_ASPECT']}, "
+         f"texture filter {env['PSX_TEXTURE_FILTER']}, texture LOD {env['PSX_TEXTURE_LOD']}"
+         f"/aniso {env['PSX_ANISO']}, aspect {env['SHADOW_ASPECT']}, "
          f"PGXP {env['SHADOW_PGXP']}, smooth motion {env['SHADOW_SMOOTH_MOTION']}, "
          f"draw distance {'far' if env['SHADOW_DRAW_DISTANCE'] == '1' else 'original'})")
     t0 = time.time()
@@ -543,13 +553,14 @@ def cmd_config(a) -> int:
                "aspect_ratio": {"4:3", "16:9"}, "pgxp": {"off", "on"},
                "smooth_motion": {"off", "on"}, "draw_distance": {"off", "on"},
                "fullscreen": {"off", "on"}, "right_stick_look": {"off", "on"},
-               "deadzone": set(DEADZONES), "rumble": set(RUMBLE_LEVELS)}
+               "deadzone": set(DEADZONES), "rumble": set(RUMBLE_LEVELS),
+               "texture_lod": set(TEXTURE_LODS)}
     if a.key not in allowed:
         return result({"ok": False, "errors": [f"unsupported key {a.key}"]}, 2)
     if allowed[a.key] and a.value not in allowed[a.key]:
         return result({"ok": False, "errors": [f"{a.key} must be one of {sorted(allowed[a.key])}"]}, 2)
-    if a.key == "internal_resolution" and not re.fullmatch(r"(native|\d{1,2}x|720p|1080p|1440p|4k)", a.value):
-        return result({"ok": False, "errors": ["internal_resolution: native, Nx, 720p, 1080p, 1440p or 4k"]}, 2)
+    if a.key == "internal_resolution" and not re.fullmatch(r"(native|\d{1,2}x|720p|1080p|1440p|4k|5k|8k)", a.value):
+        return result({"ok": False, "errors": ["internal_resolution: native, Nx, 720p, 1080p, 1440p, 4k, 5k or 8k"]}, 2)
     cfg[a.key] = a.value
     save_config(cfg)
     return result({"ok": True, a.key: a.value})

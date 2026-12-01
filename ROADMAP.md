@@ -58,8 +58,8 @@ Input: DualSense/Xbox/KBM, remap, dead zones, vibration, optional modern camera.
 Framework support checked 2026-11-30 at the pin:
 | # | Item | Framework | Our work |
 |---|---|---|---|
-| 5a | 8K internal resolution | `internal_resolution = "5k"/"8k"` supported | Launcher option + `shadow.py` validation; perf note |
-| 5b | Anisotropic filtering | `[video] texture_lod` + `anisotropic_filtering` 1..16 (`PSX_TEXTURE_LOD`, `PSX_ANISO`) | Launcher option; A/B screenshots; replays |
+| 5a | 8K internal resolution — **done 2026-11-30** | `internal_resolution = "5k"/"8k"` supported | Launcher option + `shadow.py` validation; perf note |
+| 5b | Anisotropic filtering — **done 2026-11-30** | `[video] texture_lod` + `anisotropic_filtering` 1..16 (`PSX_TEXTURE_LOD`, `PSX_ANISO`) | Launcher option; A/B screenshots; replays |
 | 5c | Master volume | `host_volume_set` (host-only), no env/config hook in our launch path | Set at startup from our injected code; launcher slider |
 | 5d | Stick sensitivity | Mouse sensitivity only | Scale stick axes in `pad_host.c`, launcher option (player input, like dead zone) |
 | 5e | Ultrawide 21:9 | `aspect_ratio` up to 32:9; culls are aspect-derived | Derived 21:9 config, verify culls, HUD corners, gates, replays |

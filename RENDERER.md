@@ -63,6 +63,8 @@ evidence: [docs/phase5/PGXP_TENCHU.md](docs/phase5/PGXP_TENCHU.md).
 | Reduce wobble / texture warp | PGXP hook flavour (`-DSHADOW_LEGACY_PGXP=ON`, default build) + `[video] geometry_correction`, `perspective_texturing`, `pgxp_cpu_mode` | None beyond validation; no AOT rebuild needed | **Implemented (experimental, off by default)** — see below |
 | Draw distance / fog | `[mod_immediate]` selector on the map distance tests + fog (DQB) pre-hook, package `shadow.draw-distance` | Per title RE | **T1 done** (opt-in, ~+27%); **T2 done** (story missions, ~+30%: draw-limit word raised inside the draw functions only) — [docs/phase5/DRAW_DISTANCE.md](docs/phase5/DRAW_DISTANCE.md) |
 | 60+ FPS | Framework Smooth motion (`PSX_FRAME_GEN`, render thread) + our three framework fixes | None per title | **Done (presentation, experimental)** — logic stays 30 Hz; [docs/phase5/SMOOTH_MOTION.md](docs/phase5/SMOOTH_MOTION.md) |
+| Distant textures (mipmaps + anisotropic) | Framework `texture_lod` / `anisotropic_filtering` via `PSX_TEXTURE_LOD` / `PSX_ANISO` (GL) | None | **Done (opt-in, 2026-11-30)** — launcher "Distant textures"; replays in sync with 16x |
+| 5K / 8K internal resolution | Framework presets `5k` / `8k` | None | **Done (options)**; 8K runs, full-speed frame rate unmeasured |
 | HUD corner anchoring | Wrap of the libgs sprite call (`hud_anchor.c`) | HUD caller addresses per title | **Done** (16:9) |
 
 ## Rules

@@ -639,7 +639,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     ImGui::SameLine(200);
     ImGui::TextDisabled("HD assets and modern lighting \xE2\x80\x94 planned (Phase 6).");
     ImGui::BeginDisabled(mode != "enhanced");
-    const char* res[] = {"2x", "3x", "4x", "720p", "1080p", "1440p", "4k"};
+    const char* res[] = {"2x", "3x", "4x", "720p", "1080p", "1440p", "4k", "5k", "8k"};
     std::string cur = cfg["internal_resolution"].s("2x");
     ImGui::SetNextItemWidth(160);
     if (ImGui::BeginCombo("Internal resolution", cur.c_str())) {
@@ -660,6 +660,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     };
     choice("Anti-aliasing", "antialiasing", "fxaa", {{"off", "Off"}, {"fxaa", "FXAA"}, {"fxaa_hq", "FXAA (high quality)"}});
     choice("Texture filtering", "texture_filtering", "bilinear", {{"nearest", "Nearest (original)"}, {"bilinear", "Bilinear (smooth)"}});
+    choice("Distant textures", "texture_lod", "off", {{"off", "Original"}, {"mipmap", "Mipmaps"}, {"4x", "Mipmaps + 4x anisotropic"}, {"8x", "Mipmaps + 8x anisotropic"}, {"16x", "Mipmaps + 16x anisotropic"}});
     choice("Aspect ratio", "aspect_ratio", "4:3", {{"4:3", "4:3 (original)"}, {"16:9", "16:9 widescreen (experimental)"}});
     choice("Anti-wobble (PGXP)", "pgxp", "off", {{"off", "Off (original)"}, {"on", "On (experimental)"}});
     choice("Smooth motion (60+ FPS)", "smooth_motion", "off", {{"off", "Off (original 30 FPS)"}, {"on", "On (experimental)"}});
@@ -670,7 +671,8 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     ImGui::TextDisabled("Widescreen widens the 3D view during missions; menus and movies stay 4:3.");
     ImGui::TextDisabled("Anti-wobble stops 3D polygons jittering and textures warping; it needs 2x or higher.");
     ImGui::TextDisabled("Smooth motion draws in-between frames up to your screen's refresh rate; game speed is unchanged.");
-    ImGui::TextDisabled("2x is recommended on laptop GPUs: above it, menus can drop below full speed and audio may crackle.");
+    ImGui::TextDisabled("Distant textures: mipmaps stop far floors and walls shimmering; anisotropic keeps them sharp at an angle.");
+    ImGui::TextDisabled("2x is recommended on laptop GPUs: above it, menus can drop below full speed and audio may crackle. 5K/8K are far more demanding still.");
     ImGui::Separator();
     ImGui::PushFont(f_.serif_b, 26.0f);
     ImGui::Text("Profiles");

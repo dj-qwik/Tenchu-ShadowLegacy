@@ -2,6 +2,19 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.14-dev] — 2026-11-30 — Distant textures, 5K/8K (Phase 5 completion 5a/5b)
+### Added
+- Launcher Settings → "Distant textures": Original / Mipmaps / Mipmaps + 4x, 8x or 16x
+  anisotropic (Enhanced only, off by default). Maps to the framework's `PSX_TEXTURE_LOD` /
+  `PSX_ANISO` (GL renderer, presentation only). `shadow.py config texture_lod`.
+- Internal resolution choices 5K and 8K (launcher and `shadow.py config internal_resolution`).
+### Verified
+- Replays in sync with 16x on (3/3, 0 RAM pages); frame-matched A/B changes only mid-distance
+  floor texels. 8K plays the T1 route without error; its full-speed frame rate is unmeasured.
+### Decisions
+- Maintainer (Phase 6 plan §8): finish Phase 5 first; AI texture upscaler allowed; RT skipped
+  unless a good method exists; FSR 1 instead of DLSS/FSR 2+; replacement models wanted.
+
 ## [0.6.0-dev] — 2026-11-30 — Phase 6 plan
 ### Added
 - `docs/phase6/REMASTERED_PLAN.md`: Remastered-mode plan from the bible's Phase 6 targets and a

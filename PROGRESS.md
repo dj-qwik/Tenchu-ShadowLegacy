@@ -52,6 +52,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | Draw distance "Far" — Tenchu 2 (story missions) | Done (opt-in) — draw limit word raised only inside the draw functions; ~+30% Training Course; off = bit-identical; player/camera unchanged in frame-matched A/B; speed unchanged (docs/phase5/DRAW_DISTANCE.md, KI-025) | A |
 | Button remapping (launcher Settings → Controls; controller + keyboard, both games) | Done — writes the runtime's input.ini / keybinds.ini at launch; unit tests 7/7; real key presses reach both games as the remapped buttons (docs/phase5/BUTTON_REMAPPING.md) | A (keyboard) / U (controller) |
 | Button remapping manual check | Pending — user (KI-026) | M |
+| Distant textures: mipmaps + up to 16x anisotropic (launcher Settings → Enhanced, off by default) | Done 2026-11-30 — framework texture_lod/anisotropic_filtering; replays in sync with 16x; A/B shows mid-distance floors only | A |
+| Internal resolution 5K / 8K options | Done 2026-11-30 — 8K starts and plays the T1 route without error; full-speed 8K not measured | A (runs) / U (speed) |
 | Stick dead zone + vibration strength (launcher Controls; settings.toml / SDL rumble wrap) | Done — verified with an SDL virtual test pad: dead zone 10%/20%/0% pass or hold an injected stick as expected; vibration scaled at the pad (docs/phase5/DEADZONE_RUMBLE.md) | A |
 
 ## Phase 4 — Fidelity (automated parts done; manual items open)
