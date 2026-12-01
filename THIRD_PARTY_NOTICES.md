@@ -41,6 +41,12 @@ Not covered by the MIT license. `menu_theme.mp3`: original composition by the ma
 generated with ElevenLabs Sound Effects on the maintainer's account, used under that account's
 ElevenLabs terms. The launcher runs silently without these files.
 
+**HD texture upscaler** (Phase 6 R4, not distributed): `tools/texture_upscale.py` (ours, MIT) runs
+Real-ESRGAN ncnn Vulkan (xinntao/Real-ESRGAN release v0.2.5.0, BSD-3-Clause, models included)
+from the player's own `local/tools/realesrgan/`, downloaded there with the maintainer's approval.
+Nothing of it is committed or shipped; texture packs it makes are derived from the player's
+disc and stay local.
+
 Reference-only, **no code used** (no license → all rights reserved):
 Fuuzetsu/tenchu-decomp, Heromachine/Tenchu-SA-Recomp.
 

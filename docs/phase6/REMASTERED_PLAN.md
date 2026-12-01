@@ -207,3 +207,19 @@ training, off vs on and per pass; debug views of depth/mask/crease and of the AO
   3x 16.0 W / 1.7 GHz. So on this laptop FSR's gain is ~19% less GPU power at the same frame
   rate; on a weaker GPU it is frame rate (not measured: no such GPU selectable here).
 - Replays, unit tests: TESTING.md. Comparison crops: `local/reports/r3/burst/sheet_*.png`.
+
+### R4 — HD texture pipeline (done 2026-12-01; details in [HD_TEXTURES.md](HD_TEXTURES.md))
+- The framework's DuckStation-compatible pack system works on both titles unchanged; the
+  launcher switches it per launch through the runtime's `mods/state.toml` (Settings → Remastered
+  effects → HD textures / Collect textures; game page → HD textures row, Open Pack, Upscale).
+- Local AI upscale (decision D2): Real-ESRGAN ncnn x4plus (BSD-3, downloaded with approval) in
+  `tools/texture_upscale.py` with wrap, bleed, binary alpha and grain restore.
+- Round trip verified in both games: T1 173 / T2 175 textures collected, upscaled 4x, 97-98% of
+  texture draws then use them. T1 replay in sync with 0 RAM pages; T2 routes cycle-identical
+  but 2 RAM pages differ (KI-027: the game's screen grab reads CPU-rasterised VRAM). Cost at
+  Level 1: render thread +11%, GPU +2 W, 60 fps unchanged.
+- Repo guard: `texture-packs/` paths and DuckStation texture names are blocked; `.gitignore`
+  covers packs and the upscaler anywhere.
+- Hash stability: the T2 Mission Editor route matched its textures from a pack collected in
+  the same session's routes; palette-cycled and animated textures were not specifically
+  checked (none flagged as unmatched; 2-3% of draws stay original).

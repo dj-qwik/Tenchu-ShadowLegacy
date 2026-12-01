@@ -157,6 +157,93 @@ def write_postfx_preset(passes: dict) -> Path | None:
     if not out.is_file() or out.read_text(encoding="utf-8") != text:
         out.write_text(text, encoding="utf-8", newline="\n")
     return out
+# HD texture packs (R4): the framework's DuckStation-compatible pack system (built-in package
+# psx.enhancement.hd-textures), switched per launch through the runtime's mods/state.toml. Packs
+# hold retail-derived images and stay local (local/ is ignored; check_repo_clean also blocks them).
+TEXTURE_PACKS = ROOT / "local" / "texture-packs"
+HD_PACKAGE, HD_FEATURE = "psx.enhancement.hd-textures", "hd-textures"
+REALESRGAN = ROOT / "local" / "tools" / "realesrgan" / "realesrgan-ncnn-vulkan.exe"
+
+
+def texture_pack_dir(game: str) -> Path:
+    return TEXTURE_PACKS / GAMES[game]["serial"]
+
+
+def hd_texture_mode(cfg: dict) -> tuple[bool, bool]:
+    """(show replacements, dump originals). Replacements are a Remastered effect; dumping (to
+    make a pack) works in Enhanced and Remastered. Classic never touches textures."""
+    mode = cfg.get("graphics_mode", "enhanced")
+    repl = mode == "remastered" and cfg.get("hd_textures", "off") == "on"
+    dump = mode != "classic" and cfg.get("texture_dump", "off") == "on"
+    return repl, dump
+
+
+def texture_status(game: str) -> dict:
+    """Counts for the launcher: collected originals, installed replacements, how many collected
+    ones have no replacement yet, and whether the local upscaler is present."""
+    pack = texture_pack_dir(game)
+    dumps = {p.relative_to(pack / "dumps") for p in (pack / "dumps").rglob("*.png")} if (pack / "dumps").is_dir() else set()
+    repl = {p.relative_to(pack / "replacements") for p in (pack / "replacements").rglob("*")
+            if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")} if (pack / "replacements").is_dir() else set()
+    return {"pack": winpath(pack), "dumps": len(dumps), "replacements": len(repl),
+            "new": len(dumps - repl), "upscaler": REALESRGAN.is_file()}
+
+
+def _toml_scalar(v) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int):
+        return str(v)
+    return json.dumps(str(v), ensure_ascii=False)   # JSON string escapes are valid TOML basic strings
+
+
+def apply_hd_textures(exe_dir: Path, game: str, cfg: dict) -> None:
+    """Enable/disable the HD texture feature in <exe_dir>/mods/state.toml for this launch, keeping
+    every other entry (the in-game Mods menu writes the same file)."""
+    import tomllib
+    repl, dump = hd_texture_mode(cfg)
+    path = exe_dir / "mods" / "state.toml"
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except (OSError, ValueError):
+        data = {}
+    feats = list(data.get("feature", []))
+    entry = next((f for f in feats if f.get("package_id") == HD_PACKAGE and f.get("id") == HD_FEATURE), None)
+    on = repl or dump
+    if not on and (entry is None or not entry.get("enabled")):
+        return
+    if on:
+        pack = texture_pack_dir(game)
+        for sub in ("replacements", "dumps"):
+            (pack / sub).mkdir(parents=True, exist_ok=True)
+        new = {"package_id": HD_PACKAGE, "id": HD_FEATURE, "enabled": True,
+               "values": {"replacements": "true" if repl else "false", "dump": "true" if dump else "false"},
+               "resources": {"pack": str(pack)}}
+        feats = [new if f is entry else f for f in feats] if entry is not None else feats + [new]
+    else:
+        entry["enabled"] = False
+    pkgs = list(data.get("package", []))
+    if not any(p.get("id") == HD_PACKAGE for p in pkgs):
+        pkgs.append({"id": HD_PACKAGE})
+    out = [f"format_version = {int(data.get('format_version', 2))}"]
+    for table in ("quick_mods", "sources"):
+        if data.get(table):
+            out += ["", f"[{table}]"] + [f"{_toml_scalar(k)} = {_toml_scalar(v)}" for k, v in data[table].items()]
+    for p in pkgs:
+        out += ["", "[[package]]"] + [f"{k} = {_toml_scalar(v)}" for k, v in p.items() if k != "values"]
+        if p.get("values"):
+            out += ["[package.values]"] + [f"{k} = {_toml_scalar(v)}" for k, v in p["values"].items()]
+    for f in feats:
+        out += ["", "[[feature]]"] + [f"{k} = {_toml_scalar(f[k])}" for k in ("package_id", "id", "enabled") if k in f]
+        for sub in ("values", "resources"):
+            if f.get(sub):
+                out += [f"[feature.{sub}]"] + [f"{k} = {_toml_scalar(v)}" for k, v in f[sub].items()]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".toml.shadow-tmp")
+    tmp.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+    os.replace(tmp, path)
+
+
 DEFAULT_CONFIG = {
     "version": 1,
     "bios": None,
@@ -171,6 +258,8 @@ DEFAULT_CONFIG = {
     "pgxp": "off",                   # Enhanced only: off | on (sub-pixel geometry, perspective textures)
     "smooth_motion": "off",          # Enhanced only: off | on (generated in-between frames, render thread)
     "draw_distance": "off",          # Enhanced only: off | on (farther map + fog; mod-immediate variant)
+    "hd_textures": "off",            # Remastered only: off | on (local pack, local/texture-packs/<serial>)
+    "texture_dump": "off",           # Enhanced/Remastered: off | on (collect originals while playing)
     "fullscreen": "on",              # on (borderless full screen, this run only) | off (window)
     "right_stick_look": "on",        # on: right stick = hold L1 + direction (look) | off: original map
     "deadzone": "10",                # stick dead zone, percent of travel (runtime default ~10%)
@@ -251,6 +340,7 @@ def game_state(cfg: dict, game: str) -> dict:
         "exe": winpath(exe),
         "saves": winpath(saves_dir(cfg, game)),
         "last_run": entry.get("last_run"),
+        "textures": texture_status(game),
     }
     st["ready"] = st["built"] and st["staged"] and bool(cfg.get("bios"))
     if not st["source_present"]:
@@ -583,6 +673,8 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     if "upscaling" in rp:
         env["PSX_INTERNAL_RESOLUTION"] = fsr_internal_resolution(rp["upscaling"])
     env["SHADOW_FSR"] = "1" if "upscaling" in rp else "0"
+    repl, dump = hd_texture_mode(cfg)   # applied via mods/state.toml (apply_hd_textures)
+    env["SHADOW_HD_TEXTURES"] = ",".join(x for x, on in (("replace", repl), ("dump", dump)) if on) or "off"
     # Smooth motion (docs/phase5/SMOOTH_MOTION.md): the games run their logic at 30 fps; the
     # renderer draws in-between frames from recorded data (no game code re-runs). Needs the
     # render thread. Classic always shows only the game's own frames.
@@ -673,6 +765,7 @@ def cmd_launch(a) -> int:
         return result({"ok": False, "errors": [f"not ready: missing {', '.join(missing)}"]}, 1)
     args, env, cwd = launch_args(cfg, a.game)
     apply_input_map(cwd, right_stick_mode(cfg) == "on", cfg)
+    apply_hd_textures(cwd, a.game, cfg)
     CRASHES.mkdir(parents=True, exist_ok=True)
     log = STATE / f"last_run_{a.game}.log"
     emit(f"Launching {GAMES[a.game]['title']} (profile {cfg['profile']}, {cfg['graphics_mode']}, "
@@ -713,6 +806,27 @@ def cmd_launch(a) -> int:
     return result(info, 0 if code == 0 else 1)
 
 
+def cmd_textures(a) -> int:
+    """HD texture packs (R4): status, or upscale the collected originals into the pack."""
+    if a.op == "status":
+        return result({"ok": True, **texture_status(a.game)})
+    if not REALESRGAN.is_file():
+        return result({"ok": False, "errors": [f"upscaler not installed ({winpath(REALESRGAN)}); "
+                                                "see docs/phase6/HD_TEXTURES.md"]}, 2)
+    st = texture_status(a.game)
+    if st["new"] == 0:
+        emit("No new collected textures to upscale.")
+        return result({"ok": True, **st})
+    emit(f"Upscaling {st['new']} collected textures with Real-ESRGAN (4x) ...")
+    cmd = [sys.executable, "-I", str(ROOT / "tools" / "texture_upscale.py"), a.game]
+    p = subprocess.run(cmd, capture_output=True, text=True, errors="replace")
+    for line in (p.stdout or "").splitlines():
+        emit(line)
+    return result({"ok": p.returncode == 0, **texture_status(a.game),
+                   **({} if p.returncode == 0 else {"errors": [(p.stdout or p.stderr or "")[-400:]]})},
+                  0 if p.returncode == 0 else 1)
+
+
 def cmd_config(a) -> int:
     cfg = load_config()
     if a.op == "get":
@@ -723,6 +837,7 @@ def cmd_config(a) -> int:
                "aspect_ratio": set(ASPECTS), "pgxp": {"off", "on"},
                "smooth_motion": {"off", "on"}, "draw_distance": {"off", "on"},
                "fullscreen": {"off", "on"}, "right_stick_look": set(RIGHT_STICK), "analog_move": {"off", "on"},
+               "hd_textures": {"off", "on"}, "texture_dump": {"off", "on"},
                "deadzone": set(DEADZONES), "rumble": set(RUMBLE_LEVELS),
                "texture_lod": set(TEXTURE_LODS), "stick_sensitivity": set(STICK_SENS),
                "volume": set(VOLUMES), "bloom": set(BLOOM_LEVELS),
@@ -837,6 +952,8 @@ def main() -> int:
     p.add_argument("device", nargs="?"); p.add_argument("button", nargs="?"); p.add_argument("source", nargs="?")
     p.set_defaults(fn=cmd_controls)
     sub.add_parser("diagnostics").set_defaults(fn=cmd_diagnostics)
+    p = sub.add_parser("textures"); p.add_argument("op", choices=["status", "upscale"])
+    p.add_argument("game", choices=GAMES); p.set_defaults(fn=cmd_textures)
     a = ap.parse_args()
     return a.fn(a)
 

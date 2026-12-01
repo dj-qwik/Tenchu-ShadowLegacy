@@ -84,6 +84,9 @@ saves/
 local/
 _upstream/
 .local-context/
+# HD texture packs (dumps and upscales of the game's art) and the local AI upscaler, anywhere
+texture-packs/
+realesrgan*/
 out/
 captures/
 traces/

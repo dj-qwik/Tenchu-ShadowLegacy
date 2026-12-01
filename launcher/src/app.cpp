@@ -600,6 +600,25 @@ void App::page_game(ImVec2 a, ImVec2 b) {
     row("Saves", true, g["saves"].s().c_str());
     ImGui::SameLine(w - 170);
     if (ImGui::Button("Open Folder", ImVec2(165, 0))) open_path(g["saves"].s());
+    {   // HD textures (Remastered R4): collected originals -> local AI upscale -> pack
+        const JVal& tx = g["textures"];
+        const int dumps = (int)tx["dumps"].num, repl = (int)tx["replacements"].num, fresh = (int)tx["new"].num;
+        char buf[200];
+        snprintf(buf, sizeof(buf), "%d collected, %d in your HD pack%s", dumps, repl,
+                 dumps == 0 ? " \xE2\x80\x94 turn on Collect textures in Settings, then play" : "");
+        row("HD textures", repl > 0, buf);
+        ImGui::SameLine(w - 345);
+        if (ImGui::Button("Open Pack", ImVec2(165, 0))) open_path(tx["pack"].s());
+        ImGui::SameLine(w - 170);
+        std::string label = fresh > 0 ? "Upscale " + std::to_string(fresh) + " new" : "Upscale";
+        if (ImGui::Button(label.c_str(), ImVec2(165, 0)) && !busy && fresh > 0 && tx["upscaler"].truthy())
+            start_task("Upscaling " + g["title"].s() + " textures", "textures upscale " + game_id_);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip(tx["upscaler"].truthy()
+                ? "AI-upscales (Real-ESRGAN, 4x, on your GPU) the textures collected while playing into your\n"
+                  "local HD pack. Shown in Remastered with HD textures on. Packs stay on this PC."
+                : "The Real-ESRGAN upscaler is not installed (see docs/phase6/HD_TEXTURES.md).");
+    }
     const JVal& lr = g["last_run"];
     if (lr.type == JVal::Obj) {
         char buf[200];
@@ -679,6 +698,8 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     choice("Sharpening", "sharpening", "low", {{"off", "Off"}, {"low", "Low"}, {"high", "High"}});
     choice("Upscaling", "upscaling", "off",
            {{"off", "Off"}, {"quality", "FSR Quality"}, {"performance", "FSR Performance"}});
+    choice("HD textures", "hd_textures", "off", {{"off", "Off"}, {"on", "On (your local pack)"}});
+    choice("Collect textures", "texture_dump", "off", {{"off", "Off"}, {"on", "On (while playing)"}});
     ImGui::TextDisabled("Ambient occlusion and depth fog turn on anti-wobble (PGXP) and its depth buffer.");
     ImGui::TextDisabled("FSR draws below your screen resolution (Quality 1/1.5, Performance 1/2) and\n"
                         "upscales: less GPU load. It replaces the Internal resolution setting.");

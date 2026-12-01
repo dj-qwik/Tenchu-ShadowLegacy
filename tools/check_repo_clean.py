@@ -26,7 +26,9 @@ BAD_NAME = re.compile(
     r"(\.(bin|cue|iso|img|chd|pbp|ecm|mdf|mds|ccd|sub|cso|rom|mcd|mcr|gme|srm|sav|state|vol|tim|tmd|vab|str|xa|exe|dll|pem|key|pfx|p12|env)$)"
     r"|(^|/)(scph[^/]*|SLUS_[^/]*|SLPS_[^/]*|SCUS_[^/]*|SLES_[^/]*)$"
     r"|(^|/)(generated|disc|discs|bios|saves|local|_upstream)/"
-    r"|_full_\d+\.c$|_dispatch\.c$|_decls\.h$",
+    r"|_full_\d+\.c$|_dispatch\.c$|_decls\.h$"
+    # HD texture packs (Phase 6 R4): dumps and upscales are derived from the game's own art.
+    r"|(^|/)texture-packs/|(^|/)(texupload|vram-write|texture-P\d|texpage)-[^/]*\.(png|jpe?g|webp|dds|bmp)$",
     re.I,
 )
 SECRET = re.compile(rb"(ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16})")

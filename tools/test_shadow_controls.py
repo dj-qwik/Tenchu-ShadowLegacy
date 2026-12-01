@@ -3,6 +3,7 @@
 Run: C:\\msys64\\mingw64\\bin\\python3.exe -I tools\\test_shadow_controls.py
 """
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -287,6 +288,46 @@ class Controls(unittest.TestCase):
         finally:
             if old is None: os.environ.pop("SHADOW_DISPLAY_LINES", None)
             else: os.environ["SHADOW_DISPLAY_LINES"] = old
+
+    def test_hd_textures_state(self):
+        import tomllib
+        exe_dir = Path(tempfile.mkdtemp())
+        (exe_dir / "mods").mkdir()
+        # The runtime's own entries (written by its in-game Mods menu) must survive.
+        (exe_dir / "mods" / "state.toml").write_text(
+            'format_version = 2\n\n[[package]]\nid = "psx.enhancement.pgxp"\n\n[[feature]]\n'
+            'package_id = "psx.enhancement.pgxp"\nid = "pgxp"\nenabled = true\n[feature.values]\nmode = "on"\n',
+            encoding="utf-8")
+        old = shadow.TEXTURE_PACKS
+        shadow.TEXTURE_PACKS = exe_dir / "packs"
+        try:
+            base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin")
+            def state():
+                return tomllib.loads((exe_dir / "mods" / "state.toml").read_text(encoding="utf-8"))
+            def hd(st):
+                return next((f for f in st.get("feature", []) if f["package_id"] == shadow.HD_PACKAGE), None)
+            shadow.apply_hd_textures(exe_dir, "tenchu1", dict(base, graphics_mode="enhanced", hd_textures="on"))
+            self.assertIsNone(hd(state()))                                    # Enhanced: no replacements
+            shadow.apply_hd_textures(exe_dir, "tenchu1", dict(base, graphics_mode="remastered", hd_textures="on"))
+            f = hd(state())
+            self.assertEqual((f["enabled"], f["values"]["replacements"], f["values"]["dump"]), (True, "true", "false"))
+            self.assertTrue(f["resources"]["pack"].endswith("SLUS-00706"))
+            self.assertTrue((exe_dir / "packs" / "SLUS-00706" / "replacements").is_dir())
+            pg = next(x for x in state()["feature"] if x["package_id"] == "psx.enhancement.pgxp")
+            self.assertEqual((pg["enabled"], pg["values"]["mode"]), (True, "on"))   # untouched
+            shadow.apply_hd_textures(exe_dir, "tenchu1", dict(base, graphics_mode="enhanced", texture_dump="on"))
+            f = hd(state())
+            self.assertEqual((f["values"]["replacements"], f["values"]["dump"]), ("false", "true"))
+            shadow.apply_hd_textures(exe_dir, "tenchu1", dict(base, graphics_mode="classic", texture_dump="on",
+                                                               hd_textures="on"))
+            self.assertFalse(hd(state())["enabled"])                          # Classic: switched off
+            _, env, _ = shadow.launch_args(dict(base, graphics_mode="remastered", hd_textures="on",
+                                                texture_dump="on"), "tenchu2")
+            self.assertEqual(env["SHADOW_HD_TEXTURES"], "replace,dump")
+            self.assertEqual(shadow.texture_status("tenchu1")["dumps"], 0)
+        finally:
+            shadow.TEXTURE_PACKS = old
+            shutil.rmtree(exe_dir, ignore_errors=True)
 
     def test_display_sync(self):
         base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin", graphics_mode="remastered")

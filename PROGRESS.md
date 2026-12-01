@@ -43,6 +43,11 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
     effects, then switch each off and on (Ambient occlusion, Depth fog, Tone mapping, Sharpening).
     Then try Upscaling "FSR Quality" and "FSR Performance": the picture should stay sharp with no
     halos or shimmer on edges and the HUD. Report what looks better or worse than Enhanced.
+16. HD textures (R4): packs for Tenchu 1 Level 1 and the Tenchu 2 Training Course / Mission
+    Editor are already made on this PC. Settings → Remastered → "HD textures: On", play those
+    areas and compare with it Off. For other levels: "Collect textures: On", play, exit, then
+    the game page's "Upscale" button. Report textures that look worse (too smooth, wrong
+    colours, seams) and anything odd in Tenchu 2 screen transitions (KI-027).
 
 ## Phase 6 — Remastered mode (planning, 2026-11-30)
 | Item | Status | Level |
@@ -52,7 +57,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | R1 120+ FPS (Smooth motion fills the display; "Display sync" option incl. G-Sync/FreeSync) | Done 2026-12-01 — 138 frames/s on the 165 Hz laptop panel, 120 at 144 Hz, 101 at 120 Hz (docs/phase6/REMASTERED_PLAN.md §9) | A |
 | R2 post passes: ambient occlusion, depth fog, filmic tone mapping, sharpening (Remastered switches) | Done 2026-12-01 — composed-frame A/B in both games; AO/fog use the PGXP depth buffer (docs/phase6/REMASTERED_PLAN.md §9) | A |
 | R3 FSR 1 upscaling (Remastered "Upscaling": Off / FSR Quality / FSR Performance) | Done 2026-12-01 — own EASU + RCAS passes, live source grid via `fsr_grid.c`; closer to a full-resolution render than a plain scale-up in T1 (+0.5 to +1.6 dB), ~19% less GPU power than 5x at the same frame rate (docs/phase6/REMASTERED_PLAN.md §9) | A |
-| R4–R6 | Not started (next: R4 HD texture pipeline) | U |
+| R4 HD texture pipeline (collect → local Real-ESRGAN upscale → pack; launcher switches and game-page row) | Done 2026-12-01 — both games round-trip (T1 173 / T2 175 textures, 97-98% of texture draws replaced); T1 replay exact; T2 cycle-exact but 2 RAM pages differ (KI-027) (docs/phase6/HD_TEXTURES.md) | A |
+| R5–R6 | Not started (next: R5 research spikes: models, water, weather, lighting) | U |
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |

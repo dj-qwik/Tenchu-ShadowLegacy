@@ -2,6 +2,24 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.6.6-dev] — 2026-12-01 — Phase 6 R4: HD textures
+### Added
+- Remastered effects → **HD textures** (show your local pack) and **Collect textures** (save the
+  game's original textures while playing). The launcher switches the framework's
+  DuckStation-compatible pack system through the runtime's `mods/state.toml`, keeping its other
+  entries. Packs live in `local/texture-packs/<serial>/` and never enter git.
+- Game page row "HD textures": collected / in-pack counts, Open Pack, Upscale N new
+  (`shadow.py textures status|upscale <game>`).
+- `tools/texture_upscale.py`: 4x AI upscale with the local Real-ESRGAN tool (x4plus), seamless
+  wrap, halo-free transparency, crisp alpha, and grain restore for textures the AI smooths away.
+- Repo guard blocks `texture-packs/` paths and DuckStation texture names.
+### Verified
+- Round trip in both games (T1 173, T2 175 textures; 97-98% of texture draws replaced);
+  Tenchu 1 replay exact; 60 fps with ~11% more render-thread time.
+### Known
+- KI-027: in Tenchu 2 the pack leaves 2 RAM pages different at the end of a route (cycle-exact;
+  the game's screen grab). Look in play pending (M).
+
 ## [0.6.5-dev] — 2026-12-01 — Phase 6 R3: FSR 1 upscaling
 ### Added
 - Remastered effects → Upscaling: Off (default) / FSR Quality (display ÷ 1.5) / FSR Performance
