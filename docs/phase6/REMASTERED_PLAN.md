@@ -169,3 +169,41 @@ Findings that shaped it:
 Verification: composed frames (`present_shot`) from quick-start points T1 m1/m4/m8 and T2
 training, off vs on and per pass; debug views of depth/mask/crease and of the AO factor;
 `local/reports/r2/`. Performance and replays: TESTING.md.
+
+### R3 — FSR 1 upscaling (done 2026-12-01)
+- Launcher Remastered effects → **Upscaling**: Off (default) / FSR Quality / FSR Performance. The
+  internal resolution becomes the integer scale of the 240-line picture nearest to display ÷ 1.5
+  (Quality) or ÷ 2 (Performance), rounding down at a tie (`fsr_internal_resolution` in
+  `tools/shadow.py`; the 1200-line laptop panel gives 3x = 720 lines and 2x = 480). It replaces
+  the Internal resolution setting while on.
+- Passes (our own GLSL, MIT; written from AMD's published FSR 1 algorithm, no AMD code — the plan
+  said to vendor AMD's MIT shaders; writing them avoided a download and a second licence, same
+  algorithm): `fsr_easu` first in the chain (12-tap edge-directed Lanczos-2-like kernel, clamped to
+  the 2x2 neighbourhood), `fsr_rcas` after tone mapping (5-tap robust sharpening, 1 stop).
+- The framework runs post passes on the window-sized image, after it has already scaled the
+  game's picture up (bilinear with AA on). EASU needs the original pixels, so
+  `patches/common/fsr_grid.c` wraps the present calls (`--wrap=gl_renderer_present_vram`,
+  `_present_wide_fbo`, `gl_renderer_present`) and sets the live uniform `u_grid` = displayed
+  native size × internal scale (wide width for native-wide frames; 0 for 24-bit movie frames,
+  which the pass copies). The scale-up maps the window edges to the first and last pixel centres,
+  so pixel i is read back at uv i / (grid − 1). No guest state is touched.
+- Measured at a 1440×1080 window (content-matched frames from 24-frame bursts, because the
+  debug server has no pause: each variant's frame paired with the 5x frame it matches best;
+  PSNR against 5x, the full-resolution reference; "detail" = mean neighbour difference):
+
+  | Scene | Plain 3x | 3x + EASU | 3x + FSR | Plain 2x | 2x + FSR Perf. |
+  |---|---|---|---|---|---|
+  | T1 m1 | 35.50 dB | 37.05 | 36.81 | 33.03 | 33.81 |
+  | T1 m4 | 31.88 | 33.11 | 32.82 | 28.44 | 29.44 |
+  | T1 m8 | 33.59 | 34.73 | 34.46 | 30.62 | 31.08 |
+  | T2 training | 34.45 | — | 34.09 | — | — |
+
+  RCAS at 0.25 stops (near AMD's maximum) pushed detail to 1.5x the reference and lost PSNR; at
+  1 stop detail is 7-11% above the reference. Tenchu 2's heavy dithering makes FSR score
+  slightly below the plain scale-up there while looking crisper; no artifacts seen.
+- Performance (T1 m4, Smooth motion on, 15 s each, NVIDIA counters): presents/s identical in
+  every mode (~91 in this windowed test; GPU ~27% busy, so not GPU-bound on the RTX 4050).
+  GPU power / clock: 5x 22.5-22.9 W / 2.2-2.3 GHz; FSR Quality (3x) 18.4-18.7 W / 1.8 GHz; plain
+  3x 16.0 W / 1.7 GHz. So on this laptop FSR's gain is ~19% less GPU power at the same frame
+  rate; on a weaker GPU it is frame rate (not measured: no such GPU selectable here).
+- Replays, unit tests: TESTING.md. Comparison crops: `local/reports/r3/burst/sheet_*.png`.

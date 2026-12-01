@@ -2,6 +2,20 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.6.5-dev] — 2026-12-01 — Phase 6 R3: FSR 1 upscaling
+### Added
+- Remastered effects → Upscaling: Off (default) / FSR Quality (display ÷ 1.5) / FSR Performance
+  (display ÷ 2). The game draws at the matching internal resolution (from the display height) and
+  our own implementations of FSR 1's EASU upscaler and RCAS sharpener restore it to full size
+  (`patches/common/postfx/fsr_easu.glsl`, `fsr_rcas.glsl`; no AMD code).
+- `patches/common/fsr_grid.c`: link-time wraps of the three present calls give the pass the real
+  picture size per frame (`u_grid`); movies pass through unchanged. Inert unless `SHADOW_FSR=1`.
+### Verified
+- Content-matched composed frames at a 1440×1080 window vs a 5x render: T1 missions 1/4/8 EASU
+  +1.1 to +1.6 dB over a plain 3x scale-up, full FSR +0.9 to +1.3 dB; Performance +0.5 to +1.0 dB
+  over plain 2x; T2 Training Course about equal (−0.4 dB), crisper. Same frame rate as 5x with
+  ~19% less GPU power. Replays and unit tests: TESTING.md. Look on screen pending (M).
+
 ## [0.6.4-dev] — 2026-12-01 — Phase 6 R2: post-processing set
 ### Added
 - Remastered effects: Ambient occlusion (on), Depth fog "Night mist" (off), Tone mapping "Filmic"

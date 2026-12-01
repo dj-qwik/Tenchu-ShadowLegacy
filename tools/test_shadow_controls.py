@@ -2,6 +2,7 @@
 
 Run: C:\\msys64\\mingw64\\bin\\python3.exe -I tools\\test_shadow_controls.py
 """
+import os
 import sys
 import tempfile
 import unittest
@@ -258,6 +259,34 @@ class Controls(unittest.TestCase):
         self.assertEqual(env["SHADOW_PGXP"], "off")
         _, env, _ = shadow.launch_args(dict(base, graphics_mode="classic", bloom="high"), "tenchu2")
         self.assertNotIn("PSX_BLOOM", env); self.assertNotIn("PSX_POST_SHADER", env)
+
+    def test_fsr_upscaling(self):
+        base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin", graphics_mode="remastered", internal_resolution="4x")
+        old = os.environ.get("SHADOW_DISPLAY_LINES")
+        try:
+            os.environ["SHADOW_DISPLAY_LINES"] = "1200"
+            _, env, _ = shadow.launch_args(dict(base), "tenchu1")
+            self.assertEqual((env["PSX_INTERNAL_RESOLUTION"], env["SHADOW_FSR"]), ("4x", "0"))   # off: unchanged
+            _, env, _ = shadow.launch_args(dict(base, upscaling="quality"), "tenchu1")
+            self.assertEqual((env["PSX_INTERNAL_RESOLUTION"], env["SHADOW_FSR"]), ("3x", "1"))   # 1200/1.5 -> 720
+            pfx = Path(env["PSX_POST_SHADER"]).read_text(encoding="utf-8")
+            self.assertTrue(pfx.index("pass fsr_easu") < pfx.index("pass ssao") < pfx.index("pass tonemap")
+                            < pfx.index("pass fsr_rcas") < pfx.index("pass sharpen"))
+            self.assertIn("uniform u_grid 0 0", pfx); self.assertIn(f"uniform u_stops {shadow.FSR_RCAS_STOPS}", pfx)
+            _, env, _ = shadow.launch_args(dict(base, upscaling="performance"), "tenchu2")
+            self.assertEqual(env["PSX_INTERNAL_RESOLUTION"], "2x")                               # 1200/2 -> 480
+            os.environ["SHADOW_DISPLAY_LINES"] = "2160"
+            self.assertEqual((shadow.fsr_internal_resolution("quality"),
+                              shadow.fsr_internal_resolution("performance")), ("6x", "4x"))
+            os.environ["SHADOW_DISPLAY_LINES"] = "300"
+            self.assertEqual(shadow.fsr_internal_resolution("performance"), "1x")                # never below 1x
+            _, env, _ = shadow.launch_args(dict(base, upscaling="quality", graphics_mode="enhanced"), "tenchu1")
+            self.assertEqual((env["PSX_INTERNAL_RESOLUTION"], env["SHADOW_FSR"]), ("4x", "0"))   # Remastered only
+            _, env, _ = shadow.launch_args(dict(base, upscaling="bogus"), "tenchu1")
+            self.assertEqual(env["SHADOW_FSR"], "0")
+        finally:
+            if old is None: os.environ.pop("SHADOW_DISPLAY_LINES", None)
+            else: os.environ["SHADOW_DISPLAY_LINES"] = old
 
     def test_display_sync(self):
         base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin", graphics_mode="remastered")

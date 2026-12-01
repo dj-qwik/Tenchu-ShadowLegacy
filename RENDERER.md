@@ -1,14 +1,15 @@
 # Renderer
 
 Status: Classic and Enhanced presets implemented (2026-11-29); 16:9 widescreen implemented
-(experimental, opt-in); PGXP anti-wobble implemented (experimental, opt-in); Smooth motion 60+ FPS presentation implemented (experimental, opt-in); Remastered is planned. PSXRecomp's OpenGL renderer is the baseline; Vulkan is experimental.
+(experimental, opt-in); PGXP anti-wobble implemented (experimental, opt-in); Smooth motion 60+ FPS presentation implemented (experimental, opt-in); Remastered in progress
+(Phase 6: bloom, post passes and FSR 1 upscaling done 2026-12-01; HD textures next). PSXRecomp's OpenGL renderer is the baseline; Vulkan is experimental.
 
 ## Presets (launcher → `tools/shadow.py launch_args`, applied as runtime env overrides)
 | Mode | Internal resolution | Anti-aliasing | Textures | Status |
 |---|---|---|---|---|
 | Classic | native (`PSX_INTERNAL_RESOLUTION=native`) | off (`PSX_AA_MODE=off`) | nearest (`PSX_TEXTURE_FILTER=0`) | Implemented, verified (log shows Native 1x) |
 | Enhanced | config `internal_resolution` (default 2x) | config `antialiasing`: off / fxaa (default) / fxaa_hq | config `texture_filtering`: nearest / bilinear (default) | Implemented; T1 Level 1 at 2x+FXAA+bilinear: 16.68 ms frames, same as baseline |
-| Remastered | — | — | — | Planned (Phase 6) |
+| Remastered | as Enhanced; with Upscaling FSR, display ÷ 1.5 or ÷ 2 (`fsr_internal_resolution`) | as Enhanced | as Enhanced | Enhanced + bloom, AO, depth fog, filmic tone mapping, sharpening, FSR 1 (`PSX_POST_SHADER` chain from `remastered_passes`); details and measurements in docs/phase6/REMASTERED_PLAN.md §9 |
 
 Measured on the reference laptop (RTX 4050, T1 Level 1, 2x): FXAA + bilinear cost nothing
 measurable (frame 16.682 ms both; GPU scene ≈15.4 ms both — the GL timer includes pacing waits,

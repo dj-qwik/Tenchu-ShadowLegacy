@@ -31,7 +31,9 @@ replaced without code changes.
 **Remastered post passes** (`patches/common/postfx/*.glsl`): our own code (MIT). The tone-mapping
 curve is the published ACES filmic fit by Krzysztof Narkowicz (a formula, used with credit); the
 sharpening pass is our own implementation of the published contrast-adaptive sharpening idea
-(AMD FidelityFX CAS); no AMD source code is included.
+(AMD FidelityFX CAS); no AMD source code is included. The FSR upscaling passes (`fsr_easu.glsl`,
+`fsr_rcas.glsl`) are our own implementations of the published algorithms of AMD FidelityFX Super
+Resolution 1 (EASU and RCAS; AMD's reference code is MIT-licensed, but none of it is included).
 
 **Launcher audio** (`launcher/audio/`), committed at the maintainer's direction on 2026-12-01.
 Not covered by the MIT license. `menu_theme.mp3`: original composition by the maintainer

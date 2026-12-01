@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import math
 import os
 import re
 import shutil
@@ -77,11 +78,47 @@ POSTFX_OPTIONS = {
                                       "u_color": "0.10 0.12 0.18"}},
     "tone_mapping": {"off": None, "on": {"u_exposure": "1.1", "u_saturation": "1.06"}},
     "sharpening": {"off": None, "low": {"u_sharp": "0.3"}, "high": {"u_sharp": "1.0"}},
+    # FSR 1 (R3): render below the display and upscale (fsr_easu) + sharpen (fsr_rcas). u_grid is
+    # replaced live by patches/common/fsr_grid.c with the real source size.
+    "upscaling": {"off": None, "quality": {"u_grid": "0 0"}, "performance": {"u_grid": "0 0"}},
 }
-POSTFX_DEFAULTS = {"ambient_occlusion": "on", "depth_fog": "off", "tone_mapping": "on", "sharpening": "low"}
-# chain order and per-pass inputs (sampler -> framework input; "src" is the running image)
-POSTFX_PASSES = [("ambient_occlusion", "ssao", ("depth", "mask")), ("depth_fog", "fog", ("depth", "mask")),
-                 ("tone_mapping", "tonemap", ()), ("sharpening", "sharpen", ())]
+POSTFX_DEFAULTS = {"ambient_occlusion": "on", "depth_fog": "off", "tone_mapping": "on", "sharpening": "low",
+                   "upscaling": "off"}
+# FSR 1 scale factors (display lines / rendered lines, AMD's preset names).
+UPSCALING_RATIO = {"quality": 1.5, "performance": 2.0}
+# RCAS sharpness in stops (0 = strongest). 1.0 measured closest to a full-resolution render while
+# still crisper than it (R3, docs/phase6/REMASTERED_PLAN.md); 0.25 over-sharpened.
+FSR_RCAS_STOPS = "1.0"
+# chain order and per-pass inputs (sampler -> framework input; "src" is the running image).
+# Upscaling runs first so every later pass works on the full-size picture.
+POSTFX_PASSES = [("upscaling", "fsr_easu", ()),
+                 ("ambient_occlusion", "ssao", ("depth", "mask")), ("depth_fog", "fog", ("depth", "mask")),
+                 ("tone_mapping", "tonemap", ()), ("upscaling", "fsr_rcas", ()), ("sharpening", "sharpen", ())]
+
+
+def display_lines() -> int:
+    """Height of the primary display in physical pixels (SHADOW_DISPLAY_LINES overrides; tests)."""
+    v = os.environ.get("SHADOW_DISPLAY_LINES", "")
+    if v.isdigit() and int(v) > 0:
+        return int(v)
+    try:
+        import ctypes
+        dm = ctypes.create_string_buffer(220)            # DEVMODEW; dmSize at 68, dmPelsHeight at 176
+        ctypes.memmove(ctypes.addressof(dm) + 68, ctypes.byref(ctypes.c_ushort(220)), 2)
+        if ctypes.windll.user32.EnumDisplaySettingsW(None, -1, dm):   # ENUM_CURRENT_SETTINGS
+            h = int.from_bytes(dm.raw[176:180], "little")
+            if h > 0:
+                return h
+    except Exception:
+        pass
+    return 1080
+
+
+def fsr_internal_resolution(level: str) -> str:
+    """Internal resolution FSR renders at: the integer scale of the 240-line picture nearest to
+    display / ratio, rounding down at a tie (1200 lines: quality 3x = 720, performance 2x = 480)."""
+    target = display_lines() / UPSCALING_RATIO[level]
+    return f"{max(1, math.ceil(target / 240 - 0.5))}x"
 POSTFX_SRC = ROOT / "patches" / "common" / "postfx"
 POSTFX_OUT = ROOT / "local" / "postfx"
 
@@ -113,7 +150,8 @@ def write_postfx_preset(passes: dict) -> Path | None:
         shutil.copyfile(POSTFX_SRC / f"{name}.glsl", POSTFX_OUT / f"{name}.glsl")
         lines += [f"pass {name}", f"  shader {name}.glsl", f"  input u_src {'source' if i == 0 else 'previous'}"]
         lines += [f"  input u_{x} {x}" for x in ins]
-        lines += [f"  uniform {u} {v}" for u, v in POSTFX_OPTIONS[key][passes[key]].items()]
+        uni = {"u_stops": FSR_RCAS_STOPS} if name == "fsr_rcas" else POSTFX_OPTIONS[key][passes[key]]
+        lines += [f"  uniform {u} {v}" for u, v in uni.items()]
     out = POSTFX_OUT / "remastered.pfx"
     text = "\n".join(lines) + "\n"
     if not out.is_file() or out.read_text(encoding="utf-8") != text:
@@ -540,6 +578,11 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     env["SHADOW_ASPECT"] = aspect if toml.name != "game.toml" else "4:3"   # informational (logs/tests)
     env["SHADOW_PGXP"] = "on" if pgxp else "off"                           # informational
     env["PSX_INTERNAL_RESOLUTION"] = GRAPHICS_MODES.get(mode) or cfg.get("internal_resolution", "2x")
+    # FSR 1 upscaling (Remastered R3): the upscaler picks the internal resolution from the
+    # display height; fsr_grid.c (SHADOW_FSR) feeds the pass the real picture size.
+    if "upscaling" in rp:
+        env["PSX_INTERNAL_RESOLUTION"] = fsr_internal_resolution(rp["upscaling"])
+    env["SHADOW_FSR"] = "1" if "upscaling" in rp else "0"
     # Smooth motion (docs/phase5/SMOOTH_MOTION.md): the games run their logic at 30 fps; the
     # renderer draws in-between frames from recorded data (no game code re-runs). Needs the
     # render thread. Classic always shows only the game's own frames.

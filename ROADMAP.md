@@ -71,7 +71,7 @@ Then the Phase 5 manual checks (PROGRESS "Waiting on the user").
 HD texture/model replacement system, lighting/shadows/AO, fog/particles/weather, water,
 bloom/tone mapping, optional RT and upscalers, high refresh rate.
 Plan (2026-11-30): [docs/phase6/REMASTERED_PLAN.md](docs/phase6/REMASTERED_PLAN.md). Milestones
-R0 preset (**done 2026-12-01**) · R1 120+ FPS (**done 2026-12-01**) · R2 post passes (**done 2026-12-01**) (tone map, sharpen, SSAO, depth fog) · R3 FSR 1 ·
+R0 preset (**done 2026-12-01**) · R1 120+ FPS (**done 2026-12-01**) · R2 post passes (**done 2026-12-01**) (tone map, sharpen, SSAO, depth fog) · R3 FSR 1 (**done 2026-12-01**) ·
 R4 HD texture pipeline · R5 research spikes (models, water, weather, lighting) · R6 follow-ups.
 Acceptance: every feature opt-in and presentation-only (replays bit-identical), perf budget met,
 no retail-derived assets in git, plus Phase 4 manual play done and M checks per feature.
@@ -95,6 +95,7 @@ Mod manager, packaging (no retail data), updates & rollback, comprehensive QA.
 
 | 2026-11-30 | Bible §5 "optional ray tracing" | Not planned unless a sound method appears | PS1 primitive stream has no scene geometry, materials or lights; maintainer: skip if no good way. |
 | 2026-11-30 | Bible §5 "DLSS, FSR or other upscaling" | FSR 1 (spatial) only | Temporal upscalers need motion vectors; DLSS needs NVIDIA's proprietary SDK. Maintainer accepted. |
+| 2026-12-01 | Our plan R3 "AMD FidelityFX FSR 1 shaders" | Own GLSL implementation of the published EASU/RCAS algorithms, fed the source size by link-time present wraps (`fsr_grid.c`) | No download or extra licence; the framework's post chain only sees the window-sized image, so the pass needs the real grid either way. Same algorithm and presets. |
 
 ## Risks
 - **Disk space**: ~23 GB free; upstream caps local generated output at 20 GiB per title. Monitor

@@ -37,6 +37,13 @@ function(shadow_legacy_apply_patches)
                         "-Wl,--wrap=SDL_GetGamepadAxis")
     message(STATUS "shadow-legacy: + pad_host.c (--wrap=SDL_RumbleGamepad, SDL_Init, SDL_GetGamepadAxis)")
   endif()
+  # FSR 1 upscaling source grid (fsr_grid.c; Remastered R3, inert unless SHADOW_FSR=1).
+  if(NOT SHADOW_LEGACY_NO_FSR_GRID)
+    target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/fsr_grid.c")
+    target_link_options(psx-runtime PRIVATE "-Wl,--wrap=gl_renderer_present_vram"
+                        "-Wl,--wrap=gl_renderer_present_wide_fbo" "-Wl,--wrap=gl_renderer_present")
+    message(STATUS "shadow-legacy: + fsr_grid.c (--wrap=gl_renderer_present_vram, _wide_fbo, gl_renderer_present)")
+  endif()
   # Smooth motion stale display-buffer fix (patched copy of one framework source, build tree only).
   if(NOT SHADOW_LEGACY_NO_FG_PATCH)
     include("${SHADOW_LEGACY_PATCH_DIR}/fg_buffer_patch.cmake")

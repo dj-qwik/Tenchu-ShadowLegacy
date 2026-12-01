@@ -39,6 +39,10 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 14. Optional, only with a 21:9 screen (the maintainer has none, 2026-12-01): try Aspect ratio
     "21:9 ultrawide" in a mission in each game. Until then 21:9 rests on the automated checks
     and stays labelled experimental.
+15. Remastered look (R2/R3): Settings → Remastered, play a mission in each game with the default
+    effects, then switch each off and on (Ambient occlusion, Depth fog, Tone mapping, Sharpening).
+    Then try Upscaling "FSR Quality" and "FSR Performance": the picture should stay sharp with no
+    halos or shimmer on edges and the HUD. Report what looks better or worse than Enhanced.
 
 ## Phase 6 — Remastered mode (planning, 2026-11-30)
 | Item | Status | Level |
@@ -47,7 +51,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | R0 Remastered preset (launcher mode, bloom Off/Low/Medium/High, diagnostics) | Done 2026-12-01 — bloom passes confirmed on composed frames; Classic/Enhanced unchanged (docs/phase6/REMASTERED_PLAN.md §9) | A |
 | R1 120+ FPS (Smooth motion fills the display; "Display sync" option incl. G-Sync/FreeSync) | Done 2026-12-01 — 138 frames/s on the 165 Hz laptop panel, 120 at 144 Hz, 101 at 120 Hz (docs/phase6/REMASTERED_PLAN.md §9) | A |
 | R2 post passes: ambient occlusion, depth fog, filmic tone mapping, sharpening (Remastered switches) | Done 2026-12-01 — composed-frame A/B in both games; AO/fog use the PGXP depth buffer (docs/phase6/REMASTERED_PLAN.md §9) | A |
-| R3–R6 | Not started (next: R3 FSR 1 upscaling) | U |
+| R3 FSR 1 upscaling (Remastered "Upscaling": Off / FSR Quality / FSR Performance) | Done 2026-12-01 — own EASU + RCAS passes, live source grid via `fsr_grid.c`; closer to a full-resolution render than a plain scale-up in T1 (+0.5 to +1.6 dB), ~19% less GPU power than 5x at the same frame rate (docs/phase6/REMASTERED_PLAN.md §9) | A |
+| R4–R6 | Not started (next: R4 HD texture pipeline) | U |
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |
