@@ -16,6 +16,7 @@
 
 #include <SDL.h>
 
+#include "audio.h"
 #include "imgui.h"
 #include "imgui_internal.h"  // ImTextCharFromUtf8
 
@@ -123,6 +124,7 @@ void App::action_import_bios() {
 }
 
 void App::action_play(const std::string& g) {
+    audio::stop_music(800);   // the menu music plays until a game is started
     start_task("Playing " + game(g)["title"].s(), "launch " + g + " --wait");
     play_task_ = true;   // its log stays hidden; shown only if the launch or the game fails
 }
@@ -332,7 +334,7 @@ void App::nav(ImDrawList* dl) {
         ImGui::PopID();
         if (clicked) {
             if (it.page < 0) quit_ = true;
-            else set_page((Page)it.page);
+            else { audio::click(); set_page((Page)it.page); }   // main-menu clicks only
         }
         if (active) brush_stroke(dl, P(18, y - 2), P(308, y + 52), 3.0f + i);
         ImU32 col = active ? IM_COL32(255, 248, 240, 255) : hov ? IM_COL32(255, 248, 240, 255) : IM_COL32(226, 220, 210, 235);
@@ -389,6 +391,7 @@ void App::frame(float t) {
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImVec2 vo = vp->Pos, vs = vp->Size;
     s_ = std::min(vs.x / kRefW, vs.y / kRefH);
+    audio::set_volume(std::atoi(status_["config"]["volume"].s("100").c_str()));   // Master volume
     o_ = ImVec2(vo.x + (vs.x - kRefW * s_) * 0.5f, vo.y + (vs.y - kRefH * s_) * 0.5f);
     ImGui::GetStyle().FontScaleMain = std::max(0.75f, s_);
 

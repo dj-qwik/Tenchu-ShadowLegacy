@@ -88,7 +88,7 @@ static void sl_update(void) {
     s_yaw += x * SL_YAW_SPEED * dt;
     if (s_yaw > 3.14159265f) s_yaw -= 6.28318531f;
     if (s_yaw < -3.14159265f) s_yaw += 6.28318531f;
-    s_pitch += y * SL_PITCH_SPEED * dt;   /* stick up (y < 0): camera lower, looking up (non-inverted) */
+    s_pitch -= y * SL_PITCH_SPEED * dt;   /* inverted (maintainer, 2026-12-01): stick up (y < 0) raises the camera, looking down */
 }
 
 /* Turn vector (x,y,z) (Y down) by the yaw offset about the vertical axis and by the pitch

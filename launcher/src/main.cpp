@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "app.h"
+#include "audio.h"
 #include "imgui.h"
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl2.h"
@@ -92,6 +93,14 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--size") && i + 1 < argc) sscanf(argv[++i], "%dx%d", &win_w, &win_h);
     }
+    for (int i = 1; i + 1 < argc; ++i)
+        if (!strcmp(argv[i], "--audio-info")) {   // test hook: decode one file, print its levels, exit
+            SDL_Init(0);
+            std::string r = audio::describe(argv[i + 1], i + 2 < argc && !strcmp(argv[i + 2], "music"));
+            fprintf(stdout, "%s: %s\n", argv[i + 1], r.c_str());
+            SDL_Quit();
+            return 0;
+        }
     SetProcessDPIAware();
     // Game controllers: navigation and the Controls page's press-to-bind (opened by the ImGui backend).
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_GAMECONTROLLER) != 0) {
@@ -132,6 +141,7 @@ int main(int argc, char** argv) {
 
     Env env = locate_env(argv[0]);
     App app(env, fonts, load_art(env.root));
+    if (shot.empty() && !exit_after_task) audio::init(env.root, 100);   // menu music + clicks (silent in tests)
     if (page.rfind("game:", 0) == 0) app.set_page(Page::Game, page.substr(5));
     else if (page == "settings") app.set_page(Page::Settings);
     else if (page == "saves") app.set_page(Page::Saves);
@@ -186,6 +196,7 @@ int main(int argc, char** argv) {
         }
         SDL_GL_SwapWindow(win);
     }
+    audio::shutdown();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL2_Shutdown();
     ImGui::DestroyContext();

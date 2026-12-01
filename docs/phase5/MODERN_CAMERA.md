@@ -26,7 +26,8 @@ by the player's offset and then restored:
   the distance;
 - a record at the origin (direction only) has its direction turned the same way.
 The offset follows the right stick (host clock, 2.6 rad/s yaw and 1.2 rad/s pitch at full
-tilt, 22% dead zone, non-inverted); R3 resets it. The game's own camera logic (following,
+tilt, 22% dead zone; up/down inverted at the maintainer's request, 2026-12-01: stick up raises
+the camera and looks down); R3 resets it. The game's own camera logic (following,
 collision) is untouched and keeps working underneath. Off (or offset 0), the routine runs
 unchanged.
 
@@ -49,8 +50,8 @@ Right stick driven by the SDL virtual test pad (`SHADOW_TEST_VPAD`, new `SHADOW_
 - Orbit: right stick held right turns the view a full circle around the player in T1 (route
   11500–11650), T2 story (15600–15750) and the T2 Mission Editor (13600–13690); HUD
   unchanged. Counters `shadow.camera.calls` / `orbited` confirm the wrap runs.
-- Pitch: stick up lowers the camera to just above level, looking up; stick down raises it
-  to a high view. Both stop at the limits.
+- Pitch: both directions stop at their limits. After the inversion (same day), stick up
+  gives the high view looking down (`local/reports/tenchu1/cam/pitch_inv/`).
 - Stick untouched, option on: all three replays in sync, 0 RAM pages.
 - Stick held, option on, T1 real-time replay to the end: cycle +0, A/V checkpoints only,
   39 RAM pages differ. RAM dumps with vs without the orbit at T1 frames 12000/13500/14900

@@ -1,0 +1,5 @@
+{
+  "_comment": "Launcher audio (launcher/src/audio.cpp). music: loops from startup until a game starts (original composition by the maintainer). click: played on main-menu clicks; several entries play in turn. Sounds generated with ElevenLabs Sound Effects on the maintainer's account (2026-12-01).",
+  "music": "menu_theme.mp3",
+  "click": ["click_sword.mp3"]
+}

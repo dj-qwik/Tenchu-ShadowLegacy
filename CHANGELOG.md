@@ -2,6 +2,21 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.19-dev] — 2026-12-01 — Launcher music and click sounds; camera tilt inverted
+### Added
+- Launcher audio (`launcher/src/audio.cpp`, `launcher/audio/manifest.json`): the maintainer's menu
+  theme loops from startup (1.5 s fade-in, trimmed ends, 60 ms equal-power crossfade at the
+  seam) and fades out over 0.8 s when a game is started; main-menu items (Games, Settings, Saves,
+  Diagnostics, Credits) play a sword click; sub-menus are silent. MP3s are decoded with Windows
+  Media Foundation (no new third-party code) and mixed through SDL2 audio; the Master volume
+  setting applies. `ShadowLegacy.exe --audio-info <file> [music]` reports decode length and levels.
+- Click sound options generated with ElevenLabs Sound Effects on the maintainer's account (8 takes).
+### Changed
+- Orbit camera: up/down inverted (stick up raises the camera, looking down), at the maintainer's request.
+### Verified
+- Song decodes to 147.2 s (trim removes 17 ms); clicks 0.54 s with onsets at 38–69 ms; the launcher
+  runs with audio (+59 MB for the decoded song). Audible check pending (M).
+
 ## [0.5.18-dev] — 2026-12-01 — Orbit camera (Phase 5 completion 5g)
 ### Added
 - Launcher Settings → Right stick "Orbit camera (Enhanced, experimental)": the right stick turns

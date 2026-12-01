@@ -19,7 +19,7 @@ pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
 find_package(OpenGL REQUIRED)
 
 add_executable(ShadowLegacy WIN32
-  src/main.cpp src/app.cpp src/theme.cpp src/runner.cpp src/json.cpp src/art.cpp
+  src/main.cpp src/app.cpp src/theme.cpp src/runner.cpp src/json.cpp src/art.cpp src/audio.cpp
   ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp
   ${IMGUI_DIR}/imgui_widgets.cpp
   ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
@@ -29,7 +29,7 @@ if(NOT EXISTS "${STB_DIR}/stb_image.h")
 endif()
 target_include_directories(ShadowLegacy PRIVATE src ${IMGUI_DIR} ${IMGUI_DIR}/backends ${STB_DIR})
 target_compile_definitions(ShadowLegacy PRIVATE UNICODE _UNICODE WINVER=0x0A00 _WIN32_WINNT=0x0A00)
-target_link_libraries(ShadowLegacy PRIVATE PkgConfig::SDL2 OpenGL::GL comdlg32 shell32)
+target_link_libraries(ShadowLegacy PRIVATE PkgConfig::SDL2 OpenGL::GL comdlg32 shell32 mfplat mfreadwrite mfuuid ole32)
 if(MINGW)
   # Self-contained exe: no libstdc++/libgcc DLL dependency (KI-008).
   target_link_options(ShadowLegacy PRIVATE -static-libgcc -static-libstdc++)
