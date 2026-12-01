@@ -2,6 +2,14 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.17-dev] — 2026-12-01 — Subtitles research (Phase 5 completion 5f)
+### Research
+- docs/phase5/SUBTITLES.md: Tenchu 1's story scenes have their own English subtitle text (loaded
+  in mission 1); both games already show their briefings as text; neither game has text for its
+  FMVs; Tenchu 2's story-scene text was not found. No feature added (own transcripts excluded).
+  One play check added to the user's list (T1 merchant scene).
+- Marked 21:9 manual play optional (no 21:9 display available).
+
 ## [0.5.16-dev] — 2026-12-01 — Ultrawide 21:9 (Phase 5 completion 5e)
 ### Added
 - Launcher Settings → Aspect ratio "21:9 ultrawide (experimental)" (Enhanced only); `shadow.py`

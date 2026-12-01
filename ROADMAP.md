@@ -63,7 +63,7 @@ Framework support checked 2026-11-30 at the pin:
 | 5c | Master volume — **done 2026-12-01** | `host_volume_set` (host-only), no env/config hook in our launch path | Set at startup from our injected code; launcher slider |
 | 5d | Stick sensitivity — **done 2026-12-01** | Mouse sensitivity only | Scale stick axes in `pad_host.c`, launcher option (player input, like dead zone) |
 | 5e | Ultrawide 21:9 — **done 2026-12-01** | `aspect_ratio` up to 32:9; culls are aspect-derived | Derived 21:9 config, verify culls, HUD corners, gates, replays |
-| 5f | Subtitles | — | Research: what text each game has for voiced scenes; implement only where the game's own data allows |
+| 5f | Subtitles — **researched 2026-12-01, nothing to add** ([docs/phase5/SUBTITLES.md](docs/phase5/SUBTITLES.md)) | — | Research: what text each game has for voiced scenes; implement only where the game's own data allows |
 | 5g | Optional modern camera | — | Per-title RE: right-stick camera, off by default (Classic untouched) |
 Then the Phase 5 manual checks (PROGRESS "Waiting on the user").
 

@@ -3,7 +3,8 @@
 _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:9 widescreen and PGXP anti-wobble done (experimental, opt-in); PS5 controller is Player 1 by default; 16:9 HUD now sits in the wide corners; Smooth motion 60+ FPS (KI-024 wall chunks/trails fixed 2026-11-30); Tenchu 1 and 2 draw distance (2026-11-30); button remapping in the launcher (2026-11-30). Phase 4 automated parts done. Manual play items for Phases 1, 2, 4 and 5 pending (see "Waiting on the user")._
 
 ## Waiting on the user
-1. Tenchu 1: play Level 1 to the end; save and load.
+1. Tenchu 1: play Level 1 to the end; save and load. When you reach the merchant, note whether
+   the spoken lines show as text on screen (subtitles research, docs/phase5/SUBTITLES.md).
 2. Tenchu 2: play the Training Course; check the prologue (Japanese scroll with English voice?) — KI-013.
 3. Tenchu 2 Mission Editor: create, save, load and play a custom mission.
 4. Try both games on the new native builds (much less interpreter work) and on Enhanced mode.
@@ -29,8 +30,9 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 11. Try Master volume (Settings, e.g. 50%) and Stick sensitivity (Settings → Controls, 150% and
     50%) in Tenchu 2: the game should be quieter, and the character should reach full running
     speed with less tilt at 150% and still at full tilt at 50%.
-12. If you have (or can set a window to) a 21:9 screen, try Aspect ratio "21:9 ultrawide" in a
-    mission in each game: look for holes or pop-in at the far edges and HUD placement.
+12. Optional, only with a 21:9 screen (the maintainer has none, 2026-12-01): try Aspect ratio
+    "21:9 ultrawide" in a mission in each game. Until then 21:9 rests on the automated checks
+    and stays labelled experimental.
 
 ## Phase 6 — Remastered mode (planning, 2026-11-30)
 | Item | Status | Level |
@@ -63,7 +65,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | Stick sensitivity 50–200% (launcher Controls) | Done 2026-12-01 — radial scaling outside the dead zone; virtual-pad values match the formula; replays in sync | A |
 | Master volume / stick sensitivity manual check | Pending — user | M |
 | Ultrawide 21:9 (Settings → Aspect ratio, both games) | Done 2026-12-01 — same cull sites (aspect-derived margin 120); 41 frame-matched shots fill edge to edge, HUD in the corners, briefing 4:3; replays cycle-identical, RAM differs as at 16:9 (KI-021) | A |
-| Ultrawide manual play | Pending — user | M |
+| Ultrawide manual play | Optional — no 21:9 display available; automated checks only | U |
+| Subtitles research (5f) | Done 2026-12-01 — T1 story-scene text exists and is loaded (English; FR/IT also on disc); briefings already on screen in both games; no text for FMVs; T2 story scenes undetermined. No feature added (docs/phase5/SUBTITLES.md) | A (data) / U (T1 display) |
 | Stick dead zone + vibration strength (launcher Controls; settings.toml / SDL rumble wrap) | Done — verified with an SDL virtual test pad: dead zone 10%/20%/0% pass or hold an injected stick as expected; vibration scaled at the pad (docs/phase5/DEADZONE_RUMBLE.md) | A |
 
 ## Phase 4 — Fidelity (automated parts done; manual items open)
