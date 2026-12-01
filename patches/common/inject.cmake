@@ -32,8 +32,10 @@ function(shadow_legacy_apply_patches)
   if(NOT SHADOW_LEGACY_NO_PAD_HOST)
     target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/pad_host.c")
     # SDL3 names (the runtime's default backend maps the SDL2 calls onto these).
-    target_link_options(psx-runtime PRIVATE "-Wl,--wrap=SDL_RumbleGamepad" "-Wl,--wrap=SDL_Init")
-    message(STATUS "shadow-legacy: + pad_host.c (--wrap=SDL_RumbleGamepad, SDL_Init)")
+    # Also master volume (SHADOW_VOLUME) and stick sensitivity (SHADOW_STICK_SENS, SDL_GetGamepadAxis).
+    target_link_options(psx-runtime PRIVATE "-Wl,--wrap=SDL_RumbleGamepad" "-Wl,--wrap=SDL_Init"
+                        "-Wl,--wrap=SDL_GetGamepadAxis")
+    message(STATUS "shadow-legacy: + pad_host.c (--wrap=SDL_RumbleGamepad, SDL_Init, SDL_GetGamepadAxis)")
   endif()
   # Smooth motion stale display-buffer fix (patched copy of one framework source, build tree only).
   if(NOT SHADOW_LEGACY_NO_FG_PATCH)

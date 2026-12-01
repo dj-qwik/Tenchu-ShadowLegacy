@@ -26,11 +26,14 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
     Circle), start a game and check they swapped; then "Reset controller" (KI-026). In Tenchu 2
     also try Vibration Off / 50% / Full and, if the
     character creeps with the stick untouched, a higher Stick dead zone.
+11. Try Master volume (Settings, e.g. 50%) and Stick sensitivity (Settings → Controls, 150% and
+    50%) in Tenchu 2: the game should be quieter, and the character should reach full running
+    speed with less tilt at 150% and still at full tilt at 50%.
 
 ## Phase 6 — Remastered mode (planning, 2026-11-30)
 | Item | Status | Level |
 |---|---|---|
-| Plan: milestones R0–R6, acceptance gate, proposed deviations (docs/phase6/REMASTERED_PLAN.md) | Written; decisions D1–D3 pending (maintainer) | — |
+| Plan: milestones R0–R6, acceptance gate, proposed deviations (docs/phase6/REMASTERED_PLAN.md) | Written; decisions D1–D3 recorded 2026-11-30 (Phase 5 carry-over first) | — |
 | R0–R6 | Not started | U |
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
@@ -54,6 +57,9 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | Button remapping manual check | Pending — user (KI-026) | M |
 | Distant textures: mipmaps + up to 16x anisotropic (launcher Settings → Enhanced, off by default) | Done 2026-11-30 — framework texture_lod/anisotropic_filtering; replays in sync with 16x; A/B shows mid-distance floors only | A |
 | Internal resolution 5K / 8K options | Done 2026-11-30 — 8K starts and plays the T1 route without error; full-speed 8K not measured | A (runs) / U (speed) |
+| Master volume (launcher Settings) | Done 2026-12-01 — runtime host gain set at startup; 40% → host peak exactly 0.40×, SPU output unchanged; replays in sync (docs/phase5/VOLUME_STICK.md) | A |
+| Stick sensitivity 50–200% (launcher Controls) | Done 2026-12-01 — radial scaling outside the dead zone; virtual-pad values match the formula; replays in sync | A |
+| Master volume / stick sensitivity manual check | Pending — user | M |
 | Stick dead zone + vibration strength (launcher Controls; settings.toml / SDL rumble wrap) | Done — verified with an SDL virtual test pad: dead zone 10%/20%/0% pass or hold an injected stick as expected; vibration scaled at the pad (docs/phase5/DEADZONE_RUMBLE.md) | A |
 
 ## Phase 4 — Fidelity (automated parts done; manual items open)

@@ -189,6 +189,18 @@ class Controls(unittest.TestCase):
         self.assertEqual(shadow.RUMBLE_LEVELS[-1], "100")
         self.assertIn("0", shadow.RUMBLE_LEVELS)
 
+    def test_volume_and_stick_sensitivity_env(self):
+        base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin", graphics_mode="classic")
+        _, env, _ = shadow.launch_args(dict(base), "tenchu2")
+        self.assertEqual((env["SHADOW_VOLUME"], env["SHADOW_STICK_SENS"], env["SHADOW_STICK_DZ"]),
+                         ("100", "100", "3277"))                     # defaults = unchanged
+        _, env, _ = shadow.launch_args(dict(base, volume="40", stick_sensitivity="150",
+                                            deadzone="20"), "tenchu2")
+        self.assertEqual((env["SHADOW_VOLUME"], env["SHADOW_STICK_SENS"], env["SHADOW_STICK_DZ"]),
+                         ("40", "150", "6553"))
+        _, env, _ = shadow.launch_args(dict(base, volume="55", stick_sensitivity="999"), "tenchu2")
+        self.assertEqual((env["SHADOW_VOLUME"], env["SHADOW_STICK_SENS"]), ("100", "100"))
+
     def test_invalid_saved_values_fall_back(self):
         cfg = {"controls": {"pad": {"cross": "guide", "bogus": "a"}, "keys": {"start": "F5", "up": "W"}}}
         m = shadow.controls(cfg)

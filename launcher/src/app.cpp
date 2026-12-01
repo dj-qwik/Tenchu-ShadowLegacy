@@ -667,6 +667,13 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     choice("Draw distance", "draw_distance", "off", {{"off", "Original"}, {"on", "Far (experimental)"}});
     ImGui::EndDisabled();
     choice("Display", "fullscreen", "on", {{"on", "Full screen"}, {"off", "Window"}});
+    {   // Master volume: 0..100 in steps of 10; written when the slider is released.
+        static int vol = -1;
+        if (!ImGui::IsAnyItemActive() || vol < 0) vol = std::atoi(cfg["volume"].s("100").c_str());
+        ImGui::SetNextItemWidth(160);
+        if (ImGui::SliderInt("Master volume", &vol, 0, 100, "%d%%")) vol = (vol + 5) / 10 * 10;
+        if (ImGui::IsItemDeactivatedAfterEdit()) set("volume", std::to_string(vol));
+    }
     choice("Right stick", "right_stick_look", "on", {{"on", "Look around (no L1 needed)"}, {"off", "Original (hold L1 to look)"}});
     ImGui::TextDisabled("Widescreen widens the 3D view during missions; menus and movies stay 4:3.");
     ImGui::TextDisabled("Anti-wobble stops 3D polygons jittering and textures warping; it needs 2x or higher.");
@@ -827,8 +834,15 @@ void App::controls_section() {
     ImGui::SameLine(0, 40);
     combo("Vibration", "rumble", "100",
           {{"0", "Off"}, {"25", "25%"}, {"50", "50%"}, {"75", "75%"}, {"100", "Full (as the game sends)"}});
+    combo("Stick sensitivity", "stick_sensitivity", "100",
+          {{"50", "50%"}, {"75", "75%"}, {"100", "100% (original)"}, {"125", "125%"}, {"150", "150%"},
+           {"200", "200%"}});
     ImGui::TextDisabled("Raise the dead zone if your character creeps with the stick untouched. Vibration is "
                         "Tenchu 2 only (Tenchu 1's digital pad has no motors).");
+    ImGui::TextDisabled("Higher stick sensitivity reaches full speed with less tilt; lower gives finer control near "
+                        "the centre (full tilt is still full speed).");
+    ImGui::TextDisabled("In Tenchu 1 the stick works as a D-pad, so sensitivity only changes how far you tilt "
+                        "before it registers.");
     ImGui::Spacing();
     ImGui::TextDisabled("Click a binding, then press the new controller button or key (Esc cancels). Both games "
                         "share this map;");

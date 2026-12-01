@@ -82,6 +82,8 @@ DEFAULT_CONFIG = {
     "right_stick_look": "on",        # on: right stick = hold L1 + direction (look) | off: original map
     "deadzone": "10",                # stick dead zone, percent of travel (runtime default ~10%)
     "rumble": "100",                 # vibration strength, percent (0 = off; 100 = as the game sends)
+    "stick_sensitivity": "100",      # stick travel outside the dead zone, percent (100 = original)
+    "volume": "100",                 # master volume, percent (host output only)
     "games": {},
 }
 
@@ -413,6 +415,8 @@ def key_mapping(keys: dict) -> dict:
 DEADZONES = ("0", "5", "10", "15", "20", "25", "30")
 RUMBLE_LEVELS = ("0", "25", "50", "75", "100")
 TEXTURE_LODS = ("off", "mipmap", "4x", "8x", "16x")
+STICK_SENS = ("50", "75", "100", "125", "150", "200")
+VOLUMES = tuple(str(v) for v in range(0, 101, 10))
 
 
 def deadzone_raw(cfg: dict) -> int:
@@ -478,6 +482,13 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     env["SHADOW_RIGHT_STICK_LOOK"] = "1" if cfg.get("right_stick_look", "on") == "on" else "0"
     # Vibration strength (pad_host.c scales the runtime's SDL rumble calls; host output only).
     env["SHADOW_RUMBLE"] = cfg.get("rumble", "100") if cfg.get("rumble", "100") in RUMBLE_LEVELS else "100"
+    # Stick sensitivity (pad_host.c scales stick travel outside the dead zone, which it gets in
+    # the same raw units the launcher writes to settings.toml) and master volume (host gain).
+    sens = cfg.get("stick_sensitivity", "100")
+    env["SHADOW_STICK_SENS"] = sens if sens in STICK_SENS else "100"
+    env["SHADOW_STICK_DZ"] = str(deadzone_raw(cfg))
+    vol = cfg.get("volume", "100")
+    env["SHADOW_VOLUME"] = vol if vol in VOLUMES else "100"
     if cfg.get("fullscreen", "on") == "on":
         env["PSX_GAME_MODE"] = "1"
     else:
@@ -554,7 +565,8 @@ def cmd_config(a) -> int:
                "smooth_motion": {"off", "on"}, "draw_distance": {"off", "on"},
                "fullscreen": {"off", "on"}, "right_stick_look": {"off", "on"},
                "deadzone": set(DEADZONES), "rumble": set(RUMBLE_LEVELS),
-               "texture_lod": set(TEXTURE_LODS)}
+               "texture_lod": set(TEXTURE_LODS), "stick_sensitivity": set(STICK_SENS),
+               "volume": set(VOLUMES)}
     if a.key not in allowed:
         return result({"ok": False, "errors": [f"unsupported key {a.key}"]}, 2)
     if allowed[a.key] and a.value not in allowed[a.key]:

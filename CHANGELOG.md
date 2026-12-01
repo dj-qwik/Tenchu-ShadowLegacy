@@ -2,6 +2,18 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.5.15-dev] — 2026-12-01 — Master volume and stick sensitivity (Phase 5 completion 5c/5d)
+### Added
+- Launcher Settings → "Master volume" (0–100%): sets the runtime's host master volume at startup
+  (`SHADOW_VOLUME`, `pad_host.c` → `host_volume_set`). Host output only.
+- Launcher Settings → Controls → "Stick sensitivity" (50–200%): `pad_host.c` wraps
+  `SDL_GetGamepadAxis` and scales stick travel outside the dead zone (gain above 100%, a curve
+  below it so full tilt stays full speed). `shadow.py config volume / stick_sensitivity`.
+### Verified
+- Virtual-pad stick values match the formula (148 / 169 / 131 at 100 / 200 / 50%); dead zone
+  unchanged; volume 40% → host peak 0.400×, SPU output identical; replays 3/3 in sync with both
+  set. Real-controller feel and audible level pending (M). docs/phase5/VOLUME_STICK.md.
+
 ## [0.5.14-dev] — 2026-11-30 — Distant textures, 5K/8K (Phase 5 completion 5a/5b)
 ### Added
 - Launcher Settings → "Distant textures": Original / Mipmaps / Mipmaps + 4x, 8x or 16x
