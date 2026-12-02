@@ -89,11 +89,14 @@ POSTFX_OPTIONS = {
     # and rain/snow. Both off by default: they change the games' look and atmosphere.
     "lighting": {"off": None, "moonlight": {"u_strength": "1.0", "u_light": "0.3 0.8 -0.5", "u_debug": "0"}},
     "weather": {"off": None, "rain": {"u_kind": "0", "u_amount": "1.0"}, "snow": {"u_kind": "1", "u_amount": "1.0"}},
+    # R6d: the lit characters' moon shadows on the game's world (atlas bound by the patched
+    # renderer); not a setting of its own, on with Character lighting.
+    "character_shadows": {"off": None, "on": {}},
 }
 # Passes that read the framework's depth input (built from the PGXP depth buffer).
 DEPTH_PASSES = ("ambient_occlusion", "depth_fog", "lighting", "weather")
 POSTFX_DEFAULTS = {"ambient_occlusion": "on", "depth_fog": "off", "tone_mapping": "on", "sharpening": "low",
-                   "upscaling": "off", "lighting": "off", "weather": "off"}
+                   "upscaling": "off", "lighting": "off", "weather": "off", "character_shadows": "off"}
 # FSR 1 scale factors (display lines / rendered lines, AMD's preset names).
 UPSCALING_RATIO = {"quality": 1.5, "performance": 2.0}
 # RCAS sharpness in stops (0 = strongest). 1.0 measured closest to a full-resolution render while
@@ -102,6 +105,7 @@ FSR_RCAS_STOPS = "1.0"
 # chain order and per-pass inputs (sampler -> framework input; "src" is the running image).
 # Upscaling runs first so every later pass works on the full-size picture.
 POSTFX_PASSES = [("upscaling", "fsr_easu", ()), ("lighting", "light", ("depth", "mask")),
+                 ("character_shadows", "slshadow", ("depth", "mask")),
                  ("ambient_occlusion", "ssao", ("depth", "mask")), ("depth_fog", "fog", ("depth", "mask")),
                  ("weather", "weather", ("depth", "mask")),
                  ("tone_mapping", "tonemap", ()), ("upscaling", "fsr_rcas", ()), ("sharpening", "sharpen", ())]
@@ -931,6 +935,8 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     # already selects the OpenGL renderer, which these passes need. Outside Remastered nothing is
     # set, so Classic/Enhanced keep the framework defaults (bloom 0).
     passes = remastered_passes(cfg)
+    if env.get("SHADOW_HOST_SCENE") == "1":
+        passes["character_shadows"] = "on"      # their shadows on the world (post pass)
     env["SHADOW_REMASTERED"] = ",".join(f"{k}={v}" for k, v in passes.items()) if mode == "remastered" else ""
     if mode == "remastered":
         env["PSX_BLOOM"] = BLOOM_LEVELS[passes["bloom"]] if "bloom" in passes else "0"

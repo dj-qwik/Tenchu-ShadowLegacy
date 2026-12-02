@@ -774,7 +774,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
             ImGui::TextDisabled("Ambient occlusion, depth fog, lighting, weather and character models turn on anti-wobble");
             ImGui::TextDisabled("(PGXP) and its depth buffer.");
             ImGui::TextDisabled("Character models and HD textures are made per game on its page (3D assets / HD textures).");
-            ImGui::TextDisabled("Character lighting draws the character models with per-pixel moonlight (needs a model pack).");
+            ImGui::TextDisabled("Character lighting draws the character models with per-pixel moonlight and moon shadows (needs a model pack).");
             ImGui::EndTabItem();
         }
         if (tab("Audio", 2)) {

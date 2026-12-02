@@ -19,6 +19,142 @@ static GLint s_slh_uVram = -1, s_slh_uPal = -1, s_slh_uLut = -1, s_slh_uLight = 
 static GLint s_slh_uMat[SL_HS_MAXMAT], s_slh_uUseLut = -1;
 static int s_slh_failed = 0;
 static uint64_t s_slh_draws = 0, s_slh_skipped = 0;
+static GLint s_slh_uAtlas = -1, s_slh_uSh = -1, s_slh_uSc = -1, s_slh_uSxl = -1, s_slh_uSyl = -1, s_slh_uSzl = -1, s_slh_uStile = -1;
+
+/* ---- Character shadows (R6d): one light-space depth tile per character per game frame in a
+ * 2048 atlas (4 x 4 tiles of 512), an orthographic view from the moon fitted to the character's
+ * bounding sphere. The character samples its own tile (self-shadowing); the post pass
+ * slshadow.glsl casts every tile onto the game's world through its depth (sl_shadow_post_bind).
+ * Tiles are numbered on the emulation side per game frame (model_replace.c), so Smooth motion's
+ * redraws of the same commands reuse them instead of rendering them again. */
+#define SLSH_ATLAS 2048
+#define SLSH_TILE 512
+static GLuint s_slsh_tex = 0, s_slsh_fbo = 0, s_slsh_rb = 0, s_slsh_prog = 0;
+static GLint s_slsh_uPart = -1, s_slsh_uC = -1, s_slsh_uXl = -1, s_slsh_uYl = -1, s_slsh_uZl = -1;
+static int s_slsh_failed = 0, s_slsh_n = 0;
+static uint32_t s_slsh_epoch = 0xFFFFFFFFu;
+static uint64_t s_slsh_mark = 0, s_slsh_tiles = 0;
+static float s_slsh_par[SL_HS_SHADOW_TILES][20];   /* per tile: centre + radius, x, y, z light axes, ground */
+static float s_slsh_cfg[4] = {0.0f, 0.5f, 0.03f, 1.0f};   /* on, strength, bias, softness (last draw) */
+
+static const char* SLSH_VS =
+    "#version 330\n"
+    "layout(location=0) in vec3 a_pos;\n"
+    "layout(location=3) in vec4 a_info;\n"
+    "uniform vec4 u_part[96];\n"
+    "uniform vec4 u_c, u_xl, u_yl, u_zl;   /* sphere (view space), light axes */\n"
+    "out float v_d;\n"
+    "void main(){\n"
+    "  int p = int(a_info.x + 0.5) * 3;\n"
+    "  vec4 r0 = u_part[p], r1 = u_part[p + 1], r2 = u_part[p + 2];\n"
+    "  vec3 vp = vec3(dot(r0.xyz, a_pos) + r0.w, dot(r1.xyz, a_pos) + r1.w, dot(r2.xyz, a_pos) + r2.w);\n"
+    "  vec3 q = vp - u_c.xyz;\n"
+    "  v_d = dot(q, u_zl.xyz);\n"
+    "  gl_Position = vec4(dot(q, u_xl.xyz) / u_c.w, dot(q, u_yl.xyz) / u_c.w, clamp(v_d / (4.0 * u_c.w), -1.0, 1.0), 1.0);\n"
+    "}\n";
+static const char* SLSH_FS =
+    "#version 330\n"
+    "in float v_d; out vec4 o;\n"
+    "void main(){ o = vec4(v_d); }\n";
+
+static int sl_slsh_init(void) {
+    if (s_slsh_prog) return 1;
+    if (s_slsh_failed) return 0;
+    s_slsh_failed = 1;
+    s_slsh_prog = build_program(SLSH_VS, SLSH_FS);
+    if (!s_slsh_prog) return 0;
+    s_slsh_uPart = p_glGetUniformLocation(s_slsh_prog, "u_part");
+    s_slsh_uC = p_glGetUniformLocation(s_slsh_prog, "u_c");
+    s_slsh_uXl = p_glGetUniformLocation(s_slsh_prog, "u_xl");
+    s_slsh_uYl = p_glGetUniformLocation(s_slsh_prog, "u_yl");
+    s_slsh_uZl = p_glGetUniformLocation(s_slsh_prog, "u_zl");
+    s_slsh_tex = make_tex(0x822E /* GL_R32F */, SLSH_ATLAS, SLSH_ATLAS, 0x1903 /* GL_RED */, GL_FLOAT);
+    p_glGenRenderbuffers(1, &s_slsh_rb);
+    p_glBindRenderbuffer(PSXGL_RENDERBUFFER, s_slsh_rb);
+    p_glRenderbufferStorage(PSXGL_RENDERBUFFER, PSXGL_DEPTH24_STENCIL8, SLSH_ATLAS, SLSH_ATLAS);
+    p_glBindRenderbuffer(PSXGL_RENDERBUFFER, 0);
+    if (!make_fbo(&s_slsh_fbo, s_slsh_tex, s_slsh_rb)) return 0;
+    s_slsh_failed = 0;
+    return 1;
+}
+
+/* Light axes for a draw: z from the moon towards the scene, x and y across it (view space). */
+static void sl_slsh_axes(const SlHsDraw* d, float* out16) {
+    float L[3] = { d->light[0], d->light[1], d->light[2] };
+    float m = sqrtf(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
+    if (m < 1e-6f) { L[0] = 0.0f; L[1] = 1.0f; L[2] = 0.0f; m = 1.0f; }
+    const float z[3] = { -L[0] / m, -L[1] / m, -L[2] / m };
+    float up[3] = { 0.0f, 1.0f, 0.0f };
+    if (fabsf(z[1]) > 0.99f) { up[0] = 1.0f; up[1] = 0.0f; }
+    float x[3] = { up[1] * z[2] - up[2] * z[1], up[2] * z[0] - up[0] * z[2], up[0] * z[1] - up[1] * z[0] };
+    const float xm = sqrtf(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+    for (int i = 0; i < 3; i++) x[i] /= xm;
+    const float y[3] = { z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0] };
+    const float v[20] = { d->sphere[0], d->sphere[1], d->sphere[2], d->sphere[3],
+                          x[0], x[1], x[2], 0.0f, y[0], y[1], y[2], 0.0f, z[0], z[1], z[2], 0.0f,
+                          d->ground[0], d->ground[1], d->ground[2], d->ground[3] };
+    memcpy(out16, v, sizeof v);
+}
+
+/* Render a draw's shadow tile (real frames only; Smooth motion's redraws reuse it). */
+static void sl_slsh_render(const SlHsDraw* d) {
+    const uint32_t t = d->tile;
+    sl_slsh_axes(d, s_slsh_par[t]);
+    memcpy(s_slsh_cfg, d->shadow, sizeof s_slsh_cfg);
+    if (s_fg_drawing) return;
+    GLfloat cc[4];
+    glGetFloatv(GL_COLOR_CLEAR_VALUE, cc);
+    p_glBindFramebuffer(PSXGL_FRAMEBUFFER, s_slsh_fbo);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_STENCIL_TEST);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glDepthMask(GL_TRUE);
+    if (d->epoch != s_slsh_epoch) {      /* a new game frame: start an empty atlas */
+        s_slsh_epoch = d->epoch;
+        s_slsh_mark = s_slsh_presents;
+        s_slsh_n = 0;
+        glViewport(0, 0, SLSH_ATLAS, SLSH_ATLAS);
+        glClearColor(1.0e9f, 1.0e9f, 1.0e9f, 1.0e9f);
+        glClearDepth(1.0);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    }
+    glViewport((GLint)(t % 4u) * SLSH_TILE, (GLint)(t / 4u) * SLSH_TILE, SLSH_TILE, SLSH_TILE);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    p_glUseProgram(s_slsh_prog);
+    p_glUniform4fv(s_slsh_uPart, (GLsizei)(3 * (d->nparts < SL_HS_MAXP ? d->nparts : SL_HS_MAXP)), &d->part[0][0]);
+    p_glUniform4fv(s_slsh_uC, 1, &s_slsh_par[t][0]);
+    p_glUniform4fv(s_slsh_uXl, 1, &s_slsh_par[t][4]);
+    p_glUniform4fv(s_slsh_uYl, 1, &s_slsh_par[t][8]);
+    p_glUniform4fv(s_slsh_uZl, 1, &s_slsh_par[t][12]);
+    p_glBindVertexArray(d->mesh->gl_vao);
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)d->mesh->nv);
+    p_glBindVertexArray(0);
+    glDisable(GL_DEPTH_TEST);
+    glClearColor(cc[0], cc[1], cc[2], cc[3]);
+    p_glBindFramebuffer(PSXGL_FRAMEBUFFER, 0);
+    if ((int)t + 1 > s_slsh_n) s_slsh_n = (int)t + 1;
+    s_slsh_tiles++;
+}
+
+/* Post passes that declare `uniform sampler2D u_slshadow` get the atlas (unit 7) and its tiles:
+ * u_slsh_n (tiles, strength, bias, softness; tiles 0 when the atlas is stale) and
+ * u_slsh[5 * tile] (centre + radius, light x, y, z axes, ground plane; view space with y down).
+ * Called by the patched post executor for every pass it runs. */
+static void sl_shadow_post_bind(GLuint prog) {
+    const GLint ls = p_glGetUniformLocation(prog, "u_slshadow");
+    if (ls < 0) return;
+    const int valid = s_slsh_tex && s_slsh_n > 0 && s_slsh_presents - s_slsh_mark <= 1;
+    p_glActiveTexture(PSXGL_TEXTURE0 + 7);
+    glBindTexture(GL_TEXTURE_2D, s_slsh_tex);
+    p_glUniform1i(ls, 7);
+    p_glActiveTexture(PSXGL_TEXTURE0);
+    const GLint ln = p_glGetUniformLocation(prog, "u_slsh_n");
+    if (ln >= 0) p_glUniform4f(ln, valid ? (float)s_slsh_n : 0.0f, s_slsh_cfg[1], s_slsh_cfg[2], s_slsh_cfg[3]);
+    const GLint lt = p_glGetUniformLocation(prog, "u_slsh");
+    if (lt >= 0 && valid) p_glUniform4fv(lt, 5 * s_slsh_n, &s_slsh_par[0][0]);
+}
 
 static const char* SLH_VS =
     "#version 330\n"
@@ -62,7 +198,22 @@ static const char* SLH_FS =
     "uniform ivec4 u_mat[32];        /* page x, page y, depth (0 4-bit, 1 8-bit, 2 15-bit), clut x | clut y << 16 */\n"
     "uniform vec4 u_light;           /* towards the moon, view space (y down); w strength */\n"
     "uniform vec4 u_pbr;             /* roughness, specular, rim, diffuse */\n"
+    "uniform sampler2D u_atlas;      /* character shadow tiles: light-space depth */\n"
+    "uniform vec4 u_sh;              /* on, strength, bias (x radius), softness (texels) */\n"
+    "uniform vec4 u_sc, u_sxl, u_syl, u_szl;   /* this character's tile: sphere, light axes */\n"
+    "uniform vec2 u_stile;           /* tile origin in the atlas, texels */\n"
     "out vec4 frag;\n"
+    "float sl_shadow(vec3 vp){\n"
+    "  if (u_sh.x <= 0.0) return 1.0;\n"
+    "  vec3 p = vp - u_sc.xyz;\n"
+    "  vec2 l = vec2(dot(p, u_sxl.xyz), dot(p, u_syl.xyz)) / u_sc.w;\n"
+    "  if (abs(l.x) >= 1.0 || abs(l.y) >= 1.0) return 1.0;\n"
+    "  float d = dot(p, u_szl.xyz), bias = u_sh.z * u_sc.w;\n"
+    "  vec2 t = u_stile + (l * 0.5 + 0.5) * 512.0; float lit = 0.0;\n"
+    "  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++)\n"
+    "    lit += (d - texelFetch(u_atlas, ivec2(t + vec2(i, j) * u_sh.w), 0).r > bias) ? 0.0 : 1.0;\n"
+    "  return lit / 9.0;\n"
+    "}\n"
     "int vram(ivec2 p){ return int(texelFetch(u_vram, ivec2(p.x & 1023, p.y & 511), 0).r); }\n"
     "int pal(ivec2 p){ return int(texelFetch(u_pal, ivec2(p.x & 1023, p.y & 511), 0).r); }\n"
     "int texel(ivec4 m, ivec2 uv){\n"
@@ -98,8 +249,10 @@ static const char* SLH_FS =
     "  float spec = D * G * F / (4.0 * NdL * NdV + 1e-4) * NdL;\n"
     "  float wrap = clamp((ndl + 0.35) / 1.35, 0.0, 1.0);\n"
     "  float rim = pow(1.0 - NdV, 3.0) * NdL;\n"
-    "  vec3 lit = base * (1.0 + s * (u_pbr.w * (moon * wrap - 0.35)))\n"
-    "           + s * moon * (u_pbr.y * spec + u_pbr.z * rim);\n"
+    "  float sh = sl_shadow(v_vpos);\n"
+    "  vec3 lit = base * (1.0 + s * (u_pbr.w * (moon * wrap * sh - 0.35)))\n"
+    "           + s * moon * (u_pbr.y * spec + u_pbr.z * rim) * sh;\n"
+    "  lit *= mix(1.0 - 0.5 * u_sh.y, 1.0, sh);\n"
     "  frag = vec4(clamp(lit, 0.0, 1.0), 0.0);\n"
     "}\n";
 
@@ -119,6 +272,13 @@ static int sl_hs_program(void) {
     s_slh_uUseLut = p_glGetUniformLocation(s_slh_prog, "u_uselut");
     s_slh_uLight = p_glGetUniformLocation(s_slh_prog, "u_light");
     s_slh_uPbr = p_glGetUniformLocation(s_slh_prog, "u_pbr");
+    s_slh_uAtlas = p_glGetUniformLocation(s_slh_prog, "u_atlas");
+    s_slh_uSh = p_glGetUniformLocation(s_slh_prog, "u_sh");
+    s_slh_uSc = p_glGetUniformLocation(s_slh_prog, "u_sc");
+    s_slh_uSxl = p_glGetUniformLocation(s_slh_prog, "u_sxl");
+    s_slh_uSyl = p_glGetUniformLocation(s_slh_prog, "u_syl");
+    s_slh_uSzl = p_glGetUniformLocation(s_slh_prog, "u_szl");
+    s_slh_uStile = p_glGetUniformLocation(s_slh_prog, "u_stile");
     for (int i = 0; i < SL_HS_MAXMAT; i++) {
         char nm[16];
         snprintf(nm, sizeof nm, "u_mat[%d]", i);
@@ -173,10 +333,22 @@ static void sl_hs_exec(const void* payload, uint32_t bytes) {
         flush_pack_if_sampling((tsb & 0xF) * 64, ((tsb >> 4) & 1) * 256, depth, (cba & 0x3F) * 16, (cba >> 6) & 0x1FF);
     }
     if (!sl_hs_program() || !sl_hs_mesh(d->mesh)) { s_slh_skipped++; return; }
-    {   /* the drawn area, for the renderer's VRAM coherency (pack / readback) */
-        int xs[4] = { d->bbox[0], d->bbox[2], d->bbox[2], d->bbox[0] };
-        int ys[4] = { d->bbox[1], d->bbox[1], d->bbox[3], d->bbox[3] };
-        mark_prim_dirty(xs, ys, 4, 1);
+    const int shadowed = d->shadow[0] > 0.0f && d->tile < SL_HS_SHADOW_TILES && d->sphere[3] > 1.0f &&
+                         sl_slsh_init();
+    if (shadowed) sl_slsh_render(d);
+    {   /* The drawn area, for the renderer's VRAM coherency (pack / readback): mark_prim_dirty's
+         * bookkeeping without its stencil-rebuild request, which would wipe the world's 3D marks
+         * (the post passes' mask) over the whole box. Our draw leaves no mask-bit stencil. */
+        int x0 = d->bbox[0], y0 = d->bbox[1], x1 = d->bbox[2], y1 = d->bbox[3];
+        if (x0 < s_area_x1) x0 = s_area_x1;
+        if (y0 < s_area_y1) y0 = s_area_y1;
+        if (x1 > s_area_x2) x1 = s_area_x2;
+        if (y1 > s_area_y2) y1 = s_area_y2;
+        if (x1 >= x0 && y1 >= y0) {
+            rect_add(&s_pack_dirty, x0, y0, x1, y1);
+            if (!cpu_vram_authoritative()) { rect_add(&s_cpu_dirty, x0, y0, x1, y1); s_gpu_dirty = 1; }
+            coh_record(GL_COH_DRAW, x0, y0, x1, y1);
+        }
     }
     hr_begin(1);
     p_glUseProgram(s_slh_prog);
@@ -203,10 +375,33 @@ static void sl_hs_exec(const void* payload, uint32_t bytes) {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 1, GL_RGBA, GL_UNSIGNED_BYTE, d->lut);
     p_glUniform1i(s_slh_uLut, 2);
     p_glUniform1i(s_slh_uUseLut, (d->flags & 1u) ? 1 : 0);
+    p_glActiveTexture(PSXGL_TEXTURE0 + 3);
+    glBindTexture(GL_TEXTURE_2D, shadowed ? s_slsh_tex : 0);
+    p_glUniform1i(s_slh_uAtlas, 3);
+    /* Self-shadowing is left to the post pass (slshadow.glsl), which shadows the characters with
+     * the world: doing it here as well darkened them twice. The shader keeps the term (u_sh.x). */
+    if (shadowed && 0) {
+        const float* P = s_slsh_par[d->tile];
+        p_glUniform4f(s_slh_uSh, 1.0f, d->shadow[1], d->shadow[2], d->shadow[3]);
+        p_glUniform4fv(s_slh_uSc, 1, P);
+        p_glUniform4fv(s_slh_uSxl, 1, P + 4);
+        p_glUniform4fv(s_slh_uSyl, 1, P + 8);
+        p_glUniform4fv(s_slh_uSzl, 1, P + 12);
+        p_glUniform2f(s_slh_uStile, (float)(d->tile % 4u * SLSH_TILE), (float)(d->tile / 4u * SLSH_TILE));
+    } else {
+        p_glUniform4f(s_slh_uSh, 0.0f, 0.0f, 0.0f, 1.0f);
+    }
     p_glActiveTexture(PSXGL_TEXTURE0);
     p_glBindVertexArray(d->mesh->gl_vao);
+    GLint sl_wmask = 0xFF;
+    glGetIntegerv(GL_STENCIL_WRITEMASK, &sl_wmask);
     glDisable(GL_BLEND);
-    glDisable(GL_STENCIL_TEST);
+    /* Clear the 3D mark (stencil bit 0x02, the post passes' mask) where the character is drawn:
+     * world passes (its shadows, moonlight, AO) then leave it alone; it has its own lighting. */
+    glEnable(GL_STENCIL_TEST);
+    glStencilFunc(GL_ALWAYS, 0, 0x02);
+    glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+    glStencilMask(0x02);
     glEnable(0x3000 /* GL_CLIP_DISTANCE0 */);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
@@ -219,6 +414,8 @@ static void sl_hs_exec(const void* payload, uint32_t bytes) {
         wide_target_end(s_slh_uXoff, s_slh_uXhalf);
     }
     glDisable(0x3000);
+    glStencilMask((GLuint)sl_wmask);
+    glDisable(GL_STENCIL_TEST);
     glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
     p_glBindVertexArray(0);

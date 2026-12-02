@@ -523,6 +523,8 @@ static int s_hs_on = 0;
 extern float sl_moon_view[4];
 static float s_host_pbr[4] = {0.55f, 0.6f, 0.35f, 0.55f};    /* roughness, specular, rim, diffuse */
 static float s_host_strength = 0.8f;
+static float s_host_shadow[4] = {1.0f, 0.5f, 0.03f, 1.0f};   /* on, strength, bias (x radius), softness */
+static uint32_t s_hs_epoch = 0xFFFFFFFFu, s_hs_tile = 0;     /* shadow tiles, numbered per game frame */
 
 static SlHsMesh* mr_host_mesh(MrModel* md) {
     if (md->hs || md->hs_failed) return md->hs;
@@ -602,17 +604,30 @@ static int mr_host_draw(MrRange* r, float ofx, float ofy) {
     }
     d.light[3] = s_host_strength;
     memcpy(d.pbr, s_host_pbr, sizeof d.pbr);
-    /* screen bounds of the mesh (for the renderer's dirty tracking) */
+    /* screen bounds of the mesh (for the renderer's dirty tracking), and its view-space bounds
+     * (the shadow tile is fitted to them) */
     float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+    float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+    /* "Down" for the ground plane under it: the root part's model y axis (PS1 y points down) in
+     * view space, and the lowest point along it (the feet). */
+    float dn[3] = { d.part[0][1], d.part[0][5], d.part[0][9] }, feet = -1e9f;
+    {
+        const float m = sqrtf(dn[0] * dn[0] + dn[1] * dn[1] + dn[2] * dn[2]);
+        if (m > 1e-6f) { dn[0] /= m; dn[1] /= m; dn[2] /= m; } else { dn[0] = 0.0f; dn[1] = 1.0f; dn[2] = 0.0f; }
+    }
     const float h = (float)r->h;
     for (uint32_t i = 0; i < m->nv; i++) {
         const SlHsVertex* q = &m->v[i];
         const int pi = (uint32_t)q->info[0] < d.nparts ? (int)q->info[0] : 0;
         const float* P = d.part[pi];
         const float z = P[8] * q->pos[0] + P[9] * q->pos[1] + P[10] * q->pos[2] + P[11];
-        if (z < 32.0f) continue;
         const float x = P[0] * q->pos[0] + P[1] * q->pos[1] + P[2] * q->pos[2] + P[3];
         const float y = P[4] * q->pos[0] + P[5] * q->pos[1] + P[6] * q->pos[2] + P[7];
+        const float w[3] = {x, y, z};
+        for (int c = 0; c < 3; c++) { if (w[c] < lo[c]) lo[c] = w[c]; if (w[c] > hi[c]) hi[c] = w[c]; }
+        const float along = w[0] * dn[0] + w[1] * dn[1] + w[2] * dn[2];
+        if (along > feet) feet = along;
+        if (z < 32.0f) continue;
         const float sx = ofx + h * x / z, sy = ofy + h * y / z;
         if (sx < x0) x0 = sx;
         if (sx > x1) x1 = sx;
@@ -624,6 +639,17 @@ static int mr_host_draw(MrRange* r, float ofx, float ofy) {
     d.bbox[1] = (int32_t)floorf(y0 < -2000.0f ? -2000.0f : y0);
     d.bbox[2] = (int32_t)ceilf(x1 > 3000.0f ? 3000.0f : x1);
     d.bbox[3] = (int32_t)ceilf(y1 > 3000.0f ? 3000.0f : y1);
+    float rad = 0.0f;
+    for (int c = 0; c < 3; c++) {
+        d.sphere[c] = 0.5f * (lo[c] + hi[c]);
+        rad += 0.25f * (hi[c] - lo[c]) * (hi[c] - lo[c]);
+    }
+    d.sphere[3] = sqrtf(rad) * 1.05f;
+    if (s_epoch != s_hs_epoch) { s_hs_epoch = s_epoch; s_hs_tile = 0; }
+    d.epoch = s_epoch;
+    d.tile = s_hs_tile++;
+    memcpy(d.shadow, s_host_shadow, sizeof d.shadow);
+    d.ground[0] = dn[0]; d.ground[1] = dn[1]; d.ground[2] = dn[2]; d.ground[3] = feet;
     sl_host_scene_submit(&d);
     psx_mod_counter_add("shadow.host.draws", 1);
     return 1;
@@ -822,6 +848,9 @@ PSX_MOD_CONSTRUCTOR(shadow_legacy_register_model_replace) {
         if ((e = getenv("SHADOW_HOST_STRENGTH")) && *e) s_host_strength = (float)atof(e);
         if ((e = getenv("SHADOW_HOST_PBR")) && *e)
             sscanf(e, "%f,%f,%f,%f", &s_host_pbr[0], &s_host_pbr[1], &s_host_pbr[2], &s_host_pbr[3]);
+        if ((e = getenv("SHADOW_HOST_SHADOWS")) && *e)    /* 0 off, or "strength,bias,softness" */
+            if (e[0] == '0' && !e[1]) s_host_shadow[0] = 0.0f;
+            else sscanf(e, "%f,%f,%f", &s_host_shadow[1], &s_host_shadow[2], &s_host_shadow[3]);
         psx_mod_counter_add("shadow.host.enabled", 1);
     }
 #else

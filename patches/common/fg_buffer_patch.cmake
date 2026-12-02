@@ -189,7 +189,62 @@ ${_anchor}")
     set(_fix "    case RTH_SL_HOST:   sl_hs_exec(payload, c->payload); break;   /* Shadow Legacy host scene */
 ${_anchor}")
     _sl_fg_replace()
-    message(STATUS "shadow-legacy: + host scene layer in the patched renderer (RTH_SL_HOST)")
+    # 4b. Character shadows: the post executor counts real presents and hands the shadow atlas
+    #     to passes that declare it (postfx/slshadow.glsl). gl_postfx.inc is included by the
+    #     renderer, so its patched copy is pasted in place of the #include.
+    get_filename_component(_pf_dir "${_orig}" DIRECTORY)
+    file(READ "${_pf_dir}/gl_postfx.inc" _pf)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_pf_dir}/gl_postfx.inc")
+    foreach(_pair IN ITEMS 1 2 3)
+      if(_pair EQUAL 1)
+        set(_pa "static void postfx_present(int fresh, int with_aa, int lx, int ly, int lw, int lh) {
+    const int src_fresh = fresh;")
+        set(_pb "${_pa}
+    if (with_aa) s_slsh_presents++;   /* Shadow Legacy: real presents (shadow atlas freshness) */")
+      elseif(_pair EQUAL 3)
+        # The screen centre for u_proj. Both Tenchus leave the GTE offset at 0,0 and centre the
+        # picture with the GPU drawing offset instead (160,120 inside the drawing buffer), so
+        # the GTE offset alone shifted every depth-rebuilt position (moonlight, AO, shadows)
+        # sideways and up. Between frames the games also draw 2D with the offset at the buffer
+        # corner (or 0,0), so the last offset strictly inside the drawing area is latched
+        # (sl_centre_latch: on every drawing offset / area change, and at each post run).
+        set(_pa "            const float ofx = (float)projection.ofx / 65536.0f, ofy = (float)projection.ofy / 65536.0f;")
+        set(_pb "            /* Shadow Legacy: the drawing offset centres the picture when the GTE offset is 0,0 */
+            sl_centre_latch();
+            const int sl_by_offset = projection.ofx == 0 && projection.ofy == 0;
+            const float ofx = (float)projection.ofx / 65536.0f + (sl_by_offset ? (float)s_sl_centre_dx : 0.0f),
+                        ofy = (float)projection.ofy / 65536.0f + (sl_by_offset ? (float)s_sl_centre_dy : 0.0f);")
+      else()
+        set(_pa "        p_glUniform2i(L->fixed[PFX_LOC_ORG], last ? lx : 0, last ? ly : 0);")
+        set(_pb "${_pa}
+        sl_shadow_post_bind(prog);   /* Shadow Legacy: character shadow atlas for passes that ask */")
+      endif()
+      string(FIND "${_pf}" "${_pa}" _at)
+      if(_at LESS 0)
+        message(FATAL_ERROR "shadow-legacy: host scene anchor not found in gl_postfx.inc "
+                            "(framework changed?). Re-check patches/common/fg_buffer_patch.cmake: ${_pa}")
+      endif()
+      string(REPLACE "${_pa}" "${_pb}" _pf "${_pf}")
+    endforeach()
+    set(_anchor "#include \"gl_postfx.inc\"")
+    set(_fix "/* Shadow Legacy: gl_postfx.inc, patched (patches/common/fg_buffer_patch.cmake) */
+static uint64_t s_slsh_presents = 0;
+static void sl_shadow_post_bind(GLuint prog);
+static int s_sl_centre_dx = 160, s_sl_centre_dy = 120;   /* latched screen centre (drawing offset) */
+static void sl_centre_latch(void) {
+    const int dx = s_off_x - s_area_x1, dy = s_off_y - s_area_y1;
+    if (dx > 0 && dx < s_area_x2 - s_area_x1 && dy > 0 && dy < s_area_y2 - s_area_y1) {
+        s_sl_centre_dx = dx; s_sl_centre_dy = dy;
+    }
+}
+${_pf}
+/* end of patched gl_postfx.inc */")
+    _sl_fg_replace()
+    foreach(_anchor IN ITEMS "sw_set_draw_area(x1,y1,x2,y2); }" "sw_set_draw_offset(x,y); }")
+      string(REPLACE "; }" "; sl_centre_latch(); }" _fix "${_anchor}")
+      _sl_fg_replace()
+    endforeach()
+    message(STATUS "shadow-legacy: + host scene layer in the patched renderer (RTH_SL_HOST, character shadows)")
   endif()
   set(_out "${CMAKE_BINARY_DIR}/shadow_legacy/gpu_gl_renderer.c")
   set(_old "")

@@ -49,7 +49,8 @@ from screen derivatives for older packs without it.
 | Smooth normals in packs (`NRM3` chunk, `gltf_to_slm.py`) | **done** |
 | Launcher option (Remastered → Assets → Character lighting) | **done** (off by default) |
 | Character motion interpolated in Smooth motion's in-between frames | next |
-| Shadow maps (moon, torches) | next |
+| Moon shadows of the characters (shadow-map atlas + post pass) | **done** (2026-12-02) |
+| Torch / lantern shadows | later (needs the games' light positions) |
 | HD texture replacements on host-drawn characters | next |
 | Normal maps / generated materials | R6e |
 | Tenchu 1 (per-part draws) | after Tenchu 2 |
@@ -70,9 +71,42 @@ from screen derivatives for older packs without it.
 - Replay (Tenchu 2 story route with the pack and the host layer on): in sync, 17,400 / 17,400
   frames, RAM identical. The layer is presentation only.
 
+## Character shadows (2026-12-02)
+Each host-drawn character also renders its depth, seen from the moon, into one 512-texel tile
+of a 2048 x 2048 R32F atlas (16 tiles per game frame): an orthographic view fitted to the
+character's bounding sphere, along the Moonlight direction. A post pass
+(`patches/common/postfx/slshadow.glsl`, chain slot after Lighting, on with Character lighting)
+rebuilds each pixel's view position from the game's depth and darkens it where a character
+stands between it and the moon (3x3 PCF, strength 0.5 by default; `SHADOW_HOST_SHADOWS` =
+`0` or `strength,bias,softness` for tests). The patched post executor binds the atlas for
+passes that declare `u_slshadow`; tiles are numbered on the emulation side, so Smooth
+motion's redraws reuse them, and a pass sees no tiles when the atlas is older than one real
+present (menus, cutscene cuts).
+
+Two findings on the way:
+- **Screen centre (framework, both games).** The post chain rebuilt view positions around
+  the GTE screen offset alone. Both Tenchus leave it at 0,0 and centre the picture with the
+  GPU drawing offset (160,120 inside the drawing buffer), so every depth-rebuilt position
+  (Moonlight, AO, depth fog, shadows) was shifted by half a screen; for shadows that put the
+  footprint 1.5 character radii to the side. Our patched post executor now adds the drawing
+  offset when the GTE offset is 0,0, latched on every offset/area change while it lies
+  strictly inside the drawing area (2D drawing between frames puts it at the buffer corner).
+  Measured: Tenchu 1 and 2 both 160,120 after the fix. Presentation only.
+- **Floor without depth (Tenchu 2).** The game draws the floor nearest the camera without a
+  PGXP depth (z = 0 in the depth input). There the pass uses the ground plane under the
+  character instead (the root part's down axis and its lowest point, sent with each draw)
+  and intersects the view ray with it.
+
+Results (Training Course, 3x): Rikimaru's shadow falls on the walkway and the wooden wall and
+on his own legs, in 16:9, 4:3 and with Smooth motion; frame rate the same with shadows on and
+off (157.7 presented fps, p95 frame time 9.0 ms both). Replays in sync: Tenchu 2 story route
+17,400 / 17,400 frames, Tenchu 1 15,000 / 15,000, RAM identical. Shots:
+`local/reports/r6d/shadow/`.
+
 Limits (v1, KNOWN_ISSUES KI-031): Tenchu 2 characters only; in Smooth motion's in-between
-frames characters show the next real frame's pose (no motion interpolation yet); no shadows
-yet; HD texture replacements are not applied to host-drawn characters (they use the game's
+frames characters show the next real frame's pose (no motion interpolation yet); shadows are
+cast by host-drawn characters only (not by the world or by original-path objects) and only
+from the moon; HD texture replacements are not applied to host-drawn characters (they use the game's
 VRAM texture); windowed high-resolution mode (8K on 16K-limit GPUs) not supported; Smooth
 motion's reprojection mode does not redraw host meshes; bloom does not take host meshes as
 sources; semi-transparent triangles of a replacement still take the PS1 path.

@@ -2,6 +2,22 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.2-dev] — 2026-12-02 — R6d: character moon shadows
+### Added
+- Moon shadows of host-drawn characters (Remastered, with Character lighting): each character
+  renders its depth from the moon into a tile of a 2048 x 2048 shadow atlas, and a new post
+  pass (`postfx/slshadow.glsl`) darkens the world and the characters behind it (3x3 PCF,
+  strength 0.5). Works in 4:3, 16:9 and Smooth motion; no measurable frame-rate cost on the
+  Training Course. On Tenchu 2's depthless near floor the shadow falls on the ground plane
+  under the character (sent with each draw).
+### Fixed
+- Post chain screen centre (framework, both games): `u_proj` used the GTE screen offset only,
+  but both games leave it at 0,0 and centre the picture with the GPU drawing offset, so
+  Moonlight, AO, depth fog and shadows rebuilt positions half a screen off. The patched post
+  executor now adds the latched drawing offset (measured 160,120 in both games).
+### Known
+- KI-031 updated: shadows come from host-drawn characters and the moon only.
+
 ## [0.8.1-dev] — 2026-12-02 — R6d started: host scene layer, first slice
 ### Added
 - Host scene layer (Remastered, opt-in: Settings → Remastered → Character lighting; Tenchu 2):

@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-02. Phase 6 (Remastered): R0–R6c done, R6d (host scene layer) next; Phase 7 waits for the roadmap review. Earlier summary (2026-11-29): Phase 5: Enhanced preset, 16:9 widescreen and PGXP anti-wobble done (experimental, opt-in); PS5 controller is Player 1 by default; 16:9 HUD now sits in the wide corners; Smooth motion 60+ FPS (KI-024 wall chunks/trails fixed 2026-11-30); Tenchu 1 and 2 draw distance (2026-11-30); button remapping in the launcher (2026-11-30). Phase 4 automated parts done. Manual play items for Phases 1, 2, 4 and 5 pending (see "Waiting on the user")._
+_Last updated: 2026-12-02. Phase 6 (Remastered): R0–R6c done, R6d (host scene layer) in progress: lit characters with moon shadows; Phase 7 waits for the roadmap review. Earlier summary (2026-11-29): Phase 5: Enhanced preset, 16:9 widescreen and PGXP anti-wobble done (experimental, opt-in); PS5 controller is Player 1 by default; 16:9 HUD now sits in the wide corners; Smooth motion 60+ FPS (KI-024 wall chunks/trails fixed 2026-11-30); Tenchu 1 and 2 draw distance (2026-11-30); button remapping in the launcher (2026-11-30). Phase 4 automated parts done. Manual play items for Phases 1, 2, 4 and 5 pending (see "Waiting on the user")._
 
 ## Waiting on the user
 1. Tenchu 1: play Level 1 to the end; save and load. (The subtitle question is settled: story
@@ -62,6 +62,9 @@ _Last updated: 2026-12-02. Phase 6 (Remastered): R0–R6c done, R6d (host scene 
 22. Character lighting (R6d, 2026-12-02, experimental): Settings → Remastered → Character models
     "Enhanced" and Character lighting "Moonlit", then play the Tenchu 2 Training Course: Rikimaru should look
     smoothly moonlit, sit correctly behind and in front of things, and stay steady with Smooth motion.
+    He should also cast a soft moon shadow on the ground and walls next to him that follows his moves.
+    With Moonlight or AO on (either game) the lighting may look a little different from before: those
+    passes now place surfaces correctly on screen (tell us if anything looks worse).
 21. Play-test fixes 2 (2026-12-02): with HD textures on, check text in both games (Tenchu 1 title
     copyright, character select, items screen; Tenchu 2 title menu, memory card screen — not
     captured here —, kanji, briefing), the loading orbs (rounded HD again), and the enhanced
@@ -85,7 +88,7 @@ _Last updated: 2026-12-02. Phase 6 (Remastered): R0–R6c done, R6d (host scene 
 | Expanded AAA-direction feasibility + asset pipeline prototype | Done 2026-12-01 — T1 characters extracted from the disc (models, rig, 1,692 animation clips, textures) to glTF; Blender 4.5.9 installed and automated (preview, enhancement, procedural mannequin); glTF → game replacement working in the Level 1 route (round-trip, enhanced, procedural). Report + expanded roadmap R6b–R6k for review (docs/phase6/ASSET_PIPELINE_FEASIBILITY.md) | A |
 | R6b Tenchu 1 asset pipeline v1 + replacement models (Remastered "Character models") | Done 2026-12-01 — Generate step: 57 characters + 59 weapons to glTF, packs original / enhanced-auto (55) / mannequin-test; guest-invisible in-game swap (replays in sync with it on); pack format for community packs (docs/phase6/R6B_ASSET_PIPELINE.md) | A |
 | R6c Tenchu 2 discovery | **Done 2026-12-02** — volume (4,756 files), characters / weapons / items exported and swappable in game (114 / 127 / 26), all motions decoded frame-exact (1,752 clips), 23 stages with objects, sky, collision, mission variants and 56 mission layouts exported, each checked against the running game; open: some field meanings (docs/phase6/R6C_TENCHU2_DISCOVERY.md, close-out) | B + A |
-| R6d Host scene layer | In progress — first slice working (2026-12-02): replacement characters drawn by our own renderer pass in the game's draw order with per-pixel moonlight (GGX), depth-tested against the game, in 4:3 / 16:9 / Smooth motion; faster than the PS1 path (158 vs 104 fps); replay in sync with it on; launcher option Remastered → Character lighting (off by default). Next: motion interpolation, shadows, HD textures, Tenchu 1 (docs/phase6/R6D_HOST_SCENE.md, KI-031) | B + A |
+| R6d Host scene layer | In progress — first slice working (2026-12-02): replacement characters drawn by our own renderer pass in the game's draw order with per-pixel moonlight (GGX), depth-tested against the game, in 4:3 / 16:9 / Smooth motion; faster than the PS1 path (158 vs 104 fps); replay in sync with it on; launcher option Remastered → Character lighting (off by default). Moon shadows of the characters on the world and on themselves (shadow-map atlas + post pass, 2026-12-02); post-chain screen centre fixed for both games (positions were rebuilt half a screen off). Next: motion interpolation, HD textures, Tenchu 1 (docs/phase6/R6D_HOST_SCENE.md, KI-031) | B + A |
 | R6d–R6k | Not started. Phase 7 on hold | U |
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)

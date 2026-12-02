@@ -12,7 +12,8 @@
 
 #define SL_HS_MAXP 32
 #define SL_HS_MAXMAT 32
-#define SL_HS_MAGIC 0x31484C53u            /* "SLH1" */
+#define SL_HS_MAGIC 0x32484C53u            /* "SLH2" */
+#define SL_HS_SHADOW_TILES 16              /* 4 x 4 tiles of 512 in a 2048 atlas, per game frame */
 
 /* One vertex of a host mesh (static, built when the pack loads). */
 typedef struct {
@@ -38,6 +39,10 @@ typedef struct {
     SlHsMesh* mesh;
     float h, ofx, ofy, pad0;                 /* projection plane, screen offset incl. drawing offset (VRAM px) */
     int32_t bbox[4];                         /* screen bounds x0, y0, x1, y1 (VRAM px), for the dirty rect */
+    uint32_t epoch, tile;                    /* game frame (model_replace's count) and shadow tile in it */
+    float sphere[4];                         /* bounding sphere in view space: centre, radius */
+    float shadow[4];                         /* on (>0), strength, bias (x radius), softness (texels) */
+    float ground[4];                         /* the ground under it: down direction (view space), plane offset */
     float light[4];                          /* towards the moon, GTE view space (y down), w = strength */
     float pbr[4];                            /* roughness, specular, rim, diffuse */
     float part[SL_HS_MAXP][12];              /* rows of R (/4096 applied) with translation in [3], [7], [11] */
