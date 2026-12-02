@@ -26,7 +26,8 @@ float tile_lit(int k, vec3 vp) {
     vec2 l = vec2(dot(p, u_slsh[5 * k + 1].xyz), dot(p, u_slsh[5 * k + 2].xyz)) / c.w;
     if (abs(l.x) >= 1.0 || abs(l.y) >= 1.0) return 1.0;
     float d = dot(p, u_slsh[5 * k + 3].xyz), bias = u_slsh_n.z * c.w;
-    vec2 t = vec2(float(k % 4), float(k / 4)) * 512.0 + (l * 0.5 + 0.5) * 512.0;
+    int at = int(u_slsh[5 * k + 1].w + 0.5);                 // atlas tile (in-between frames: 8..15)
+    vec2 t = vec2(float(at % 4), float(at / 4)) * 512.0 + (l * 0.5 + 0.5) * 512.0;
     float lit = 0.0;
     for (int j = -1; j <= 1; j++)
         for (int i = -1; i <= 1; i++) {

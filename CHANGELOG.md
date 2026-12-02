@@ -2,6 +2,17 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.3-dev] — 2026-12-02 — R6d: character motion interpolation in Smooth motion
+### Added
+- Smooth motion's in-between frames pose host-drawn characters between the two real frames:
+  each draw is matched to the same character in the other frame and its part matrices are
+  blended (quaternion slerp, scale and translation linear). Their shadows follow (in-between
+  frames render their own shadow tiles). Before, characters showed the next real frame's
+  pose until it arrived. No measurable frame-rate cost; replays in sync.
+### Known
+- KI-031 updated: up to 8 shadow-casting characters per frame; unmatched characters (appear,
+  vanish, camera cut) show their real pose.
+
 ## [0.8.2-dev] — 2026-12-02 — R6d: character moon shadows
 ### Added
 - Moon shadows of host-drawn characters (Remastered, with Character lighting): each character

@@ -13,7 +13,9 @@
 #define SL_HS_MAXP 32
 #define SL_HS_MAXMAT 32
 #define SL_HS_MAGIC 0x32484C53u            /* "SLH2" */
-#define SL_HS_SHADOW_TILES 16              /* 4 x 4 tiles of 512 in a 2048 atlas, per game frame */
+#define SL_HS_SHADOW_TILES 16              /* 4 x 4 tiles of 512 in a 2048 atlas */
+#define SL_HS_TILE_SET 8                   /* per set: real frames use tiles 0..7, Smooth motion's
+                                            * in-between frames 8..15 (shadows per game frame) */
 
 /* One vertex of a host mesh (static, built when the pack loads). */
 typedef struct {

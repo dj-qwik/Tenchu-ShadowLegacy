@@ -182,12 +182,26 @@ static int fg_op_kept(uint16_t op) {
         tb = fg_buf_of(s_area_x1, s_area_y1);")
     _sl_fg_replace()
     set(_anchor "        case RTH_SEMI:    glb_set_semi_transparency(v[0], v[1]); break;")
-    set(_fix "        case RTH_SL_HOST: sl_hs_exec(pl, h.bytes); break;   /* Shadow Legacy host scene */
+    set(_fix "        case RTH_SL_HOST: sl_hs_exec_fg(pl, h.bytes, a, b, r, t); break;   /* Shadow Legacy host scene */
 ${_anchor}")
     _sl_fg_replace()
     set(_anchor "    case RTH_SEMI:      glb_set_semi_transparency(v[0], v[1]); break;")
     set(_fix "    case RTH_SL_HOST:   sl_hs_exec(payload, c->payload); break;   /* Shadow Legacy host scene */
 ${_anchor}")
+    _sl_fg_replace()
+    set(_anchor "static void fg_replay(const FgList *a, const FgList *b, double t, GLuint gen_wide) {
+")
+    set(_fix "${_anchor}    sl_hs_fg_begin();   /* Shadow Legacy host scene: an in-between frame begins */
+")
+    _sl_fg_replace()
+    # frame_gen stats: host draws, skipped, in-between draws posed / unmatched
+    set(_anchor "\\\"sl_seed\\\":[%llu,%llu,%llu]\",")
+    set(_fix "\\\"sl_seed\\\":[%llu,%llu,%llu],\\\"sl_host\\\":[%llu,%llu,%llu,%llu]\",")
+    _sl_fg_replace()
+    set(_anchor "        (unsigned long long)s_sl_seed_exposed);")
+    set(_fix "        (unsigned long long)s_sl_seed_exposed,
+        (unsigned long long)s_slh_draws, (unsigned long long)s_slh_skipped,
+        (unsigned long long)s_hs_fg_interp, (unsigned long long)s_hs_fg_miss);")
     _sl_fg_replace()
     # 4b. Character shadows: the post executor counts real presents and hands the shadow atlas
     #     to passes that declare it (postfx/slshadow.glsl). gl_postfx.inc is included by the
@@ -200,7 +214,8 @@ ${_anchor}")
         set(_pa "static void postfx_present(int fresh, int with_aa, int lx, int ly, int lw, int lh) {
     const int src_fresh = fresh;")
         set(_pb "${_pa}
-    if (with_aa) s_slsh_presents++;   /* Shadow Legacy: real presents (shadow atlas freshness) */")
+    if (with_aa) s_slsh_presents++;   /* Shadow Legacy: real presents (shadow atlas freshness) */
+    s_slsh_present_real = with_aa;    /* Shadow Legacy: generated presents take the in-between shadow set */")
       elseif(_pair EQUAL 3)
         # The screen centre for u_proj. Both Tenchus leave the GTE offset at 0,0 and centre the
         # picture with the GPU drawing offset instead (160,120 inside the drawing buffer), so
@@ -229,6 +244,7 @@ ${_anchor}")
     set(_anchor "#include \"gl_postfx.inc\"")
     set(_fix "/* Shadow Legacy: gl_postfx.inc, patched (patches/common/fg_buffer_patch.cmake) */
 static uint64_t s_slsh_presents = 0;
+static int s_slsh_present_real = 1;
 static void sl_shadow_post_bind(GLuint prog);
 static int s_sl_centre_dx = 160, s_sl_centre_dy = 120;   /* latched screen centre (drawing offset) */
 static void sl_centre_latch(void) {

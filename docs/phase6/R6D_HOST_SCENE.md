@@ -48,7 +48,7 @@ from screen derivatives for older packs without it.
 | PBR moon lighting (GGX specular, wrapped diffuse, rim) over the game's own texture and per-vertex lighting | **done** |
 | Smooth normals in packs (`NRM3` chunk, `gltf_to_slm.py`) | **done** |
 | Launcher option (Remastered → Assets → Character lighting) | **done** (off by default) |
-| Character motion interpolated in Smooth motion's in-between frames | next |
+| Character motion interpolated in Smooth motion's in-between frames | **done** (2026-12-02) |
 | Moon shadows of the characters (shadow-map atlas + post pass) | **done** (2026-12-02) |
 | Torch / lantern shadows | later (needs the games' light positions) |
 | HD texture replacements on host-drawn characters | next |
@@ -73,7 +73,7 @@ from screen derivatives for older packs without it.
 
 ## Character shadows (2026-12-02)
 Each host-drawn character also renders its depth, seen from the moon, into one 512-texel tile
-of a 2048 x 2048 R32F atlas (16 tiles per game frame): an orthographic view fitted to the
+of a 2048 x 2048 R32F atlas (16 tiles: 8 per real frame, 8 for Smooth motion's in-between frame): an orthographic view fitted to the
 character's bounding sphere, along the Moonlight direction. A post pass
 (`patches/common/postfx/slshadow.glsl`, chain slot after Lighting, on with Character lighting)
 rebuilds each pixel's view position from the game's depth and darkens it where a character
@@ -103,8 +103,30 @@ off (157.7 presented fps, p95 frame time 9.0 ms both). Replays in sync: Tenchu 2
 17,400 / 17,400 frames, Tenchu 1 15,000 / 15,000, RAM identical. Shots:
 `local/reports/r6d/shadow/`.
 
-Limits (v1, KNOWN_ISSUES KI-031): Tenchu 2 characters only; in Smooth motion's in-between
-frames characters show the next real frame's pose (no motion interpolation yet); shadows are
+## Motion interpolation in Smooth motion (2026-12-02)
+Smooth motion's in-between frames move each PS1 vertex between its two real-frame screen
+positions; a host-drawn character carries part matrices instead, so it used to show the next
+real frame's pose until that frame arrived. Now each in-between draw is matched to the same
+character in the other real frame (same mesh, same occurrence in the game's draw order) and
+its part matrices are blended at the frame's phase, in view space (camera and limb motion
+together): rotation by quaternion slerp, per-axis scale and translation linearly; the
+bounding sphere, ground plane and moon direction likewise. No match, a different part count
+or a jump of more than two radii (new character, camera cut) draws the real pose as before.
+Shadows follow the blended pose: in-between frames render their own tiles (atlas tiles
+8..15; real frames 0..7, so the real frame's set stays intact for its own present), and the
+post pass takes the in-between set on generated presents. `SHADOW_HOST_INTERP=0` turns the
+blend off (A/B tests); `frame_gen` reports `sl_host` = [draws, skipped, posed, unmatched].
+
+Results (Training Course, 16:9, 3x, render thread + Smooth motion, walking): 2,100 of 2,100
+in-between host draws posed, 0 unmatched. In a 12-frame burst, the in-between frames now
+approach the real frame they lead up to step by step (mean difference in the character's
+region 13.6, 12.9, 11.6, 9.3, 6.5 towards it; without the blend 14.2, 13.6, 13.3, 12.3: the
+character holds the next pose while the world moves). Frame rate unchanged (157.6 vs 157.8
+presented fps, 1,156 vs 1,155 generated frames). Replays in sync. Strips:
+`local/reports/r6d/interp/`.
+
+Limits (v1, KNOWN_ISSUES KI-031): Tenchu 2 characters only; real frames carry up to 8
+shadow-casting characters; shadows are
 cast by host-drawn characters only (not by the world or by original-path objects) and only
 from the moon; HD texture replacements are not applied to host-drawn characters (they use the game's
 VRAM texture); windowed high-resolution mode (8K on 16K-limit GPUs) not supported; Smooth

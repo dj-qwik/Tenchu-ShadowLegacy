@@ -82,7 +82,7 @@ Feasibility report and the expanded milestone list R6b–R6k (for review before 
 done 2026-12-02: volume, characters, in-game swap, frame-exact motions, stages, objects, sky,
 collision, mission variants and layouts ([R6C_TENCHU2_DISCOVERY.md](docs/phase6/R6C_TENCHU2_DISCOVERY.md));
 R6d (host scene layer) started 2026-12-02: first slice working, lit replacement characters in Tenchu 2 with moon shadows
-([R6D_HOST_SCENE.md](docs/phase6/R6D_HOST_SCENE.md)); motion interpolation next. Phase 7 waits for the roadmap review. Checkpoints:
+([R6D_HOST_SCENE.md](docs/phase6/R6D_HOST_SCENE.md)) and motion interpolation in Smooth motion; HD textures and Tenchu 1 next. Phase 7 waits for the roadmap review. Checkpoints:
 tag `checkpoint-2026-12-01-phase6-r6a` (before R6b), `checkpoint-2026-12-02-phase6-r6c` (R6c done).
 Acceptance: every feature opt-in and presentation-only (replays bit-identical), perf budget met,
 no retail-derived assets in git, plus Phase 4 manual play done and M checks per feature.

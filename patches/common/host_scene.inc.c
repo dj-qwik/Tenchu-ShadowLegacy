@@ -25,16 +25,21 @@ static GLint s_slh_uAtlas = -1, s_slh_uSh = -1, s_slh_uSc = -1, s_slh_uSxl = -1,
  * 2048 atlas (4 x 4 tiles of 512), an orthographic view from the moon fitted to the character's
  * bounding sphere. The character samples its own tile (self-shadowing); the post pass
  * slshadow.glsl casts every tile onto the game's world through its depth (sl_shadow_post_bind).
- * Tiles are numbered on the emulation side per game frame (model_replace.c), so Smooth motion's
- * redraws of the same commands reuse them instead of rendering them again. */
+ * Tiles are numbered on the emulation side per game frame (model_replace.c). Two sets: real
+ * frames render into tiles 0..7; Smooth motion's in-between frames, whose characters are posed
+ * between two real frames (sl_hs_exec_fg), render into tiles 8..15, so the real frame's set
+ * stays intact for its own present. */
 #define SLSH_ATLAS 2048
 #define SLSH_TILE 512
 static GLuint s_slsh_tex = 0, s_slsh_fbo = 0, s_slsh_rb = 0, s_slsh_prog = 0;
 static GLint s_slsh_uPart = -1, s_slsh_uC = -1, s_slsh_uXl = -1, s_slsh_uYl = -1, s_slsh_uZl = -1;
-static int s_slsh_failed = 0, s_slsh_n = 0;
+static int s_slsh_failed = 0, s_slsh_n[2] = {0, 0};   /* tiles used: real set, in-between set */
 static uint32_t s_slsh_epoch = 0xFFFFFFFFu;
 static uint64_t s_slsh_mark = 0, s_slsh_tiles = 0;
-static float s_slsh_par[SL_HS_SHADOW_TILES][20];   /* per tile: centre + radius, x, y, z light axes, ground */
+/* per set and tile: centre + radius, x, y, z light axes (x.w = atlas tile), ground plane */
+static float s_slsh_par[2][SL_HS_TILE_SET][20];
+static uint64_t s_hs_fg_gen = 0, s_slsh_fg_cleared = 0;   /* in-between frames begun / set 1 cleared for */
+static uint64_t s_hs_fg_interp = 0, s_hs_fg_miss = 0;     /* in-between host draws posed / not matched */
 static float s_slsh_cfg[4] = {0.0f, 0.5f, 0.03f, 1.0f};   /* on, strength, bias, softness (last draw) */
 
 static const char* SLSH_VS =
@@ -79,7 +84,7 @@ static int sl_slsh_init(void) {
 }
 
 /* Light axes for a draw: z from the moon towards the scene, x and y across it (view space). */
-static void sl_slsh_axes(const SlHsDraw* d, float* out16) {
+static void sl_slsh_axes(const SlHsDraw* d, float* out16, uint32_t atlas_tile) {
     float L[3] = { d->light[0], d->light[1], d->light[2] };
     float m = sqrtf(L[0] * L[0] + L[1] * L[1] + L[2] * L[2]);
     if (m < 1e-6f) { L[0] = 0.0f; L[1] = 1.0f; L[2] = 0.0f; m = 1.0f; }
@@ -91,17 +96,19 @@ static void sl_slsh_axes(const SlHsDraw* d, float* out16) {
     for (int i = 0; i < 3; i++) x[i] /= xm;
     const float y[3] = { z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0] };
     const float v[20] = { d->sphere[0], d->sphere[1], d->sphere[2], d->sphere[3],
-                          x[0], x[1], x[2], 0.0f, y[0], y[1], y[2], 0.0f, z[0], z[1], z[2], 0.0f,
+                          x[0], x[1], x[2], (float)atlas_tile, y[0], y[1], y[2], 0.0f, z[0], z[1], z[2], 0.0f,
                           d->ground[0], d->ground[1], d->ground[2], d->ground[3] };
     memcpy(out16, v, sizeof v);
 }
 
-/* Render a draw's shadow tile (real frames only; Smooth motion's redraws reuse it). */
+/* Render a draw's shadow tile: real frames into set 0, Smooth motion's in-between frames into
+ * set 1 (cleared once per in-between frame). */
 static void sl_slsh_render(const SlHsDraw* d) {
-    const uint32_t t = d->tile;
-    sl_slsh_axes(d, s_slsh_par[t]);
+    const int set = s_fg_drawing ? 1 : 0;
+    const uint32_t t = d->tile, at = (uint32_t)set * SL_HS_TILE_SET + t;
+    float* P = s_slsh_par[set][t];
+    sl_slsh_axes(d, P, at);
     memcpy(s_slsh_cfg, d->shadow, sizeof s_slsh_cfg);
-    if (s_fg_drawing) return;
     GLfloat cc[4];
     glGetFloatv(GL_COLOR_CLEAR_VALUE, cc);
     p_glBindFramebuffer(PSXGL_FRAMEBUFFER, s_slsh_fbo);
@@ -110,50 +117,58 @@ static void sl_slsh_render(const SlHsDraw* d) {
     glDisable(GL_STENCIL_TEST);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glDepthMask(GL_TRUE);
-    if (d->epoch != s_slsh_epoch) {      /* a new game frame: start an empty atlas */
-        s_slsh_epoch = d->epoch;
-        s_slsh_mark = s_slsh_presents;
-        s_slsh_n = 0;
+    /* A new game frame (set 0) or a new in-between frame (set 1): empty that set's half. */
+    const int fresh = set ? s_slsh_fg_cleared != s_hs_fg_gen : d->epoch != s_slsh_epoch;
+    if (fresh) {
+        if (set) s_slsh_fg_cleared = s_hs_fg_gen;
+        else { s_slsh_epoch = d->epoch; s_slsh_mark = s_slsh_presents; }
+        s_slsh_n[set] = 0;
         glViewport(0, 0, SLSH_ATLAS, SLSH_ATLAS);
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0, set * (SLSH_ATLAS / 2), SLSH_ATLAS, SLSH_ATLAS / 2);
         glClearColor(1.0e9f, 1.0e9f, 1.0e9f, 1.0e9f);
         glClearDepth(1.0);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glDisable(GL_SCISSOR_TEST);
     }
-    glViewport((GLint)(t % 4u) * SLSH_TILE, (GLint)(t / 4u) * SLSH_TILE, SLSH_TILE, SLSH_TILE);
+    glViewport((GLint)(at % 4u) * SLSH_TILE, (GLint)(at / 4u) * SLSH_TILE, SLSH_TILE, SLSH_TILE);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LESS);
     p_glUseProgram(s_slsh_prog);
     p_glUniform4fv(s_slsh_uPart, (GLsizei)(3 * (d->nparts < SL_HS_MAXP ? d->nparts : SL_HS_MAXP)), &d->part[0][0]);
-    p_glUniform4fv(s_slsh_uC, 1, &s_slsh_par[t][0]);
-    p_glUniform4fv(s_slsh_uXl, 1, &s_slsh_par[t][4]);
-    p_glUniform4fv(s_slsh_uYl, 1, &s_slsh_par[t][8]);
-    p_glUniform4fv(s_slsh_uZl, 1, &s_slsh_par[t][12]);
+    p_glUniform4fv(s_slsh_uC, 1, &P[0]);
+    p_glUniform4fv(s_slsh_uXl, 1, &P[4]);
+    p_glUniform4fv(s_slsh_uYl, 1, &P[8]);
+    p_glUniform4fv(s_slsh_uZl, 1, &P[12]);
     p_glBindVertexArray(d->mesh->gl_vao);
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)d->mesh->nv);
     p_glBindVertexArray(0);
     glDisable(GL_DEPTH_TEST);
     glClearColor(cc[0], cc[1], cc[2], cc[3]);
     p_glBindFramebuffer(PSXGL_FRAMEBUFFER, 0);
-    if ((int)t + 1 > s_slsh_n) s_slsh_n = (int)t + 1;
+    if ((int)t + 1 > s_slsh_n[set]) s_slsh_n[set] = (int)t + 1;
     s_slsh_tiles++;
 }
 
 /* Post passes that declare `uniform sampler2D u_slshadow` get the atlas (unit 7) and its tiles:
  * u_slsh_n (tiles, strength, bias, softness; tiles 0 when the atlas is stale) and
- * u_slsh[5 * tile] (centre + radius, light x, y, z axes, ground plane; view space with y down).
- * Called by the patched post executor for every pass it runs. */
+ * u_slsh[5 * tile] (centre + radius, light x, y, z axes with the atlas tile in x.w, ground
+ * plane; view space with y down). A generated present takes the in-between set when the frame
+ * drew one, else the real set. Called by the patched post executor for every pass it runs. */
 static void sl_shadow_post_bind(GLuint prog) {
     const GLint ls = p_glGetUniformLocation(prog, "u_slshadow");
     if (ls < 0) return;
-    const int valid = s_slsh_tex && s_slsh_n > 0 && s_slsh_presents - s_slsh_mark <= 1;
+    const int set = !s_slsh_present_real && s_slsh_n[1] > 0 && s_slsh_fg_cleared == s_hs_fg_gen;
+    const int n = s_slsh_n[set];
+    const int valid = s_slsh_tex && n > 0 && (set || s_slsh_presents - s_slsh_mark <= 1);
     p_glActiveTexture(PSXGL_TEXTURE0 + 7);
     glBindTexture(GL_TEXTURE_2D, s_slsh_tex);
     p_glUniform1i(ls, 7);
     p_glActiveTexture(PSXGL_TEXTURE0);
     const GLint ln = p_glGetUniformLocation(prog, "u_slsh_n");
-    if (ln >= 0) p_glUniform4f(ln, valid ? (float)s_slsh_n : 0.0f, s_slsh_cfg[1], s_slsh_cfg[2], s_slsh_cfg[3]);
+    if (ln >= 0) p_glUniform4f(ln, valid ? (float)n : 0.0f, s_slsh_cfg[1], s_slsh_cfg[2], s_slsh_cfg[3]);
     const GLint lt = p_glGetUniformLocation(prog, "u_slsh");
-    if (lt >= 0 && valid) p_glUniform4fv(lt, 5 * s_slsh_n, &s_slsh_par[0][0]);
+    if (lt >= 0 && valid) p_glUniform4fv(lt, 5 * n, &s_slsh_par[set][0][0]);
 }
 
 static const char* SLH_VS =
@@ -333,7 +348,7 @@ static void sl_hs_exec(const void* payload, uint32_t bytes) {
         flush_pack_if_sampling((tsb & 0xF) * 64, ((tsb >> 4) & 1) * 256, depth, (cba & 0x3F) * 16, (cba >> 6) & 0x1FF);
     }
     if (!sl_hs_program() || !sl_hs_mesh(d->mesh)) { s_slh_skipped++; return; }
-    const int shadowed = d->shadow[0] > 0.0f && d->tile < SL_HS_SHADOW_TILES && d->sphere[3] > 1.0f &&
+    const int shadowed = d->shadow[0] > 0.0f && d->tile < SL_HS_TILE_SET && d->sphere[3] > 1.0f &&
                          sl_slsh_init();
     if (shadowed) sl_slsh_render(d);
     {   /* The drawn area, for the renderer's VRAM coherency (pack / readback): mark_prim_dirty's
@@ -381,13 +396,14 @@ static void sl_hs_exec(const void* payload, uint32_t bytes) {
     /* Self-shadowing is left to the post pass (slshadow.glsl), which shadows the characters with
      * the world: doing it here as well darkened them twice. The shader keeps the term (u_sh.x). */
     if (shadowed && 0) {
-        const float* P = s_slsh_par[d->tile];
+        const float* P = s_slsh_par[s_fg_drawing ? 1 : 0][d->tile];
         p_glUniform4f(s_slh_uSh, 1.0f, d->shadow[1], d->shadow[2], d->shadow[3]);
         p_glUniform4fv(s_slh_uSc, 1, P);
         p_glUniform4fv(s_slh_uSxl, 1, P + 4);
         p_glUniform4fv(s_slh_uSyl, 1, P + 8);
         p_glUniform4fv(s_slh_uSzl, 1, P + 12);
-        p_glUniform2f(s_slh_uStile, (float)(d->tile % 4u * SLSH_TILE), (float)(d->tile / 4u * SLSH_TILE));
+        const uint32_t at = (uint32_t)P[7];
+        p_glUniform2f(s_slh_uStile, (float)(at % 4u * SLSH_TILE), (float)(at / 4u * SLSH_TILE));
     } else {
         p_glUniform4f(s_slh_uSh, 0.0f, 0.0f, 0.0f, 1.0f);
     }
@@ -421,6 +437,140 @@ static void sl_hs_exec(const void* payload, uint32_t bytes) {
     p_glBindVertexArray(0);
     hr_end();
     s_slh_draws++;
+}
+
+/* ---- Smooth motion (R6d): characters posed between two real frames. The world's in-between
+ * frames move each PS1 vertex between its two real-frame screen positions; a host-drawn
+ * character instead blends its part matrices (view space, so camera and limb motion together):
+ * rotation by quaternion slerp, per-axis scale and translation linearly. Each in-between draw
+ * of list b is matched to the same character in the other real frame (list a): the same mesh,
+ * the same occurrence in the game's draw order. No match (new or vanished character, camera
+ * cut) draws b's pose as it is. */
+static SlHsDraw s_hs_mix;
+
+/* Begun by the patched fg_replay for each in-between frame. */
+static void sl_hs_fg_begin(void) {
+    s_hs_fg_gen++;
+    s_slsh_n[1] = 0;
+}
+
+/* The k-th host draw of `mesh` in list L, or NULL. */
+static const SlHsDraw* sl_hs_nth(const FgList* L, const SlHsMesh* mesh, int k) {
+    for (uint32_t i = 0; i < L->n; i++) {
+        FgRec h;
+        memcpy(&h, L->buf + L->off[i], sizeof h);
+        if (h.op != RTH_SL_HOST || h.bytes < sizeof(SlHsDraw)) continue;
+        const SlHsDraw* o = (const SlHsDraw*)(L->buf + L->off[i] + sizeof h);
+        if (o->magic != SL_HS_MAGIC || o->mesh != mesh) continue;
+        if (k-- == 0) return o;
+    }
+    return NULL;
+}
+
+static void sl_quat_of(const float m[9], float q[4]) {   /* rotation matrix (rows) -> x, y, z, w */
+    const float tr = m[0] + m[4] + m[8];
+    if (tr > 0.0f) {
+        const float s = sqrtf(tr + 1.0f) * 2.0f;
+        q[3] = 0.25f * s; q[0] = (m[7] - m[5]) / s; q[1] = (m[2] - m[6]) / s; q[2] = (m[3] - m[1]) / s;
+    } else if (m[0] > m[4] && m[0] > m[8]) {
+        const float s = sqrtf(1.0f + m[0] - m[4] - m[8]) * 2.0f;
+        q[3] = (m[7] - m[5]) / s; q[0] = 0.25f * s; q[1] = (m[1] + m[3]) / s; q[2] = (m[2] + m[6]) / s;
+    } else if (m[4] > m[8]) {
+        const float s = sqrtf(1.0f + m[4] - m[0] - m[8]) * 2.0f;
+        q[3] = (m[2] - m[6]) / s; q[0] = (m[1] + m[3]) / s; q[1] = 0.25f * s; q[2] = (m[5] + m[7]) / s;
+    } else {
+        const float s = sqrtf(1.0f + m[8] - m[0] - m[4]) * 2.0f;
+        q[3] = (m[3] - m[1]) / s; q[0] = (m[2] + m[6]) / s; q[1] = (m[5] + m[7]) / s; q[2] = 0.25f * s;
+    }
+}
+
+static void sl_mat_of(const float q[4], float m[9]) {
+    const float x = q[0], y = q[1], z = q[2], w = q[3];
+    m[0] = 1 - 2 * (y * y + z * z); m[1] = 2 * (x * y - z * w);     m[2] = 2 * (x * z + y * w);
+    m[3] = 2 * (x * y + z * w);     m[4] = 1 - 2 * (x * x + z * z); m[5] = 2 * (y * z - x * w);
+    m[6] = 2 * (x * z - y * w);     m[7] = 2 * (y * z + x * w);     m[8] = 1 - 2 * (x * x + y * y);
+}
+
+/* One part's matrix (rows of R with translation in [3], [7], [11]) at phase w between a and b. */
+static void sl_part_mix(const float* a, const float* b, float w, float* o) {
+    float ra[9], rb[9], sa[3], sb[3];
+    for (int c = 0; c < 3; c++) {          /* columns: model axes, their lengths the scale */
+        sa[c] = sqrtf(a[c] * a[c] + a[4 + c] * a[4 + c] + a[8 + c] * a[8 + c]);
+        sb[c] = sqrtf(b[c] * b[c] + b[4 + c] * b[4 + c] + b[8 + c] * b[8 + c]);
+        if (sa[c] < 1e-6f || sb[c] < 1e-6f) {   /* degenerate: plain blend */
+            for (int i = 0; i < 12; i++) o[i] = a[i] + (b[i] - a[i]) * w;
+            return;
+        }
+        for (int r = 0; r < 3; r++) { ra[3 * r + c] = a[4 * r + c] / sa[c]; rb[3 * r + c] = b[4 * r + c] / sb[c]; }
+    }
+    float qa[4], qb[4], q[4];
+    sl_quat_of(ra, qa); sl_quat_of(rb, qb);
+    float d = qa[0] * qb[0] + qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3];
+    if (d < 0.0f) { d = -d; for (int i = 0; i < 4; i++) qb[i] = -qb[i]; }
+    float ka = 1.0f - w, kb = w;
+    if (d < 0.9995f) {
+        const float th = acosf(d), s = sinf(th);
+        ka = sinf((1.0f - w) * th) / s; kb = sinf(w * th) / s;
+    }
+    float qm = 0.0f;
+    for (int i = 0; i < 4; i++) { q[i] = ka * qa[i] + kb * qb[i]; qm += q[i] * q[i]; }
+    qm = sqrtf(qm);
+    for (int i = 0; i < 4; i++) q[i] /= qm;
+    float rm[9];
+    sl_mat_of(q, rm);
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) o[4 * r + c] = rm[3 * r + c] * (sa[c] + (sb[c] - sa[c]) * w);
+        o[4 * r + 3] = a[4 * r + 3] + (b[4 * r + 3] - a[4 * r + 3]) * w;
+    }
+}
+
+static void sl_norm3(float* v) {
+    const float m = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (m > 1e-6f) { v[0] /= m; v[1] /= m; v[2] /= m; }
+}
+
+/* An in-between frame's host draw: record r of list b, drawn at phase t (0 = list a's pose,
+ * 1 = b's). Called by the patched fg_replay. */
+static void sl_hs_exec_fg(const void* payload, uint32_t bytes, const FgList* a, const FgList* b,
+                          uint32_t r, double t) {
+    static int on = -1;   /* SHADOW_HOST_INTERP=0: off (A/B tests) */
+    if (on < 0) { const char* e = getenv("SHADOW_HOST_INTERP"); on = !(e && e[0] == '0'); }
+    if (!on || bytes < sizeof(SlHsDraw) || !a || t >= 0.999) { sl_hs_exec(payload, bytes); return; }
+    const SlHsDraw* d = (const SlHsDraw*)payload;
+    if (d->magic != SL_HS_MAGIC) return;
+    int k = 0;   /* d's occurrence among b's draws of its mesh */
+    for (uint32_t i = 0; i < r && i < b->n; i++) {
+        FgRec h;
+        memcpy(&h, b->buf + b->off[i], sizeof h);
+        if (h.op != RTH_SL_HOST || h.bytes < sizeof(SlHsDraw)) continue;
+        const SlHsDraw* o = (const SlHsDraw*)(b->buf + b->off[i] + sizeof h);
+        if (o->magic == SL_HS_MAGIC && o->mesh == d->mesh) k++;
+    }
+    const SlHsDraw* o = sl_hs_nth(a, d->mesh, k);
+    float dc = 0.0f;
+    if (o) for (int c = 0; c < 3; c++) dc += (o->sphere[c] - d->sphere[c]) * (o->sphere[c] - d->sphere[c]);
+    const float rr = o && o->sphere[3] > d->sphere[3] ? o->sphere[3] : d->sphere[3];
+    if (!o || o->nparts != d->nparts || dc > 4.0f * rr * rr) {   /* no match, or moved > 2 radii */
+        s_hs_fg_miss++;
+        sl_hs_exec(payload, bytes);
+        return;
+    }
+    const float w = (float)t;
+    memcpy(&s_hs_mix, d, sizeof s_hs_mix);
+    for (uint32_t p = 0; p < d->nparts && p < SL_HS_MAXP; p++) sl_part_mix(o->part[p], d->part[p], w, s_hs_mix.part[p]);
+    for (int c = 0; c < 4; c++) {
+        s_hs_mix.sphere[c] = o->sphere[c] + (d->sphere[c] - o->sphere[c]) * w;
+        s_hs_mix.ground[c] = o->ground[c] + (d->ground[c] - o->ground[c]) * w;
+        s_hs_mix.light[c] = o->light[c] + (d->light[c] - o->light[c]) * w;
+    }
+    sl_norm3(s_hs_mix.ground);
+    sl_norm3(s_hs_mix.light);
+    s_hs_mix.bbox[0] = o->bbox[0] < d->bbox[0] ? o->bbox[0] : d->bbox[0];   /* dirty rect: both */
+    s_hs_mix.bbox[1] = o->bbox[1] < d->bbox[1] ? o->bbox[1] : d->bbox[1];
+    s_hs_mix.bbox[2] = o->bbox[2] > d->bbox[2] ? o->bbox[2] : d->bbox[2];
+    s_hs_mix.bbox[3] = o->bbox[3] > d->bbox[3] ? o->bbox[3] : d->bbox[3];
+    s_hs_fg_interp++;
+    sl_hs_exec(&s_hs_mix, (uint32_t)sizeof s_hs_mix);
 }
 
 int sl_host_scene_available(void) { return 1; }
