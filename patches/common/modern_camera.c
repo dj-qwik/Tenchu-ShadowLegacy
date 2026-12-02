@@ -168,7 +168,10 @@ static void sl_t1_steer(void) {
  * direction towards the moon (PS1 world, Y down: high, from one side) turned into the view of
  * the camera record about to be used, sent as the post pass's live uniform u_light (view space
  * as the pass rebuilds it: x right, y up, z forward). Reads guest RAM only. */
-static int s_light = 0;
+static int s_light = 0, s_host_light = 0;
+/* The same direction in the GTE's view space (y down) for the host scene layer (host_scene.h);
+ * w = 1 once set. Written here on the emulation thread, copied into each host draw. */
+float sl_moon_view[4] = {0.0f, 0.0f, 1.0f, 0.0f};
 static void sl_light_from_record(uint32_t rec) {
     const double ex = (int32_t)sl_rd(rec), ey = (int32_t)sl_rd(rec + 4u), ez = (int32_t)sl_rd(rec + 8u);
     const double tx = (int32_t)sl_rd(rec + 12u), ty = (int32_t)sl_rd(rec + 16u), tz = (int32_t)sl_rd(rec + 20u);
@@ -187,6 +190,8 @@ static void sl_light_from_record(uint32_t rec) {
     const float vx = (float)(L[0] * rx + L[1] * ry + L[2] * rz);
     const float vy = (float)(L[0] * ux + L[1] * uy + L[2] * uz);
     const float vz = (float)(L[0] * fx + L[1] * fy + L[2] * fz);
+    sl_moon_view[0] = vx; sl_moon_view[1] = -vy; sl_moon_view[2] = vz; sl_moon_view[3] = 1.0f;
+    if (!s_light) return;
     psx_host_set_post_uniform("u_light", vx, vy, vz, 0.0f);
     psx_mod_counter_add("shadow.light.updates", 1);
 }
@@ -210,7 +215,7 @@ static int sl_lookat(struct CPUState* cpu) {
     }
     const int rec_ok = !(rec & 3u) && rec >= 0x80000000u && rec < 0x80800000u;
     if (!s_orbit || (s_yaw == 0.0f && s_pitch == 0.0f) || !rec_ok) {
-        if (s_light && rec_ok) sl_light_from_record(rec);
+        if ((s_light || s_host_light) && rec_ok) sl_light_from_record(rec);
         func_override_call_original(cpu);
         return 1;
     }
@@ -235,7 +240,7 @@ static int sl_lookat(struct CPUState* cpu) {
     const uint32_t n[3] = {(uint32_t)(int32_t)lround(vx), (uint32_t)(int32_t)lround(vy),
                            (uint32_t)(int32_t)lround(vz)};
     for (int i = 0; i < 3; i++) psx_mod_write_word(rec + 4u * (uint32_t)(slot + i), n[i]);
-    if (s_light) sl_light_from_record(rec);                    /* the orbited view */
+    if (s_light || s_host_light) sl_light_from_record(rec);   /* the orbited view */
     func_override_call_original(cpu);
     /* Restore the game's record (unless the routine itself stored something new there). */
     for (int i = 0; i < 3; i++)
@@ -307,7 +312,9 @@ PSX_MOD_CONSTRUCTOR(shadow_legacy_register_modern_camera) {
     s_orbit = e && e[0] == '1';
     s_analog = a && a[0] == '1';
     s_light = l && l[0] == '1';
-    if (!s_orbit && !s_analog && !s_light) return;
+    const char* hs = getenv("SHADOW_HOST_SCENE");
+    s_host_light = hs && hs[0] == '1';
+    if (!s_orbit && !s_analog && !s_light && !s_host_light) return;
     static const struct { const char* id; uint32_t fn; uint32_t g[4]; } k[] = {
 #if defined(SHADOW_LEGACY_GAME_tenchu1)
         {"shadow.camera:t1_lookat", 0x80064058u,

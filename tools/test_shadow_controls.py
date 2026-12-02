@@ -394,6 +394,11 @@ class Controls(unittest.TestCase):
             _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto"), "tenchu2")
             self.assertTrue(env["SHADOW_MODEL_PACK"].endswith("tenchu2"))     # each game its own section
             self.assertEqual(shadow.asset_status("tenchu2")["packs"].get("enhanced-auto"), 1)
+            self.assertEqual(env["SHADOW_HOST_SCENE"], "0")                 # character lighting: opt-in
+            _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto", character_lighting="on"), "tenchu2")
+            self.assertEqual(env["SHADOW_HOST_SCENE"], "1")
+            _, env, _ = shadow.launch_args(dict(base, model_pack="off", character_lighting="on"), "tenchu2")
+            self.assertEqual(env["SHADOW_HOST_SCENE"], "0")                 # needs a model pack
             _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto", graphics_mode="enhanced"), "tenchu1")
             self.assertNotIn("SHADOW_MODEL_PACK", env)                     # Remastered only
             self.assertEqual(shadow.asset_status("tenchu1")["packs"].get("enhanced-auto"), 1)

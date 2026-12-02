@@ -2,6 +2,21 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.1-dev] — 2026-12-02 — R6d started: host scene layer, first slice
+### Added
+- Host scene layer (Remastered, opt-in: Settings → Remastered → Character lighting; Tenchu 2):
+  replacement characters are drawn by our own GL program in the game's draw order, with the
+  game's texture and per-vertex lighting plus a per-pixel moon light (GGX specular, wrapped
+  diffuse, rim), depth-tested against and written into the game's depth. A render-thread
+  command (`RTH_SL_HOST`) added to the patched renderer copy (`patches/common/host_scene.*`,
+  `fg_buffer_patch.cmake`), kept by Smooth motion. Faster than the PS1 path (158 vs 104 fps
+  with the enhanced pack). Replays stay in sync (presentation only).
+- Packs carry smooth normals (`NRM3` chunk in SLM3, read by builds since this one; older
+  readers ignore it). `modern_camera.c` shares the moon direction with the layer.
+### Known
+- KI-031: first-slice limits (Tenchu 2 only, no shadows yet, next-frame pose in Smooth
+  motion's in-between frames, no HD textures on host-drawn characters).
+
 ## [0.8.0-dev] — 2026-12-02 — Checkpoint: R6c (Tenchu 2 discovery) complete
 ### Changed
 - R6c closed: Tenchu 2's volume, characters, motions, stages, objects, sky, collision, mission

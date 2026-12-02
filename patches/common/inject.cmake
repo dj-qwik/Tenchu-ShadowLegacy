@@ -110,8 +110,14 @@ function(shadow_legacy_apply_patches)
   # guest-invisible swap at the renderer facade, see the file header.
   if(_sl_game MATCHES "^tenchu[12]$" AND NOT SHADOW_LEGACY_NO_MODEL_REPLACE)
     target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/model_replace.c")
+    # Host scene layer (R6d): needs the patched renderer (fg_buffer_patch.cmake) and
+    # modern_camera.c (moon direction).
+    set(_sl_mr_defs "SHADOW_LEGACY_GAME_${_sl_game}=1")
+    if(NOT SHADOW_LEGACY_NO_HOST_SCENE AND NOT SHADOW_LEGACY_NO_FG_PATCH AND NOT SHADOW_LEGACY_NO_MODERN_CAMERA)
+      list(APPEND _sl_mr_defs "SHADOW_LEGACY_HOST_SCENE=1")
+    endif()
     set_source_files_properties("${SHADOW_LEGACY_PATCH_DIR}/model_replace.c" TARGET_DIRECTORY psx-runtime
-      PROPERTIES COMPILE_DEFINITIONS "SHADOW_LEGACY_GAME_${_sl_game}=1")
+      PROPERTIES COMPILE_DEFINITIONS "${_sl_mr_defs}")
     target_link_options(psx-runtime PRIVATE "-Wl,--wrap=pgxp_get_precise_vertex"
       "-Wl,--wrap=gr_set_precise_triangle" "-Wl,--wrap=gr_set_semi_transparency"
       "-Wl,--wrap=gr_set_texture_window" "-Wl,--wrap=gr_draw_flat_triangle"

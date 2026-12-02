@@ -1,0 +1,78 @@
+# R6d — Host scene layer (started 2026-12-02)
+
+Goal (roadmap R6d): draw replacement meshes with modern shaders (PBR, normal maps, shadow
+maps for the moon and torches) inside the game's frame, depth-tested against the game's own
+scene, within the frame budget. Presentation only: the game's code, RAM and timing stay as
+they are, so replays stay bit-identical.
+
+## Where the host draw goes (design)
+Findings from the pinned framework's GL renderer (`runtime/src/gpu_gl_renderer.c`):
+- The game's 3D scene is drawn into the high-resolution VRAM surface (`s_hr_fbo`, plus the
+  native-wide surface in widescreen). With PGXP depth on, opaque 3D polygons write a real GL
+  depth buffer, encoded `zn = 1 - 512 / (SZ + 256)` from the GTE's view-space depth.
+- The HUD is drawn *after* the characters into the same buffer, so the host draw cannot run
+  at present time (it would cover the HUD). It runs **in the game's draw order**, at the point
+  where the original character is drawn, which is where the tier-A swap already sits.
+- Draws reach GL through the render thread as recorded commands, and Smooth motion keeps the
+  draw commands of each frame to redraw in-between frames.
+
+So R6d adds, in the configure-time patched copy of `gpu_gl_renderer.c` (same anchor-checked
+mechanism as the Smooth-motion fix; configuration fails if an anchor moves):
+1. A command `RTH_SL_HOST` carrying one character draw (its mesh, every part's GTE matrix,
+   the projection, materials, the game's lighting table, the moon direction).
+2. Its execution: flush the renderer's pending batches (painter order), then draw the mesh
+   with our own program into the same targets the game's triangles use (the VRAM surface with
+   the draw-area scissor, and the native-wide surface in widescreen), with the same screen
+   mapping and depth encoding, depth test and depth write on.
+3. Recording on the emulation thread, replay on the render thread, and a place in Smooth
+   motion's kept commands (redrawn at the newer frame's pose in in-between frames).
+
+`model_replace.c` keeps recognising characters as before; with the host layer on, the opaque
+triangles of a replacement go to one `RTH_SL_HOST` draw and only semi-transparent ones still
+take the PS1 path.
+
+## Shading (v1)
+Per pixel, in the GTE's view space: the game's own texture (texture page / palette from VRAM,
+4/8/15-bit, texel 0 transparent) times the game's per-vertex lighting (Tenchu 2's lighting
+table x the model's tint), then a moon light: Cook-Torrance GGX specular (roughness, F0 0.04),
+a wrapped diffuse term and a faint rim, with the moon direction the Moonlight option already
+computes (`modern_camera.c`). Normals: from the pack's `NRM3` chunk (smooth, computed in bind
+pose by `gltf_to_slm.py` and rotated into each vertex's part space like its position); flat
+from screen derivatives for older packs without it.
+
+## Status (2026-12-02: first slice working)
+| Step | State |
+|---|---|
+| Renderer hook (`RTH_SL_HOST`: record, render-thread replay, Smooth motion) | **done** |
+| Host mesh program: game screen mapping and depth, 4:3 and native-wide targets | **done** |
+| PBR moon lighting (GGX specular, wrapped diffuse, rim) over the game's own texture and per-vertex lighting | **done** |
+| Smooth normals in packs (`NRM3` chunk, `gltf_to_slm.py`) | **done** |
+| Launcher option (Remastered → Assets → Character lighting) | **done** (off by default) |
+| Character motion interpolated in Smooth motion's in-between frames | next |
+| Shadow maps (moon, torches) | next |
+| HD texture replacements on host-drawn characters | next |
+| Normal maps / generated materials | R6e |
+| Tenchu 1 (per-part draws) | after Tenchu 2 |
+
+## Results (2026-12-02)
+- Training Course (Tenchu 2, enhanced pack, 3x): Rikimaru drawn by the host layer at the same
+  place and pose as the PS1 path, HUD intact, his sword (still drawn by the game) and the floor
+  sorted against him through the shared depth buffer; per-pixel moonlight on shoulders, arms
+  and cloth folds. The first try looked faceted: the game's lighting index was a `flat` input
+  of the fragment shader (one light level per triangle); it is now looked up per vertex and
+  interpolated, like the PS1's Gouraud shading. Smooth normals are now the default in packs
+  (the Blender-enhanced exports carry flat ones).
+- 16:9: correct in the native-wide surface. Render thread + Smooth motion: drawn in every real
+  and generated frame of a burst while walking (no flicker).
+- Frame rate (presented frames per second, 16:9, 3x, enhanced pack): 158 with the host layer
+  vs 104 through the PS1 path (one draw call instead of thousands of PS1 triangles); with
+  Smooth motion 158 vs 113, and 1,159 vs 728 generated frames in the same window.
+- Replay (Tenchu 2 story route with the pack and the host layer on): in sync, 17,400 / 17,400
+  frames, RAM identical. The layer is presentation only.
+
+Limits (v1, KNOWN_ISSUES KI-031): Tenchu 2 characters only; in Smooth motion's in-between
+frames characters show the next real frame's pose (no motion interpolation yet); no shadows
+yet; HD texture replacements are not applied to host-drawn characters (they use the game's
+VRAM texture); windowed high-resolution mode (8K on 16K-limit GPUs) not supported; Smooth
+motion's reprojection mode does not redraw host meshes; bloom does not take host meshes as
+sources; semi-transparent triangles of a replacement still take the PS1 path.

@@ -33,6 +33,7 @@ material (0xFF = none: draw with tsb / cba as stored), 2 pad.
 from __future__ import annotations
 
 import json
+import os
 import re
 import struct
 import sys
@@ -69,6 +70,34 @@ def acc(j, binary, i):
 
 def mat_apply(m, v):     # column-major 4x4
     return tuple(m[0 + r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] for r in range(3))
+
+
+def mat_dir(m, v):       # the 3x3 part only (directions, e.g. normals), renormalised
+    d = tuple(m[0 + r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] for r in range(3))
+    n = sum(c * c for c in d) ** 0.5
+    return tuple(c / n for c in d) if n > 1e-12 else (0.0, 0.0, 0.0)
+
+
+def smooth_normals(prims) -> dict:
+    """Area-weighted normals per rounded bind-space position over every primitive (so they stay
+    smooth across material seams): {position key: (x, y, z)}."""
+    acc_n: dict = {}
+    for pos, idx in prims:
+        for t in range(0, len(idx) - 2, 3):
+            a, b, c = (pos[i] for i in idx[t:t + 3])
+            u = [b[k] - a[k] for k in range(3)]
+            w = [c[k] - a[k] for k in range(3)]
+            n = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+            for v in (a, b, c):
+                key = tuple(round(x, 5) for x in v)
+                o = acc_n.setdefault(key, [0.0, 0.0, 0.0])
+                for k in range(3):
+                    o[k] += n[k]
+    out = {}
+    for key, n in acc_n.items():
+        m = sum(x * x for x in n) ** 0.5
+        out[key] = tuple(x / m for x in n) if m > 1e-12 else (0.0, 0.0, 0.0)
+    return out
 
 
 RIG = json.loads((Path(__file__).resolve().parent / "t1_rig.json").read_text(encoding="utf-8"))
@@ -140,10 +169,25 @@ def convert_v3(src: Path, dst: Path, fp: list[int], orig: dict | None = None) ->
     if len(fp) != nparts:
         raise SystemExit(f"model has {nparts} parts, the original {len(fp)}: cannot replace it")
     out_tris = []
+    mesh_prims = [prim for mesh_node in [n for n in j["nodes"] if "mesh" in n and "skin" in n]
+                  for prim in j["meshes"][mesh_node["mesh"]]["primitives"]]
+    # Normals for the host scene layer (trailing NRM3 chunk): the model's own where it has them,
+    # else smooth ones from the bind-pose positions (consistent across parts, unlike part space).
+    # Smooth by default: the enhanced (Blender) exports carry flat per-face normals, which the
+    # host layer's lighting showed as facets. SLM_MODEL_NORMALS=1 keeps a model's own normals.
+    use_model = os.environ.get("SLM_MODEL_NORMALS") == "1"
+    smooth = None
+    if not use_model or any("NORMAL" not in prim["attributes"] for prim in mesh_prims):
+        smooth = smooth_normals([(acc(j, binary, prim["attributes"]["POSITION"]),
+                                  [i[0] for i in acc(j, binary, prim["indices"])] if "indices" in prim
+                                  else list(range(len(acc(j, binary, prim["attributes"]["POSITION"])))))
+                                 for prim in mesh_prims])
+    out_nrm = []
     for mesh_node in [n for n in j["nodes"] if "mesh" in n and "skin" in n]:
         for prim in j["meshes"][mesh_node["mesh"]]["primitives"]:
             at = prim["attributes"]
             pos = acc(j, binary, at["POSITION"])
+            nrm = acc(j, binary, at["NORMAL"]) if ("NORMAL" in at and use_model) else None
             uvs = acc(j, binary, at["TEXCOORD_0"]) if "TEXCOORD_0" in at else None
             col = acc(j, binary, at["COLOR_0"]) if "COLOR_0" in at else None
             shade = acc(j, binary, at["_SHADE"]) if "_SHADE" in at else None
@@ -162,6 +206,9 @@ def convert_v3(src: Path, dst: Path, fp: list[int], orig: dict | None = None) ->
                     q = max(range(4), key=lambda i: we[v][i])
                     ji = jo[v][q]
                     x, y, z = mat_apply(ibm[ji], pos[v])
+                    gn = nrm[v] if nrm is not None else smooth.get(tuple(round(c, 5) for c in pos[v]), (0.0, 0.0, 0.0))
+                    nx, ny, nz = mat_dir(ibm[ji], gn)
+                    out_nrm.append((round(nx * 127), round(-ny * 127), round(-nz * 127)))
                     u, w = uvs[v] if uvs else (0.0, 0.0)
                     if shade is not None:
                         s = int(round(shade[v][0]))
@@ -186,8 +233,13 @@ def convert_v3(src: Path, dst: Path, fp: list[int], orig: dict | None = None) ->
         for px, py, pz, u, w, part, s, (r, g, b) in vrec:
             out += struct.pack("<hhhBBBBBBBBH", px, py, pz, u, w, part, s, r, g, b, 1, 0)
         out += struct.pack("<HHBB2x", tsb, cba, flags, mat_index.get((tsb, cba), 0xFF))
+    # Trailing chunk (readers before R6d stop after the triangles): one normal per vertex, in the
+    # vertex's part space with the game's axes, x127.
+    out += b"NRM3" + struct.pack("<I", len(out_nrm))
+    for n in out_nrm:
+        out += struct.pack("<bbbx", *(max(-127, min(127, c)) for c in n))
     dst.write_bytes(bytes(out))
-    return {"parts": nparts, "triangles": len(out_tris), "bytes": len(out)}
+    return {"parts": nparts, "triangles": len(out_tris), "bytes": len(out), "normals": "model" if smooth is None else "smooth"}
 
 
 def convert(src: Path, dst: Path, fp: list[int] | None = None) -> dict:

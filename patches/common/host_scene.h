@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: MIT
+ * Copyright (c) 2026 Monkey Business Software
+ *
+ * Remastered host scene layer (Phase 6 R6d, docs/phase6/R6D_HOST_SCENE.md): the data one
+ * replacement-character draw carries from model_replace.c (emulation thread) to the renderer
+ * (host_scene.inc.c, pasted into the patched gpu_gl_renderer.c; render thread). Plain C, no
+ * framework types, so both sides include it.
+ */
+#ifndef SHADOW_LEGACY_HOST_SCENE_H
+#define SHADOW_LEGACY_HOST_SCENE_H
+#include <stdint.h>
+
+#define SL_HS_MAXP 32
+#define SL_HS_MAXMAT 32
+#define SL_HS_MAGIC 0x31484C53u            /* "SLH1" */
+
+/* One vertex of a host mesh (static, built when the pack loads). */
+typedef struct {
+    float pos[3];      /* in its part's space (the GTE matrix maps it to view space) */
+    float nrm[3];      /* smooth normal in the part's space (0,0,0 = use the face normal) */
+    float uv[2];       /* texel coordinates 0..255 in the material's texture page */
+    float info[4];     /* part, material (-1 untextured), lighting index (-1 none), 0 */
+    float tint[3];     /* PS1 modulation 0..255 (128 = texture as is) */
+} SlHsVertex;
+
+/* A host mesh: built once by model_replace.c, uploaded to GL lazily by the renderer. The
+ * renderer owns the gl_* fields (render thread only). */
+typedef struct {
+    const SlHsVertex* v;
+    uint32_t nv;       /* vertex count (triangles x 3) */
+    uint32_t gl_vao, gl_vbo, gl_ready;
+} SlHsMesh;
+
+/* One character draw, recorded into the render-thread command stream. */
+typedef struct {
+    uint32_t magic;
+    uint32_t nparts, nmat, flags;            /* flags bit 0: lut valid */
+    SlHsMesh* mesh;
+    float h, ofx, ofy, pad0;                 /* projection plane, screen offset incl. drawing offset (VRAM px) */
+    int32_t bbox[4];                         /* screen bounds x0, y0, x1, y1 (VRAM px), for the dirty rect */
+    float light[4];                          /* towards the moon, GTE view space (y down), w = strength */
+    float pbr[4];                            /* roughness, specular, rim, diffuse */
+    float part[SL_HS_MAXP][12];              /* rows of R (/4096 applied) with translation in [3], [7], [11] */
+    int32_t mat[SL_HS_MAXMAT][2];            /* texture page word (tsb), palette word (cba) */
+    uint32_t lut[256];                       /* the game's lighting table (0x00BBGGRR) */
+} SlHsDraw;
+
+/* Renderer side (patched gpu_gl_renderer.c): record or run one draw, in the game's order. */
+void sl_host_scene_submit(const SlHsDraw* d);
+/* 1 when the patched renderer with the host layer is linked in (weak elsewhere). */
+int sl_host_scene_available(void);
+
+#endif

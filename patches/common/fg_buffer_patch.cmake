@@ -154,6 +154,43 @@ static int s_sl_dup;")
   set(_anchor "        if (s_ctx) { fg_surfaces_free(); rp_free(); }")
   set(_fix "        if (s_ctx) { fg_surfaces_free(); rp_free(); sl_seed_free(); }")
   _sl_fg_replace()
+  # 4. Host scene layer (Remastered R6d, docs/phase6/R6D_HOST_SCENE.md): one render-thread
+  #    command (RTH_SL_HOST) that draws a replacement character with our own program, in the
+  #    game's order, into the targets the game's triangles use; kept by Smooth motion.
+  if(NOT SHADOW_LEGACY_NO_HOST_SCENE)
+    file(READ "${SHADOW_LEGACY_PATCH_DIR}/host_scene.h" _hs_h)
+    file(READ "${SHADOW_LEGACY_PATCH_DIR}/host_scene.inc.c" _hs_c)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                 "${SHADOW_LEGACY_PATCH_DIR}/host_scene.h" "${SHADOW_LEGACY_PATCH_DIR}/host_scene.inc.c")
+    set(_anchor "RTH_FRAME, RTH_FG_SRC, RTH_DEPTH, RTH_HD_NOTE, RTH_DITHER, RTH_WIDE_FEEDBACK, RTH_FIELD")
+    set(_fix "${_anchor}, RTH_SL_HOST /* Shadow Legacy host scene */")
+    _sl_fg_replace()
+    set(_anchor "static int fg_op_kept(uint16_t op) {
+    switch (op) {
+")
+    set(_fix "/* ---- Shadow Legacy host scene layer (patches/common/host_scene.*) ---- */
+${_hs_h}
+${_hs_c}
+static int fg_op_kept(uint16_t op) {
+    switch (op) {
+    case RTH_SL_HOST:
+")
+    _sl_fg_replace()
+    set(_anchor "    case RTH_LINE: case RTH_SHADED_LINE:
+        tb = fg_buf_of(s_area_x1, s_area_y1);")
+    set(_fix "    case RTH_LINE: case RTH_SHADED_LINE: case RTH_SL_HOST:
+        tb = fg_buf_of(s_area_x1, s_area_y1);")
+    _sl_fg_replace()
+    set(_anchor "        case RTH_SEMI:    glb_set_semi_transparency(v[0], v[1]); break;")
+    set(_fix "        case RTH_SL_HOST: sl_hs_exec(pl, h.bytes); break;   /* Shadow Legacy host scene */
+${_anchor}")
+    _sl_fg_replace()
+    set(_anchor "    case RTH_SEMI:      glb_set_semi_transparency(v[0], v[1]); break;")
+    set(_fix "    case RTH_SL_HOST:   sl_hs_exec(payload, c->payload); break;   /* Shadow Legacy host scene */
+${_anchor}")
+    _sl_fg_replace()
+    message(STATUS "shadow-legacy: + host scene layer in the patched renderer (RTH_SL_HOST)")
+  endif()
   set(_out "${CMAKE_BINARY_DIR}/shadow_legacy/gpu_gl_renderer.c")
   set(_old "")
   if(EXISTS "${_out}")

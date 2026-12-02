@@ -59,6 +59,9 @@ _Last updated: 2026-12-02. Phase 6 (Remastered): R0–R6c done, R6d (host scene 
     generated on this PC; the game page's 3D assets → Regenerate rebuilds them). Check Rikimaru
     and enemies in a few stages, cutscenes and the HUD, plus weapons in fights and items you
     throw or place (items are untested in game; KI-028 lists what is not replaced).
+22. Character lighting (R6d, 2026-12-02, experimental): Settings → Remastered → Character models
+    "Enhanced" and Character lighting "Moonlit", then play the Tenchu 2 Training Course: Rikimaru should look
+    smoothly moonlit, sit correctly behind and in front of things, and stay steady with Smooth motion.
 21. Play-test fixes 2 (2026-12-02): with HD textures on, check text in both games (Tenchu 1 title
     copyright, character select, items screen; Tenchu 2 title menu, memory card screen — not
     captured here —, kanji, briefing), the loading orbs (rounded HD again), and the enhanced
@@ -82,6 +85,7 @@ _Last updated: 2026-12-02. Phase 6 (Remastered): R0–R6c done, R6d (host scene 
 | Expanded AAA-direction feasibility + asset pipeline prototype | Done 2026-12-01 — T1 characters extracted from the disc (models, rig, 1,692 animation clips, textures) to glTF; Blender 4.5.9 installed and automated (preview, enhancement, procedural mannequin); glTF → game replacement working in the Level 1 route (round-trip, enhanced, procedural). Report + expanded roadmap R6b–R6k for review (docs/phase6/ASSET_PIPELINE_FEASIBILITY.md) | A |
 | R6b Tenchu 1 asset pipeline v1 + replacement models (Remastered "Character models") | Done 2026-12-01 — Generate step: 57 characters + 59 weapons to glTF, packs original / enhanced-auto (55) / mannequin-test; guest-invisible in-game swap (replays in sync with it on); pack format for community packs (docs/phase6/R6B_ASSET_PIPELINE.md) | A |
 | R6c Tenchu 2 discovery | **Done 2026-12-02** — volume (4,756 files), characters / weapons / items exported and swappable in game (114 / 127 / 26), all motions decoded frame-exact (1,752 clips), 23 stages with objects, sky, collision, mission variants and 56 mission layouts exported, each checked against the running game; open: some field meanings (docs/phase6/R6C_TENCHU2_DISCOVERY.md, close-out) | B + A |
+| R6d Host scene layer | In progress — first slice working (2026-12-02): replacement characters drawn by our own renderer pass in the game's draw order with per-pixel moonlight (GGX), depth-tested against the game, in 4:3 / 16:9 / Smooth motion; faster than the PS1 path (158 vs 104 fps); replay in sync with it on; launcher option Remastered → Character lighting (off by default). Next: motion interpolation, shadows, HD textures, Tenchu 1 (docs/phase6/R6D_HOST_SCENE.md, KI-031) | B + A |
 | R6d–R6k | Not started. Phase 7 on hold | U |
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
