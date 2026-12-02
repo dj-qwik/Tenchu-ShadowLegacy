@@ -59,6 +59,10 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
     generated on this PC; the game page's 3D assets → Regenerate rebuilds them). Check Rikimaru
     and enemies in a few stages, cutscenes and the HUD, plus weapons in fights and items you
     throw or place (items are untested in game; KI-028 lists what is not replaced).
+21. Play-test fixes 2 (2026-12-02): with HD textures on, check text in both games (Tenchu 1 title
+    copyright, character select, items screen; Tenchu 2 title menu, memory card screen — not
+    captured here —, kanji, briefing), the loading orbs (rounded HD again), and the enhanced
+    characters (full detail again).
 20. Play-test fixes (2026-12-02): Tenchu 2's story kanji and Training Course briefing should read
     cleanly with HD textures on; the intro movies and menus should no longer crackle in
     Remastered (KI-029: one short stretch may still dip with HD textures on); Settings is now

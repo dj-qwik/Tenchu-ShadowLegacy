@@ -16,12 +16,15 @@ so PS1 textures survive the AI upscale:
     seamless at their edges;
   * bleed: fully transparent pixels get the colour of their nearest opaque neighbours first, so
     cut-out edges do not pick up dark halos from the (black) transparent area;
-  * alpha: transparency is scaled separately (bilinear, then cut at 50%), keeping the PS1's
-    on/off transparency crisp. Fully opaque textures stay fully opaque.
-Existing replacements are kept unless --force. Textures the game writes piece by piece (the same
-upload collected with different sub-rectangles, e.g. Tenchu 2's letter-by-letter text) are
-skipped and their old replacements moved to replacements-dynamic/: an HD copy of one stage goes
-stale when the game writes the next (garbled text). Nothing here is ever committed (local/ is ignored).
+  * alpha: transparency is scaled separately (bilinear, then snapped back to the original's
+    levels: transparent, opaque and the semi-transparency level 143), keeping the PS1's
+    transparency crisp and its blended pixels blended. Fully opaque textures stay opaque.
+Existing replacements are kept unless --force. Some textures keep their native look
+(shadow.native_textures): text-like ones (AI upscaling makes thin letters blotchy) and, when one
+upload was collected with several sub-rectangles, the ones covered by the largest (the runtime
+composites every overlapping replacement of an upload). They are skipped and old replacements of
+them moved to replacements-native/. Transparent areas are black beyond one texel of visible
+pixels (blended text showed the colour fill). Nothing here is ever committed.
 """
 from __future__ import annotations
 
@@ -121,14 +124,62 @@ def restore_detail(ai: Image.Image, src_rgb: Image.Image, keep: float = DETAIL_K
     return mix(hi), hi
 
 
+def keep_blend_black(big: Image.Image, im: Image.Image) -> Image.Image:
+    """Semi-transparent pixels are blended by the game (text on its story, briefing and menu
+    screens is added onto the picture: black adds nothing). Real-ESRGAN turns those black areas
+    into faint noise, which additive blending shows as patterned boxes around every letter
+    (user report 2026-12-02). Where the original is dark and semi-transparent, the result is
+    forced back to black (a smooth mask keeps the letters' own edges)."""
+    w, h = im.size
+    a = im.getchannel("A")
+    lum = im.convert("RGB").convert("L")
+    src = Image.merge("RGB", (a, lum, a))
+    mask = Image.new("L", (w, h), 0)
+    ap, lp, mp = a.load(), lum.load(), mask.load()
+    for y in range(h):
+        for x in range(w):
+            if 0 < ap[x, y] < 255 and lp[x, y] < 24:
+                mp[x, y] = 255
+    if mask.getextrema()[1] == 0:
+        return big
+    del src
+    m = tile3(mask).resize((w * 3 * SCALE, h * 3 * SCALE), Image.BILINEAR).crop(
+        (w * SCALE, h * SCALE, 2 * w * SCALE, 2 * h * SCALE))
+    m = m.point(lambda v: 255 if v >= 160 else int(v * 255 / 160))
+    return Image.composite(Image.new("RGB", big.size, (0, 0, 0)), big, m)
+
+
+def black_far_transparent(big: Image.Image, alpha: Image.Image) -> Image.Image:
+    """Transparent areas get the neighbours' colour first (bleed) so smoothing does not pull dark
+    fringes into cut-out edges. That fill is only needed within one original texel of a visible
+    pixel. Farther out it is set to black: blended draws (text on Tenchu's title, story and
+    briefing screens, menu captions) showed the spread fill as patterned boxes around the
+    letters (user reports 2026-12-01/02), and black adds nothing when blended."""
+    vis = alpha.point(lambda v: 255 if v > 0 else 0)
+    if vis.getextrema()[0] == 255:
+        return big
+    near = vis.filter(ImageFilter.MaxFilter(2 * SCALE + 1))
+    return Image.composite(big, Image.new("RGB", big.size, (0, 0, 0)), near)
+
+
 def upscale_alpha(a: Image.Image) -> Image.Image:
+    """Alpha of the replacement: scaled smoothly, then snapped back to the levels the original
+    uses. Dumps carry three: 0 transparent, 255 opaque and a middle value (143) for pixels with
+    the PS1's semi-transparency bit, which the game blends (title letters, light shafts, menu
+    text boxes). Snapping to 0/255 only made those pixels solid (garbled text, an opaque light
+    shaft over Rikimaru; user report 2026-12-02)."""
     lo, _ = a.getextrema()
     w, h = a.size
     if lo == 255:
         return Image.new("L", (w * SCALE, h * SCALE), 255)
+    hist = a.histogram()
+    levels = sorted(v for v in range(256) if hist[v])
+    if len(levels) > 4:                          # not a level-coded alpha: plain on/off cut
+        levels = [0, 255]
     big = tile3(a).resize((w * 3 * SCALE, h * 3 * SCALE), Image.BILINEAR)
     big = big.crop((w * SCALE, h * SCALE, 2 * w * SCALE, 2 * h * SCALE))
-    return big.point(lambda v: 255 if v >= 128 else 0)
+    lut = [min(levels, key=lambda lv: abs(lv - v)) for v in range(256)]
+    return big.point(lut)
 
 
 def main() -> int:
@@ -141,6 +192,8 @@ def main() -> int:
     ap.add_argument("--out", type=Path, help="write here instead of the pack's replacements (comparisons)")
     ap.add_argument("--keep", type=float, default=DETAIL_KEEP,
                     help=f"least share of the original grain to keep, 0..1 (default {DETAIL_KEEP}; higher = grainier)")
+    ap.add_argument("--include-native", action="store_true",
+                    help="also textures that normally keep their native look (shadow.native_textures; tests)")
     a = ap.parse_args()
     exe = shadow.REALESRGAN
     if not exe.is_file():
@@ -148,11 +201,11 @@ def main() -> int:
         return 2
     pack = shadow.texture_pack_dir(a.game)
     dumps, repl = pack / "dumps", a.out or (pack / "replacements")
-    dyn = shadow.dynamic_textures(dumps)     # written piece by piece: an HD copy would go stale
-    if not a.out:
-        moved = shadow.prune_dynamic_textures(a.game)
+    dyn = set() if a.include_native else shadow.native_textures(dumps)   # text, covered sub-rectangles
+    if not a.out and not a.include_native:
+        moved = shadow.prune_native_textures(a.game)
         if moved:
-            print(f"{moved} replacements of dynamic textures moved to replacements-dynamic/")
+            print(f"{moved} replacements of text / covered textures moved to replacements-native/")
     todo = [p for p in sorted(dumps.rglob("*.png")) if a.only in p.name and p.relative_to(dumps) not in dyn
             and (a.force or not (repl / p.relative_to(dumps)).is_file())]
     if a.limit:
@@ -184,7 +237,10 @@ def main() -> int:
             big = Image.open(res).convert("RGB").crop((w * SCALE, h * SCALE, 2 * w * SCALE, 2 * h * SCALE))
             big, g = restore_detail(big, bleed(im), a.keep)
             restored += g > 0
-            big.putalpha(upscale_alpha(im.getchannel("A")))
+            big = keep_blend_black(big, im)
+            alpha = upscale_alpha(im.getchannel("A"))
+            big = black_far_transparent(big, alpha)
+            big.putalpha(alpha)
             dst = repl / p.relative_to(dumps)
             dst.parent.mkdir(parents=True, exist_ok=True)
             big.save(dst)

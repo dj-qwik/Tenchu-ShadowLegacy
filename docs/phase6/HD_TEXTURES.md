@@ -67,14 +67,27 @@ with the grain restore (taste; raise `--keep` for grainier results).
   play are unaffected).
 - Only textures seen while collecting are replaced; each level must be visited once with
   Collect on. Movies are never replaced.
-- **Dynamic textures are never replaced (2026-12-01).** Some textures are written into VRAM piece
-  by piece: Tenchu 2's story kanji and briefing text appear letter by letter, and some menu and
-  HUD parts are patched in place. They are collected as several files sharing one upload hash
-  with different sub-rectangles. An HD copy of one stage goes stale as soon as the game writes
-  the next, which garbled the text (user report). `shadow.dynamic_textures()` finds these groups;
-  the upscaler skips them, the launcher does not count them as new, and replacements made
-  earlier are moved to `replacements-dynamic/` at launch (kept, not deleted). Measured on this
-  PC: 151 of Tenchu 2's 378 collected files are dynamic (68 of 175 replacements moved); Tenchu 1
-  42. These draw at native resolution.
+- **Text and garbling fixes (2026-12-01/02, user reports: garbled text in both games, an opaque
+  light shaft over Rikimaru on Tenchu 1's character select).** Four causes, four fixes:
+  1. *Semi-transparency lost.* Dumps carry three alpha levels: 0, 255 and 143 for pixels with the
+     PS1's semi-transparency bit (title letters, light shafts, menu boxes are blended). The
+     upscaler snapped alpha to 0/255, so blended parts became solid. Alpha is now snapped back to
+     the original's own levels.
+  2. *Colour fill showing through.* Transparent areas get the neighbours' colour before upscaling
+     (no dark fringes when smoothed); blended text showed that fill as patterned boxes. It is now
+     kept only within one original texel of visible pixels, black beyond.
+  3. *Overlapping copies.* The runtime composites every replacement of an upload that overlaps a
+     draw; an upload collected with several sub-rectangles (text revealed letter by letter, faces
+     sampled in parts) got several separately upscaled copies stacked. Only the largest
+     rectangle of each upload (same content and palette) gets a replacement.
+  4. *AI upscaling is poor on thin letters.* Text-like textures (mostly transparent with
+     white / grey strokes, or a thin strip of text with a coloured caption) keep the game's own
+     pixels.
+  `shadow.native_textures()` lists 3 and 4 (cached in `texture-classes.json`); the upscaler skips
+  them, the launcher does not count them as new, and replacements made earlier move to
+  `replacements-native/` at launch (kept, not deleted). The 2026-12-01 "dynamic" rule (every
+  upload with several rectangles) was too broad (faces, cloth, the loading orbs lost their HD
+  look) and is replaced; its folder is sorted back automatically. On this PC: Tenchu 1 43 of 237
+  collected files native, Tenchu 2 107 of 469.
 - With HD textures on, the system checks every movie frame upload against the pack; in one heavy
   Tenchu 2 intro movie that costs ~2 fps (KI-029).

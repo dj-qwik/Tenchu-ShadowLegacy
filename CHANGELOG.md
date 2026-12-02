@@ -2,6 +2,18 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.6-dev] — 2026-12-02 — Play-test fixes 2: HD texture text in both games, full-detail models
+### Fixed
+- HD textures (both games): semi-transparent pixels kept (alpha level 143 was snapped to opaque:
+  solid title letters and a solid light shaft over Rikimaru on Tenchu 1's character select);
+  colour fill of transparent areas black beyond one texel (patterned boxes behind blended text);
+  only the largest sub-rectangle of an upload gets a replacement (stacked copies); text-like
+  textures keep native pixels (`shadow.native_textures`, replaces 0.7.5's broader "dynamic" rule,
+  which had also taken the loading orbs and many faces native). Packs re-upscaled.
+### Changed
+- Enhanced character models back to full subdivision (the 2x triangle cap made them look
+  faceted); `blender_enhance.py --budget=N` stays as an option. Packs regenerated.
+
 ## [0.7.5-dev] — 2026-12-02 — Play-test fixes: Tenchu 2 text, intro audio, model cost; Settings tabs
 ### Fixed
 - Tenchu 2 garbled story / briefing text with HD textures on: textures the game writes into VRAM

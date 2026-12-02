@@ -302,27 +302,34 @@ class Controls(unittest.TestCase):
         _, env, _ = shadow.launch_args(dict(base, lighting="moonlight", graphics_mode="enhanced"), "tenchu1")
         self.assertEqual(env["SHADOW_LIGHTING"], "0")                     # Remastered only
 
-    def test_dynamic_textures(self):
-        """Textures collected with different sub-rectangles of one upload (text written letter by
-        letter) are dynamic: never upscaled, old replacements moved aside, not counted as new."""
+    def test_native_textures(self):
+        """Covered sub-rectangles of one upload and text-like textures keep their native look:
+        never upscaled, old replacements moved aside (kept), not counted as new."""
+        from PIL import Image, ImageDraw
         old = shadow.TEXTURE_PACKS
         tmp = Path(tempfile.mkdtemp())
         shadow.TEXTURE_PACKS = tmp
         try:
             pack = shadow.texture_pack_dir("tenchu2")
             (pack / "dumps").mkdir(parents=True); (pack / "replacements").mkdir()
-            names = ["texupload-STP4-2644437F081CD43D-398622E402DB1A86-64x200-0-0-256x200-P0-15.png",
-                     "texupload-STP4-2644437F081CD43D-398622E402DB1A86-64x200-16-0-240x200-P0-15.png",
-                     "texupload-P4-003ECE16FB82B830-A01E3BEA0A2DB1A3-4x16-0-0-16x16-P0-15.png"]
-            for n in names:
-                (pack / "dumps" / n).write_bytes(b"x")
-            (pack / "replacements" / names[0]).write_bytes(b"y")
-            self.assertEqual({p.name for p in shadow.dynamic_textures(pack / "dumps")}, set(names[:2]))
+            names = ["texupload-P4-2644437F081CD43D-398622E402DB1A86-64x200-0-0-256x200-P0-15.png",
+                     "texupload-P4-2644437F081CD43D-398622E402DB1A86-64x200-16-0-240x200-P0-15.png",
+                     "texupload-P4-003ECE16FB82B830-A01E3BEA0A2DB1A3-16x64-0-0-64x64-P0-15.png",
+                     "texupload-STP4-8FE38119E850361E-2C18A53F0913C2DF-80x240-0-0-320x240-P0-15.png"]
+            art = Image.new("RGBA", (64, 64), (150, 60, 20, 255))            # opaque, coloured
+            for n in names[:3]:
+                art.save(pack / "dumps" / n)
+            text = Image.new("RGBA", (320, 240), (0, 0, 0, 0))               # mostly clear, white strokes
+            ImageDraw.Draw(text).text((10, 10), "When you have trained enough", fill=(255, 255, 255, 255))
+            text.save(pack / "dumps" / names[3])
+            for n in (names[1], names[3]):
+                (pack / "replacements" / n).write_bytes(b"y")
+            self.assertEqual({p.name for p in shadow.native_textures(pack / "dumps")}, {names[1], names[3]})
             st = shadow.texture_status("tenchu2")
-            self.assertEqual((st["dynamic"], st["new"]), (2, 1))           # only the static one is new
-            self.assertEqual(shadow.prune_dynamic_textures("tenchu2"), 1)
-            self.assertFalse((pack / "replacements" / names[0]).exists())
-            self.assertTrue((pack / "replacements-dynamic" / names[0]).is_file())   # kept, not deleted
+            self.assertEqual((st["native"], st["new"]), (2, 2))            # the two art textures are new
+            self.assertEqual(shadow.prune_native_textures("tenchu2"), 2)
+            self.assertFalse((pack / "replacements" / names[3]).exists())
+            self.assertTrue((pack / "replacements-native" / names[3]).is_file())   # kept, not deleted
         finally:
             shadow.TEXTURE_PACKS = old
             shutil.rmtree(tmp, ignore_errors=True)

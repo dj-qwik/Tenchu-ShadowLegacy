@@ -11,9 +11,10 @@ then Catmull-Clark subdivision (default 1 level) with UVs kept on their seams. P
 rigid (100% to their bone), so the result can replace the original per part in the game.
 Continuous meshes (Tenchu 2: faces bridge the parts at the joints) are enhanced whole instead,
 so the joints stay closed; each new vertex then follows its strongest joint.
-The result is then decimated to at most --budget=N x the original's triangles (default 2):
-the renderer and Smooth motion's frame generation pay per triangle (measured 2026-12-01: a 6x
-Tenchu 2 Rikimaru took presented frames from ~157/s to ~100/s; at 2x ~132/s).
+Optional --budget=N decimates the result to at most N x the original's triangles (default 0:
+off). The renderer and Smooth motion's frame generation pay per triangle (2026-12-01: a 6x
+Tenchu 2 Rikimaru took presented frames from ~157/s to ~100/s, ~132/s at 2x), but the user
+preferred the full subdivision: decimation made the characters look faceted (2026-12-02).
 Materials (named tex_<TSB>_<CBA> by the extractor) and their images are kept, so the game's own
 textures still apply. Prints a JSON line with triangle counts before/after.
 """
@@ -38,7 +39,7 @@ def continuous(mesh):
     return bridging > 0.05 * max(1, len(mesh.data.polygons))
 
 
-BUDGET = float(next((a.split("=", 1)[1] for a in argv if a.startswith("--budget=")), "2.0"))
+BUDGET = float(next((a.split("=", 1)[1] for a in argv if a.startswith("--budget=")), "0"))
 
 
 def budget_decimate(ob, tris_before):

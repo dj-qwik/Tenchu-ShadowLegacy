@@ -222,34 +222,113 @@ def asset_status(game: str) -> dict:
     return st
 
 
-_TEXUPLOAD = re.compile(r"texupload-(\w+)-([0-9A-Fa-f]{16})-[0-9A-Fa-f]{16}-\d+x\d+-(\d+)-(\d+)-(\d+x\d+)-")
+_TEXUPLOAD = re.compile(r"texupload-(\w+)-([0-9A-Fa-f]{16})-([0-9A-Fa-f]{16})-(\d+x\d+)-(\d+)-(\d+)-(\d+)x(\d+)-")
 
 
-def dynamic_textures(dumps: Path) -> set:
-    """Collected textures the game writes into VRAM piece by piece (the same upload seen with
-    different sub-rectangles: Tenchu 2's story and briefing text appear letter by letter, menus
-    and HUD parts are patched). An HD replacement of one stage goes stale when the game writes the
-    next, so the screen shows old HD content mixed with new pixels (garbled text, 2026-12-01).
-    These are never upscaled; returns their paths relative to dumps/."""
+def redundant_textures(dumps: Path) -> set:
+    """Collected textures that must not get their own replacement: the same upload (same content
+    and palette) collected again with a smaller sub-rectangle inside a bigger one. The game draws
+    such textures in parts (Tenchu 2's story and briefing text is revealed letter by letter, faces
+    and cloth are sampled in different areas), and the runtime then composites every replacement
+    of that upload that overlaps the draw: overlapping, separately upscaled copies garbled the
+    text (user reports 2026-12-01/02). Only the largest rectangle of each upload keeps its
+    replacement, which covers the others. Returns paths relative to dumps/."""
     groups: dict = {}
     for p in dumps.rglob("*.png") if dumps.is_dir() else []:
         m = _TEXUPLOAD.match(p.name)
         if m:
-            groups.setdefault((m.group(1), m.group(2).upper()), []).append((p, m.group(3, 4, 5)))
+            key = (m.group(1), m.group(2).upper(), m.group(3).upper(), m.group(4))
+            x, y, w, h = (int(m.group(i)) for i in (5, 6, 7, 8))
+            groups.setdefault(key, []).append((p, (x, y, x + w, y + h)))
     out = set()
     for items in groups.values():
-        if len({rect for _p, rect in items}) > 1:
-            out.update(p.relative_to(dumps) for p, _r in items)
+        for p, r in items:
+            if any(q is not p and o[0] <= r[0] and o[1] <= r[1] and o[2] >= r[2] and o[3] >= r[3]
+                   and (o != r) for q, o in items):
+                out.add(p.relative_to(dumps))
     return out
 
 
-def prune_dynamic_textures(game: str) -> int:
-    """Move replacements of dynamic textures (above) out of the active pack into
-    replacements-dynamic/ (kept, not deleted). Returns how many moved."""
+def text_like(dump: Path) -> bool:
+    """A collected texture that is mostly transparent with white / grey strokes: text pages
+    (Tenchu 2's story kanji and briefing, menu captions, copyright lines, font sheets) and a few
+    plain 2D overlays. AI upscaling makes thin letters blotchy, and the game's own pixels read
+    best (user report 2026-12-02), so these keep their native look."""
+    from PIL import Image
+    im = Image.open(dump).convert("RGBA")
+    w, h = im.size
+    if w * h < 32 * 32:
+        return False
+    a = im.getchannel("A").point(lambda v: 255 if v > 0 else 0)
+    visible = a.histogram()[255]
+    if visible > 0.5 * w * h or visible == 0:
+        return False
+    _h, sat, val = im.convert("RGB").convert("HSV").split()
+    s_on = sat.point(lambda v: 255 if v > 60 else 0)
+    v_on = val.point(lambda v: 255 if v > 40 else 0)
+    from PIL import ImageChops
+    coloured = ImageChops.multiply(ImageChops.multiply(s_on, v_on), a)
+    if coloured.histogram()[255] < 0.25 * visible:
+        return True
+    # A line of text with a coloured caption (Tenchu 1's item name + description strip).
+    return w >= 4 * h and h <= 64
+
+
+TEXT_RULE_VERSION = 2   # bump when text_like changes: cached classes are recomputed
+
+
+def native_textures(dumps: Path) -> set:
+    """Collected textures that keep the game's own pixels (no HD replacement): covered
+    sub-rectangles (redundant_textures) and text-like ones. The text test is cached per file
+    name (names carry the content hash) in dumps/../texture-classes.json."""
+    out = redundant_textures(dumps)
+    if not dumps.is_dir():
+        return out
+    cache_file = dumps.parent / "texture-classes.json"
+    try:
+        stored = json.loads(cache_file.read_text(encoding="utf-8"))
+        cache = stored.get("classes", {}) if stored.get("version") == TEXT_RULE_VERSION else {}
+    except (OSError, ValueError, AttributeError):
+        cache = {}
+    changed = not cache
+    for p in dumps.rglob("*.png"):
+        rel = p.relative_to(dumps)
+        key = rel.as_posix()
+        if key not in cache:
+            try:
+                cache[key] = "text" if text_like(p) else "art"
+            except OSError:
+                continue
+            changed = True
+        if cache[key] == "text":
+            out.add(rel)
+    if changed:
+        try:
+            cache_file.write_text(json.dumps({"version": TEXT_RULE_VERSION, "classes": cache}, indent=0,
+                                             sort_keys=True), encoding="utf-8")
+        except OSError:
+            pass
+    return out
+
+
+def prune_native_textures(game: str) -> int:
+    """Move replacements of textures that keep their native look (above) out of the active pack
+    into replacements-native/ (kept, not deleted). Folders of earlier rules
+    (replacements-dynamic/, replacements-redundant/) are sorted back: what the current rule
+    allows returns to replacements/. Returns how many moved out of replacements/."""
     pack = texture_pack_dir(game)
-    repl, aside = pack / "replacements", pack / "replacements-dynamic"
+    repl, aside = pack / "replacements", pack / "replacements-native"
+    keep_native = native_textures(pack / "dumps")
+    for old in (pack / "replacements-dynamic", pack / "replacements-redundant"):
+        if old.is_dir():
+            for f in [f for f in old.rglob("*") if f.is_file()]:
+                rel = f.relative_to(old)
+                dst = (aside if rel in keep_native else repl) / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(f, dst)
+            shutil.rmtree(old, ignore_errors=True)
     moved = 0
-    for rel in dynamic_textures(pack / "dumps"):
+    for rel in keep_native:
         src = repl / rel
         if src.is_file():
             dst = aside / rel
@@ -261,14 +340,14 @@ def prune_dynamic_textures(game: str) -> int:
 
 def texture_status(game: str) -> dict:
     """Counts for the launcher: collected originals, installed replacements, how many collected
-    ones have no replacement yet (dynamic ones never get one), and whether the upscaler is present."""
+    ones have no replacement yet (native ones never get one), and whether the upscaler is present."""
     pack = texture_pack_dir(game)
     dumps = {p.relative_to(pack / "dumps") for p in (pack / "dumps").rglob("*.png")} if (pack / "dumps").is_dir() else set()
     repl = {p.relative_to(pack / "replacements") for p in (pack / "replacements").rglob("*")
             if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")} if (pack / "replacements").is_dir() else set()
-    dyn = dynamic_textures(pack / "dumps")
+    nat = native_textures(pack / "dumps")
     return {"pack": winpath(pack), "dumps": len(dumps), "replacements": len(repl),
-            "new": len(dumps - repl - dyn), "dynamic": len(dyn), "upscaler": REALESRGAN.is_file()}
+            "new": len(dumps - repl - nat), "native": len(nat), "upscaler": REALESRGAN.is_file()}
 
 
 def _toml_scalar(v) -> str:
@@ -286,7 +365,7 @@ def apply_hd_textures(exe_dir: Path, game: str, cfg: dict) -> None:
     repl, dump = hd_texture_mode(cfg)
     if repl:
         try:
-            prune_dynamic_textures(game)      # replacements made before the dynamic-texture rule
+            prune_native_textures(game)       # text and covered sub-rectangles stay native
         except OSError:
             pass
     path = exe_dir / "mods" / "state.toml"
