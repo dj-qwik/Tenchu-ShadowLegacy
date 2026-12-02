@@ -123,10 +123,10 @@ def export(name: str, out: Path, captures: list[Path] = (), motions: list = ()) 
 
 
 def export_file(mdl: Path, arc, out: Path, captures: list[Path] = (), motions: list = ()) -> dict:
-    """motions: (animation name, t2_motion.clip_frames list) pairs."""
     """Any MDL (named or by key) with its texture archive(s) when known (a path or a list,
     uploaded in order); without one the materials keep the game's texture page / palette names
-    over blank images (enough for in-game replacement, which draws with the game's own VRAM)."""
+    over blank images (enough for in-game replacement, which draws with the game's own VRAM).
+    motions: (animation name, t2_motion.clip_frames list) pairs."""
     name = mdl.stem.upper()
     d = mdl.read_bytes()
     parts, verts, owner, polys, nverts = read_mdl(d)

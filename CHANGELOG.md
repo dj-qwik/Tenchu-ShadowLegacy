@@ -2,6 +2,13 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.10-dev] — 2026-12-02 — Tenchu 2 stages exported
+### Added
+- `tools/assets/t2_stage.py`: Tenchu 2's stage geometry decoded (16 m streaming cells: `MAP.MSD`
+  grid + one `MAP%04d.MDL` piece per filled cell) and exported to one textured GLB per stage.
+  23 stages, 438,996 triangles; the Training Course (MAP0) checked in game: the player stands
+  on an exported floor at every sampled position.
+
 ## [0.7.9-dev] — 2026-12-02 — Tenchu 2 motion blend-in
 ### Added
 - `t2_motion.py`: the blend-in between clips (`blend_frames`: the game folds the current angles
