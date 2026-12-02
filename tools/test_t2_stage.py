@@ -88,5 +88,31 @@ class Collision(unittest.TestCase):
         self.assertIsNone(C.floor(m, 4000, 3500, 4000))                   # below the only floor
 
 
+class Layout(unittest.TestCase):
+    def test_read_layout(self):
+        import t2_layout as L
+        d = bytearray(3616)
+        struct.pack_into("<4i", d, 0, 8700, 2980, -23000, 0)
+        for i in range(40):
+            struct.pack_into("<h", d, 16 + 24 * i, -1)
+        struct.pack_into("<hhHH3ihh", d, 16 + 24 * 6, 105, 1, 4632, 4092, -5162, 2000, -18654, 7, 0)
+        for i in range(20):
+            struct.pack_into("<h", d, 0x3D0 + 132 * i, -1)
+        struct.pack_into("<hh", d, 0x3D0 + 132, 6, 2)
+        struct.pack_into("<8i", d, 0x3D0 + 132 + 4, -20075, 1, -18911, 30, -20078, 0, -26321, 150)
+        lay = L.read_layout(bytes(d))
+        self.assertEqual(lay["start"]["pos"], (8700, 2980, -23000))
+        self.assertEqual(len(lay["actors"]), 1)
+        self.assertEqual(lay["actors"][0]["pos"], (-5162, 2000, -18654))
+        self.assertEqual(lay["actors"][0]["facing"], 4092)
+        self.assertEqual(lay["routes"][0]["actor"], 6)
+        self.assertEqual([p["wait"] for p in lay["routes"][0]["points"]], [30, 150])
+
+    def test_osd_triggers(self):
+        recs = [struct.pack("<4H4x", 0, 0, 1, 0), struct.pack("<6h", 2850, -900, 2194, 128, 19, 41)]
+        osd = T.read_osd(b"".join(recs))
+        self.assertEqual(osd["triggers"], [{"pos": (28500, -9000, 21940), "a": 128, "type": 19, "b": 41}])
+
+
 if __name__ == "__main__":
     unittest.main()

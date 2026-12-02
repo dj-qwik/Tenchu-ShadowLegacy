@@ -21,7 +21,8 @@ tools (no community material exists for Tenchu 2; nothing copied). Outputs stay 
 | Stage collision `MAP.MCD` | **Decoded**: a grid of 16 m cells holding floor boxes (flat or sloped, 4x4 masks); 62,784 boxes over 23 stages, exported as coloured surfaces. The game's floor query is reproduced: 39 of 45 recorded player positions stand exactly on it (the other 6, mid-step, 10-40 units above); on 1,787 sampled Training Course points 82 % of collision floors lie within 10 units of a visible floor, 87 % within 100 | `tools/assets/t2_collision.py`; `local/assets/tenchu2/collision/map0c_oblique.png` |
 | Mission variants | **Mapped and exported**: the rules that pick each object set (`MAP_E.OSD` / `MAP_E2.OSD` / `MAP2.OSD` with `MAPOBJE` / `MAPOBJE2` / `MAPOBJ2.ARC`), the evening backdrop and the extra collision (`MAP2.MCD`, `MAP3.MCD`) read from GAME.EXE; 24 extra stage exports and 3 extra collision files. In game: with the flag forced on the Training Course the game loads exactly `MAP_E.OSD` (106/106), as the rule says | `t2_stage.py --variant / --evening / --all-variants`, `t2_collision.py --file / --all-variants` |
 | Mission bundles `MG<n>.CAB` / `ME<n>.CAB` | **Read**: copies of the stage pieces around a mission's start (846 pieces in 33 bundles, all identical to the stage's own files), a loading cache rather than new content; `<n>` is the mission number, which gives 33 missions' stages | — |
-| Layouts `.LAY` | Located (`SEQ<nnn>.LAY`); not decoded yet | — |
+| Mission layouts `SEQ<mission>.LAY` | **Decoded**: player start, up to 40 actors (type, route, facing, position, id; named from the game's character table in `DATAMNG.BIN`) and up to 20 patrol routes. 56 missions, 600 actors, 278 routes; each mission's stage found from its floors (49 of 56 decided, 6 near-twin ties left). Training Course checked in game: start, routes 1/1, all 9 actor positions in spawned objects, the game's actor table equal except two ids it swaps | `tools/assets/t2_layout.py` |
+| Trigger zones (OSD third list) | **Decoded**: position, type, two parameters; 412 over the stages and their variants (type 5 most common, 19 = stage switch). Training Course: 2/2 equal to the game's table | `t2_stage.read_osd` |
 | Runtime character draw path | **Located**: polygons drawn by `0x80018DB0(mdl)` (called from `0x8001851C`), whose hot loop is copied into low RAM at run time (the trace's `func` reads 0xF40; use the exact `pc`); per part `0x80072EB0` (local-screen matrix, like GsGetLs), `0x80071580` (set GTE matrix), `0x800185CC` (vertex transform). Packets land at `0x80096AEC..0x800AF8C0` (Training Course) | `local/reports/r6c/` |
 | In-game character swap | **Working** (Remastered → Character models, opt-in): guest-invisible like Tenchu 1's; packs `original` / `enhanced-auto` / `mannequin-test` generated for 114 characters; replays stay in sync with a pack loaded | `patches/common/model_replace.c`, `tools/assets/t2_generate.py`; `local/reports/r6c/swap/` |
 | Actor pose in RAM | **Mapped**: draw object +0 → loaded MDL; per-part coordinate records (0x58 bytes) from +0x5C: matrix +4, translation +0x18, parent +0x48, rotation angles +0x50 (s16 x, y, z; Y·X·Z order, 4096 per turn — checked exactly against the matrices the game builds) | Training Course: Rikimaru's MDL `0x8018F93C`, draw object `0x8013F178` |
@@ -144,6 +145,29 @@ flagged set. Object list and archive always pair (`MAP_E.OSD` + `MAPOBJE.ARC`, .
 - In the extractor's name list `MAPOBJE2.ARC`'s key collides with a sound bank name; the
   stage tool recognises it by content.
 
+**Mission layouts** (`GAME\LAYOUT\SEQ<mission>.LAY`, directory key `0x4C3BB4F8`; loader
+`0x8002ECD8`, read into a 7,000-byte buffer of which 3,616 bytes are used):
+- 0x000: player start: s32 x, y, z, s32 facing (the player then lands on the floor: start
+  2980, standing 3000 on the Training Course).
+- 0x010: 40 actors x 24 bytes: s16 type (-1 empty), s16 route (0 none), u16 behaviour (not
+  decoded), u16 facing (4096 per turn), s32 x, y, z, s16 id, s16 0. Copied to `0x800C21A8`.
+- 0x3D0: 20 routes x 132 bytes: s16 actor slot, s16 point count, up to 8 points of s32 x,
+  mode (not decoded), z, wait. Copied to `0x800C2568`.
+- Actor types name characters through the table in `GAME\MODULE\DATAMNG.BIN` (linked to
+  load at `0x800CEA50`; 24-byte entries: s16 type, s16 health, u32 name, u32 motion table,
+  ...; 130 entries, e.g. 0 rikimaru, 104 roujin, 114 niwatori, 245 kagami).
+- Stage of a mission: the stage on whose collision most start / actor positions stand. It
+  agrees with every mission bundle (`MG<n>.CAB`) and every variant rule above (e.g. 28 and
+  128 on MAP8, 92/94/96/243/245 on MAP23, 179/216 on the stages with `MAP2.MCD`). Left
+  undecided: missions 66, 102, 227, 229 (MAP0 or its near-twin MAP17) and 110, 112 (MAP2 or
+  MAP3).
+
+**Trigger zones** (the OSD's third list, loader `0x8004CF80`; the game's table `*(gp+1824)`,
+112-byte entries): s16 x, y, z (x10), s16 a, s16 type, s16 b. Collision boxes of kind
+`0x400` name one by their low byte when it is below the trigger count (423 of 1,958 such
+boxes do; for the rest the game finds no trigger). Type 19 switches the stage to its flagged
+object set; the other types and both parameters are not decoded.
+
 ## What this means for the roadmap
 - Asset extraction for Tenchu 2 is feasible on the same footing as Tenchu 1 (container, models,
   textures done; motions, bundles and stages next).
@@ -206,8 +230,9 @@ clip frame). Use a debug port other than 5141 (taken by a vendor service on the 
 1. ~~Decode `.MOT`~~ done (above): every clip and the blend-in, verified against captured
    poses. Left: clip names (which id is walk, slash, ...); ids are kept.
 2. ~~`.CAB` reading~~ done (`t2_motion.cab_entries`); stage geometry, objects, sky,
-   collision and mission variants done (above). Left: the OSD's third list (trigger zones),
-   the surface kinds, the geometry that goes with `MAP2/3.MCD`, layouts (`.LAY`).
+   collision, mission variants, layouts and trigger zones done (above). Left (meanings,
+   not structure): actor behaviour and route modes, trigger types, collision surface kinds,
+   the geometry that goes with `MAP2/3.MCD`, six missions' stage between near-twins.
 3. ~~Guest-invisible swap for Tenchu 2~~ done (above), ~~weapons and items~~ done; stage
    objects (single-part models in the MAP folders, drawn by the same routine) next.
 4. ~~Batch export of actors, weapons, items; Generate step and packs~~ done; textures for

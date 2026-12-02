@@ -142,11 +142,13 @@ def pieces(stage: Path):
 def read_osd(d: bytes) -> dict:
     """MAP.OSD (loader 0x8004C3D4): 12-byte records. Record 0: u16 placed-object count n1,
     interactive-object count n2, n3, model count nm. Then nm model records (s16 x6, a collision
-    box), n1 placements, n2 interactive objects, n3 further records (not decoded).
+    box), n1 placements, n2 interactive objects, n3 trigger zones.
     Placement: s16 x, y, z (x10 = world units), u8 Y angle (x16 = 4096 per turn), u8 (a second
     angle-like byte), s16 flag (0 = the game gives it a random phase), u16 model index into
     MAPOBJ.ARC. Interactive: the same, but s16 type at +8 and the model at +10 (low byte for
-    types < 4 and 5)."""
+    types < 4 and 5). Trigger (0x8004CF80): s16 x, y, z (x10), s16 a, s16 type, s16 b; collision
+    boxes of kind 0x400 name one by their low byte, and type 19 switches the stage to its
+    flagged object set (0x800511D0); a, b and the other types are not decoded."""
     n1, n2, n3, nm = struct.unpack_from("<4H", d, 0)
 
     def rec(k):
@@ -161,7 +163,11 @@ def read_osd(d: bytes) -> dict:
         x, y, z, a, _b, typ, m = struct.unpack("<3hBBhH", rec(1 + nm + n1 + i))
         inter.append({"pos": (x * 10, y * 10, z * 10), "rot": a << 4, "type": typ,
                       "model": (m & 0xFF) if (typ < 4 or typ == 5) else m})
-    return {"models": models, "placed": place, "interactive": inter, "n3": n3}
+    trig = []
+    for i in range(n3):
+        x, y, z, pa, typ, pb = struct.unpack("<6h", rec(1 + nm + n1 + n2 + i))
+        trig.append({"pos": (x * 10, y * 10, z * 10), "a": pa, "type": typ, "b": pb})
+    return {"models": models, "placed": place, "interactive": inter, "triggers": trig, "n3": n3}
 
 
 def arc_entries(d: bytes) -> list:

@@ -2,6 +2,14 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.14-dev] — 2026-12-02 — Tenchu 2 mission layouts and trigger zones
+### Added
+- `tools/assets/t2_layout.py`: mission layouts (`SEQ<mission>.LAY`: player start, actors named
+  from the game's character table, patrol routes), each mission's stage, and a glTF of markers
+  and routes per mission to lay over the stage. 56 missions, 600 actors, 278 routes.
+- `t2_stage.read_osd` reads the trigger zones (the OSD's third list).
+- `tools/test_t2_stage.py`: layout and trigger tests.
+
 ## [0.7.13-dev] — 2026-12-02 — Tenchu 2 mission variants
 ### Added
 - `t2_stage.py --variant e|e2|2`, `--evening`, `--all-variants`: the alternate object sets and
