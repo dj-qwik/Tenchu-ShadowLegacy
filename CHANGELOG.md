@@ -10,6 +10,8 @@ Format: Keep a Changelog. Versions are project checkpoints, not playable release
   only the largest sub-rectangle of an upload gets a replacement (stacked copies); text-like
   textures keep native pixels (`shadow.native_textures`, replaces 0.7.5's broader "dynamic" rule,
   which had also taken the loading orbs and many faces native). Packs re-upscaled.
+- Tenchu 1 title: blended grey caption overlays ("TENCHU", "STEALTH ASSASSINS", "START") keep
+  native pixels too (rough dark edges around the upscaled letters).
 ### Changed
 - Enhanced character models back to full subdivision (the 2x triangle cap made them look
   faceted); `blender_enhance.py --budget=N` stays as an option. Packs regenerated.

@@ -82,7 +82,10 @@ with the grain restore (taste; raise `--keep` for grainier results).
      rectangle of each upload (same content and palette) gets a replacement.
   4. *AI upscaling is poor on thin letters.* Text-like textures (mostly transparent with
      white / grey strokes, or a thin strip of text with a coloured caption) keep the game's own
-     pixels.
+     pixels, and so do blended grey caption overlays (mostly semi-transparent, at least 96 px
+     wide and twice as wide as tall: Tenchu 1's "TENCHU" / "STEALTH ASSASSINS" / "START",
+     whose upscaled letter boxes showed rough dark edges against the fire). Square world tiles,
+     which Tenchu 2 often marks semi-transparent, and coloured art stay HD.
   `shadow.native_textures()` lists 3 and 4 (cached in `texture-classes.json`); the upscaler skips
   them, the launcher does not count them as new, and replacements made earlier move to
   `replacements-native/` at launch (kept, not deleted). The 2026-12-01 "dynamic" rule (every

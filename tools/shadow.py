@@ -254,27 +254,34 @@ def text_like(dump: Path) -> bool:
     (Tenchu 2's story kanji and briefing, menu captions, copyright lines, font sheets) and a few
     plain 2D overlays. AI upscaling makes thin letters blotchy, and the game's own pixels read
     best (user report 2026-12-02), so these keep their native look."""
-    from PIL import Image
+    from PIL import Image, ImageChops
     im = Image.open(dump).convert("RGBA")
     w, h = im.size
     if w * h < 32 * 32:
         return False
+    alpha_hist = im.getchannel("A").histogram()
     a = im.getchannel("A").point(lambda v: 255 if v > 0 else 0)
     visible = a.histogram()[255]
-    if visible > 0.5 * w * h or visible == 0:
+    if visible == 0:
         return False
     _h, sat, val = im.convert("RGB").convert("HSV").split()
     s_on = sat.point(lambda v: 255 if v > 60 else 0)
     v_on = val.point(lambda v: 255 if v > 40 else 0)
-    from PIL import ImageChops
-    coloured = ImageChops.multiply(ImageChops.multiply(s_on, v_on), a)
-    if coloured.histogram()[255] < 0.25 * visible:
-        return True
-    # A line of text with a coloured caption (Tenchu 1's item name + description strip).
-    return w >= 4 * h and h <= 64
+    coloured = ImageChops.multiply(ImageChops.multiply(s_on, v_on), a).histogram()[255]
+    if visible <= 0.5 * w * h:
+        if coloured < 0.25 * visible:
+            return True
+        # A line of text with a coloured caption (Tenchu 1's item name + description strip).
+        return w >= 4 * h and h <= 64
+    # Blended title / caption overlays: mostly semi-transparent, grey, wide (Tenchu 1's
+    # "TENCHU", "STEALTH ASSASSINS", "START", "CHARACTER"; name labels). Upscaled, their letter
+    # boxes showed rough dark edges against the fire (user report 2026-12-02). Square world
+    # tiles (Tenchu 2 marks many semi-transparent) and coloured art stay HD.
+    semi = sum(alpha_hist[1:255])
+    return semi >= 0.5 * visible and coloured < 0.25 * visible and w >= 96 and w >= 2 * h
 
 
-TEXT_RULE_VERSION = 2   # bump when text_like changes: cached classes are recomputed
+TEXT_RULE_VERSION = 3   # bump when text_like changes: cached classes are recomputed
 
 
 def native_textures(dumps: Path) -> set:
