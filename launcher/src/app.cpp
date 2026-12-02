@@ -764,7 +764,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
             choice("Character models", "model_pack", "off",
                    {{"off", "Original (game)"}, {"enhanced-auto", "Enhanced (generated)"}, {"mannequin-test", "Mannequin (test)"}});
             choice("Character lighting", "character_lighting", "off",
-                   {{"off", "Off (game's own)"}, {"on", "Moonlit (Tenchu 2, experimental)"}});
+                   {{"off", "Off (game's own)"}, {"on", "Moonlit (experimental)"}});
             choice("HD textures", "hd_textures", "off", {{"off", "Off"}, {"on", "On (your local pack)"}});
             choice("Collect textures", "texture_dump", "off", {{"off", "Off"}, {"on", "On (while playing)"}});
             ImGui::EndDisabled();

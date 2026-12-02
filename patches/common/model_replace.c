@@ -208,6 +208,8 @@ typedef struct {
     int checked;                      /* 0 not yet, 1 still the same packets, -1 reused since */
     uint32_t epoch;                   /* game frame (counted by draws) it was recorded in */
     int model, part, emitted;         /* part >= 0: one rigid part (SLM2); -1: whole mesh (SLM3) */
+    uint32_t obj;                     /* the character drawn (Tenchu 1: groups its parts) */
+    int hosted;                       /* Tenchu 1: 1 when the host layer drew its whole character */
     uint32_t shade_tab;               /* Tenchu 2: the game's lighting table (0 = none) */
     uint16_t live_tsb[MR_MAXP], live_cba[MR_MAXP];   /* Tenchu 2: materials as loaded now */
     int32_t h, ofx, ofy;
@@ -276,6 +278,8 @@ static void mr_store(MrRange* r, uint32_t obj, uint32_t part) {
     r->hash = mr_hash(r->lo, r->hi);
     r->checked = 0;
     r->emitted = 0;
+    r->obj = obj;
+    r->hosted = 0;
     mr_note_epoch(obj, part);
     r->epoch = s_epoch;
     s_rng[s_rng_next++ % MR_RANGES] = *r;
@@ -515,8 +519,9 @@ typedef struct { float sx[3], sy[3], z[3], depth; const MrTri* t; uint32_t key; 
 static MrOut* s_out = NULL;
 
 /* ---- R6d host scene layer (SHADOW_HOST_SCENE=1; docs/phase6/R6D_HOST_SCENE.md) ----
- * Tenchu 2 for now: a replacement's opaque triangles become one RTH_SL_HOST draw (our shader,
- * per-pixel moon light, depth against the game); its semi-transparent ones keep the PS1 path. */
+ * A replacement's opaque triangles become one RTH_SL_HOST draw per character (our shader,
+ * per-pixel moon light, depth against the game); its semi-transparent ones keep the PS1 path.
+ * Tenchu 2 draws a character as one mesh; Tenchu 1 part by part (gathered per character). */
 static int s_hs_on = 0;
 #if defined(SHADOW_LEGACY_HOST_SCENE)       /* set by inject.cmake when the patched renderer and
                                               * modern_camera.c (moon direction) are linked in */
@@ -526,9 +531,71 @@ static float s_host_strength = 0.8f;
 static float s_host_shadow[4] = {1.0f, 0.5f, 0.03f, 1.0f};   /* on, strength, bias (x radius), softness */
 static uint32_t s_hs_epoch = 0xFFFFFFFFu, s_hs_tile = 0;     /* shadow tiles, numbered per game frame */
 
+/* Tenchu 1 (SLM2): one list of every part's triangles, each vertex tagged with its part, so a
+ * character is one host draw with a matrix per part (built on first use; the PS1 path keeps
+ * using the per-part lists). */
+static int mr_join_parts(MrModel* md) {
+    if (md->version != 2u || md->all.n) return md->all.n > 0;
+    uint32_t n = 0;
+    for (uint32_t k = 0; k < md->nparts; k++) n += md->part[k].n;
+    if (!n) return 0;
+    MrTri* t = (MrTri*)calloc(n, sizeof *t);
+    if (!t) return 0;
+    uint32_t o = 0;
+    for (uint32_t k = 0; k < md->nparts; k++)
+        for (uint32_t i = 0; i < md->part[k].n; i++, o++) {
+            t[o] = md->part[k].t[i];
+            t[o].part[0] = t[o].part[1] = t[o].part[2] = (uint8_t)k;
+        }
+    md->all.t = t; md->all.n = n;
+    return 1;
+}
+
+/* Smooth normals for packs without an NRM3 chunk (Tenchu 1): face normals summed over the
+ * vertices that share a position within a part (part space; the shader rotates them). A face
+ * whose winding disagrees with what its corners gathered so far is flipped first (the shading
+ * is double-sided, so only consistency matters). */
+static void mr_smooth_normals(SlHsVertex* v, uint32_t nv) {
+    uint32_t* key = (uint32_t*)malloc((size_t)nv * sizeof *key);
+    uint32_t* head = (uint32_t*)malloc(4096u * sizeof *head);
+    uint32_t* next = (uint32_t*)malloc((size_t)nv * sizeof *next);
+    float (*acc)[3] = (float (*)[3])calloc(nv ? nv : 1, sizeof *acc);
+    if (!key || !head || !next || !acc) { free(key); free(head); free(next); free(acc); return; }
+    for (uint32_t i = 0; i < 4096u; i++) head[i] = 0xFFFFFFFFu;
+    for (uint32_t i = 0; i < nv; i++) {             /* position buckets: same part, same point */
+        uint32_t h = 2166136261u;
+        const int32_t q[4] = {(int32_t)lrintf(v[i].pos[0]), (int32_t)lrintf(v[i].pos[1]),
+                              (int32_t)lrintf(v[i].pos[2]), (int32_t)v[i].info[0]};
+        for (int c = 0; c < 4; c++) { h ^= (uint32_t)q[c]; h *= 16777619u; }
+        key[i] = h; next[i] = head[h & 4095u]; head[h & 4095u] = i;
+    }
+    for (uint32_t t = 0; t + 2 < nv; t += 3) {
+        const float* a = v[t].pos; const float* b = v[t + 1].pos; const float* c = v[t + 2].pos;
+        const float e1[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, e2[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+        float f[3] = {e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]};
+        float dot = 0.0f;
+        for (int k = 0; k < 3; k++) { const float* g = acc[t + (uint32_t)k]; dot += g[0] * f[0] + g[1] * f[1] + g[2] * f[2]; }
+        if (dot < 0.0f) { f[0] = -f[0]; f[1] = -f[1]; f[2] = -f[2]; }
+        for (int k = 0; k < 3; k++) {
+            const uint32_t i = t + (uint32_t)k;
+            for (uint32_t j = head[key[i] & 4095u]; j != 0xFFFFFFFFu; j = next[j])
+                if (key[j] == key[i] && v[j].info[0] == v[i].info[0] && fabsf(v[j].pos[0] - v[i].pos[0]) < 0.5f &&
+                    fabsf(v[j].pos[1] - v[i].pos[1]) < 0.5f && fabsf(v[j].pos[2] - v[i].pos[2]) < 0.5f) {
+                    acc[j][0] += f[0]; acc[j][1] += f[1]; acc[j][2] += f[2];
+                }
+        }
+    }
+    for (uint32_t i = 0; i < nv; i++) {
+        const float m = sqrtf(acc[i][0] * acc[i][0] + acc[i][1] * acc[i][1] + acc[i][2] * acc[i][2]);
+        if (m > 1e-6f) { v[i].nrm[0] = acc[i][0] / m; v[i].nrm[1] = acc[i][1] / m; v[i].nrm[2] = acc[i][2] / m; }
+    }
+    free(key); free(head); free(next); free(acc);
+}
+
 static SlHsMesh* mr_host_mesh(MrModel* md) {
     if (md->hs || md->hs_failed) return md->hs;
     md->hs_failed = 1;
+    if (md->version == 2u && !mr_join_parts(md)) return NULL;
     const MrList* p = &md->all;
     uint32_t nt = 0;
     for (uint32_t i = 0; i < p->n; i++) nt += !(p->t[i].flags & 2u);
@@ -589,12 +656,50 @@ static SlHsMesh* mr_host_mesh(MrModel* md) {
       if (rg->count) m->nrange++;
     }
     free(tmat);
+    if (!p->nrm) mr_smooth_normals(v, o);
     m->v = v; m->nv = o;
     md->hs = m; md->hs_failed = 0;
     return m;
 }
 
-/* One host draw for a whole Tenchu 2 mesh. Returns 1 when handled (the caller then emits only
+static int mr_host_draw(MrRange* r, float ofx, float ofy);
+
+/* Tenchu 1 draws a character part by part (one range each). When the GPU reaches the first
+ * of them, every part of that character in the same game frame has been recorded (the game
+ * builds the whole frame before it draws it): their matrices make one host draw, and the other
+ * parts' triangles are then dropped without drawing. A part the game did not draw this frame
+ * is collapsed behind the camera. Returns 1 when the host layer drew (or had drawn) it. */
+static int mr_host_draw_parts(MrRange* r, float ofx, float ofy) {
+    if (r->hosted) return r->hosted > 0;
+    const MrModel* md = &s_models[r->model];
+    static MrRange g;
+    g = *r;
+    g.part = -1; g.nmat = md->nparts; g.shade_tab = 0;
+    uint32_t have = 0;
+    MrRange* mine[MR_MAXP] = {0};
+    for (uint32_t k = 0; k < MR_RANGES && k < s_rng_next; k++) {
+        MrRange* q = &s_rng[(s_rng_next - 1u - k) % MR_RANGES];
+        if (q->obj != r->obj || q->epoch != r->epoch || q->model != r->model || q->part < 0 ||
+            (uint32_t)q->part >= md->nparts || (have >> q->part & 1u)) continue;
+        if (q->checked == 0) q->checked = mr_hash(q->lo, q->hi) == q->hash ? 1 : -1;
+        if (q->checked < 0) continue;
+        g.mat[q->part] = q->mat[0];
+        mine[q->part] = q;
+        have |= 1u << q->part;
+    }
+    for (uint32_t k = 0; k < md->nparts; k++)
+        if (!(have >> k & 1u)) { memset(&g.mat[k], 0, sizeof g.mat[k]); g.mat[k].tr[2] = -4096; }
+    const int ok = mr_host_draw(&g, ofx, ofy);
+    for (uint32_t k = 0; k < md->nparts; k++)
+        if (mine[k]) mine[k]->hosted = ok ? 1 : -1;
+    r->hosted = ok ? 1 : -1;
+    if (ok && have != (md->nparts >= 32 ? 0xFFFFFFFFu : (1u << md->nparts) - 1u))
+        psx_mod_counter_add("shadow.host.parts_missing", 1);
+    return ok;
+}
+
+/* One host draw for a whole mesh (Tenchu 2: as the game draws it; Tenchu 1: a character's
+ * parts gathered by mr_host_draw_parts). Returns 1 when handled (the caller then emits only
  * the semi-transparent triangles through the PS1 path). */
 static int mr_host_draw(MrRange* r, float ofx, float ofy) {
     MrModel* md = &s_models[r->model];
@@ -644,6 +749,8 @@ static int mr_host_draw(MrRange* r, float ofx, float ofy) {
         const SlHsVertex* q = &m->v[i];
         const int pi = (uint32_t)q->info[0] < d.nparts ? (int)q->info[0] : 0;
         const float* P = d.part[pi];
+        if (P[0] == 0.0f && P[4] == 0.0f && P[8] == 0.0f && P[1] == 0.0f && P[5] == 0.0f && P[9] == 0.0f)
+            continue;                             /* a part not drawn this frame (Tenchu 1) */
         const float z = P[8] * q->pos[0] + P[9] * q->pos[1] + P[10] * q->pos[2] + P[11];
         const float x = P[0] * q->pos[0] + P[1] * q->pos[1] + P[2] * q->pos[2] + P[3];
         const float y = P[4] * q->pos[0] + P[5] * q->pos[1] + P[6] * q->pos[2] + P[7];
@@ -680,6 +787,7 @@ static int mr_host_draw(MrRange* r, float ofx, float ofy) {
 }
 #else
 static int mr_host_draw(MrRange* r, float ofx, float ofy) { (void)r; (void)ofx; (void)ofy; return 0; }
+static int mr_host_draw_parts(MrRange* r, float ofx, float ofy) { (void)r; (void)ofx; (void)ofy; return 0; }
 #endif
 static uint32_t s_out_cap = 0;
 /* Draw order. With the PGXP depth buffer (the launcher always arms it with packs) opaque
@@ -731,7 +839,7 @@ static void mr_emit(MrRange* r, int offx, int offy) {
     /* screen = GTE offset + projection, plus the GPU drawing offset the game's packets get */
     const float ofx = (float)r->ofx / 65536.0f + (float)offx, ofy = (float)r->ofy / 65536.0f + (float)offy;
     const float h = (float)r->h;
-    const int hosted = s_hs_on && r->part < 0 && mr_host_draw(r, ofx, ofy);
+    const int hosted = s_hs_on && (r->part < 0 ? mr_host_draw(r, ofx, ofy) : mr_host_draw_parts(r, ofx, ofy));
     for (uint32_t i = 0; i < p->n; i++) {
         const MrTri* t = &p->t[i];
         if (hosted && !(t->flags & 2u)) continue;   /* drawn by the host scene layer */
@@ -865,7 +973,7 @@ PSX_MOD_CONSTRUCTOR(shadow_legacy_register_model_replace) {
     const char* dep = getenv("PSX_PGXP_DEPTH");
     s_depth_on = dep && dep[0] == '1';
     const char* hs = getenv("SHADOW_HOST_SCENE");
-#if defined(SHADOW_LEGACY_GAME_tenchu2) && defined(SHADOW_LEGACY_HOST_SCENE)
+#if defined(SHADOW_LEGACY_HOST_SCENE)
     s_hs_on = hs && hs[0] == '1' && s_depth_on && sl_host_scene_available();
     if (s_hs_on) {
         const char* e;

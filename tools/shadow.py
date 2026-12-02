@@ -443,7 +443,7 @@ DEFAULT_CONFIG = {
     "hd_textures": "off",            # Remastered only: off | on (local pack, local/texture-packs/<serial>)
     "texture_dump": "off",           # Enhanced/Remastered: off | on (collect originals while playing)
     "model_pack": "off",             # Remastered, Tenchu 1: off | enhanced-auto | mannequin-test | original
-    "character_lighting": "off",     # Remastered with a model pack: off | on (R6d host scene layer; Tenchu 2)
+    "character_lighting": "off",     # Remastered with a model pack: off | on (R6d host scene layer; both games)
     "fullscreen": "on",              # on (borderless full screen, this run only) | off (window)
     "right_stick_look": "on",        # on: right stick = hold L1 + direction (look) | off: original map
     "deadzone": "10",                # stick dead zone, percent of travel (runtime default ~10%)

@@ -401,6 +401,8 @@ class Controls(unittest.TestCase):
             self.assertEqual(env["SHADOW_HOST_SCENE"], "0")                 # needs a model pack
             _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto", graphics_mode="enhanced"), "tenchu1")
             self.assertNotIn("SHADOW_MODEL_PACK", env)                     # Remastered only
+            _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto", character_lighting="on"), "tenchu1")
+            self.assertEqual(env["SHADOW_HOST_SCENE"], "1")                 # both games (R6d)
             self.assertEqual(shadow.asset_status("tenchu1")["packs"].get("enhanced-auto"), 1)
         finally:
             shadow.PACKS = old

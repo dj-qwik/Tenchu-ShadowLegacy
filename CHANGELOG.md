@@ -2,6 +2,18 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.5-dev] — 2026-12-02 — R6d: Tenchu 1 in the host scene layer
+### Added
+- Character lighting works in Tenchu 1: the game draws each character part by part, and the
+  parts of one character in one game frame are gathered into a single host draw (a matrix per
+  part), so Tenchu 1 characters get per-pixel moonlight, moon shadows, motion interpolation in
+  Smooth motion and HD textures like Tenchu 2's. Tenchu 1 packs carry no normals: smooth ones
+  are computed when the mesh is built. Faster than the PS1 path in the same runs. Launcher
+  label no longer says "Tenchu 2".
+### Changed
+- Smooth motion's blend of a part that is collapsed in one of the two frames takes the redrawn
+  frame's matrix (was a linear blend).
+
 ## [0.8.4-dev] — 2026-12-02 — R6d: HD textures on host-drawn characters
 ### Added
 - With an HD texture pack on, host-drawn characters use its images: meshes are sorted by

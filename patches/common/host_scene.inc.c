@@ -577,8 +577,9 @@ static void sl_part_mix(const float* a, const float* b, float w, float* o) {
     for (int c = 0; c < 3; c++) {          /* columns: model axes, their lengths the scale */
         sa[c] = sqrtf(a[c] * a[c] + a[4 + c] * a[4 + c] + a[8 + c] * a[8 + c]);
         sb[c] = sqrtf(b[c] * b[c] + b[4 + c] * b[4 + c] + b[8 + c] * b[8 + c]);
-        if (sa[c] < 1e-6f || sb[c] < 1e-6f) {   /* degenerate: plain blend */
-            for (int i = 0; i < 12; i++) o[i] = a[i] + (b[i] - a[i]) * w;
+        if (sa[c] < 1e-6f || sb[c] < 1e-6f) {   /* degenerate (a Tenchu 1 part not drawn in one of
+                                                 * the frames is collapsed): the redrawn frame's */
+            for (int i = 0; i < 12; i++) o[i] = b[i];
             return;
         }
         for (int r = 0; r < 3; r++) { ra[3 * r + c] = a[4 * r + c] / sa[c]; rb[3 * r + c] = b[4 * r + c] / sb[c]; }

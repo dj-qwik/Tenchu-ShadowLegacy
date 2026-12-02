@@ -53,7 +53,7 @@ from screen derivatives for older packs without it.
 | Torch / lantern shadows | later (needs the games' light positions) |
 | HD texture replacements on host-drawn characters | **done** (2026-12-02) |
 | Normal maps / generated materials | R6e |
-| Tenchu 1 (per-part draws) | after Tenchu 2 |
+| Tenchu 1 (per-part draws gathered per character) | **done** (2026-12-02) |
 
 ## Results (2026-12-02)
 - Training Course (Tenchu 2, enhanced pack, 3x): Rikimaru drawn by the host layer at the same
@@ -147,7 +147,30 @@ Testing note: quick-start points (save states) never match HD replacements, on e
 the pack identifies textures by their uploads, which a restored state does not replay. HD
 checks need a run from boot (the replay routes, `tools/fg_shots.py`).
 
-Limits (v1, KNOWN_ISSUES KI-031): Tenchu 2 characters only; real frames carry up to 8
+## Tenchu 1 (2026-12-02)
+Tenchu 1 draws a character part by part (15 parts for people, fewer for animals), one recorded
+range per part with that part's GTE matrix. The game builds a whole frame before the GPU draws
+it, so when the GPU reaches the first triangle of any part, every part of that character in
+that game frame is already recorded: `model_replace.c` gathers them (same character, same game
+frame) into one host draw with a matrix per part, and the other parts' triangles are dropped
+without drawing. A part the game did not draw that frame is collapsed behind the camera (and,
+in Smooth motion's blend, takes the redrawn frame's matrix). Everything else is shared with
+Tenchu 2: depth, moonlight, shadows, motion interpolation and HD textures. Tenchu 1 packs
+(SLM2) carry no normals and no semi-transparent triangles: smooth normals are computed when the
+mesh is built (face normals summed per shared position within a part), and the whole character
+is host-drawn. The game's own blob shadow under the character stays (it is world geometry).
+
+Results (A): missions 1, 2, 4, 6 and 9 quick starts (16:9 and 4:3, 3x, enhanced pack):
+characters at the game's place and pose, smoothly moonlit, 0 triangles left on the PS1 path,
+no draw ever missing a part; on mission 2 Rikimaru's moon shadow lies on the ground next to the
+game's blob shadow; mission 4's fight draws both fighters (9 in-between draws fell back to the
+real pose as characters came and went). Frame rate (alternating runs on mission 2; this
+laptop's GPU clock varies): host layer 108-158 fps vs PS1 path 78-90. Replay route
+(boot to level 1) with the R4 Tenchu 1 texture pack: 2,064 host draws, 39,742 of 41,461 textured
+ranges with an HD image (96%), shadow on the wall behind Rikimaru; the replay in sync 15,000 /
+15,000, RAM identical. Shots: `local/reports/r6d/t1/`.
+
+Limits (v1, KNOWN_ISSUES KI-031): real frames carry up to 8
 shadow-casting characters; shadows are
 cast by host-drawn characters only (not by the world or by original-path objects) and only
 from the moon; windowed high-resolution mode (8K on 16K-limit GPUs) not supported; Smooth
