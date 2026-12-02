@@ -698,9 +698,11 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     choice("Sharpening", "sharpening", "low", {{"off", "Off"}, {"low", "Low"}, {"high", "High"}});
     choice("Upscaling", "upscaling", "off",
            {{"off", "Off"}, {"quality", "FSR Quality"}, {"performance", "FSR Performance"}});
+    choice("Lighting", "lighting", "off", {{"off", "Off (original)"}, {"moonlight", "Moonlight"}});
+    choice("Weather", "weather", "off", {{"off", "Off (original)"}, {"rain", "Rain"}, {"snow", "Snow"}});
     choice("HD textures", "hd_textures", "off", {{"off", "Off"}, {"on", "On (your local pack)"}});
     choice("Collect textures", "texture_dump", "off", {{"off", "Off"}, {"on", "On (while playing)"}});
-    ImGui::TextDisabled("Ambient occlusion and depth fog turn on anti-wobble (PGXP) and its depth buffer.");
+    ImGui::TextDisabled("Ambient occlusion, depth fog, lighting and weather turn on anti-wobble (PGXP) and its depth buffer.");
     ImGui::TextDisabled("FSR draws below your screen resolution (Quality 1/1.5, Performance 1/2) and\n"
                         "upscales: less GPU load. It replaces the Internal resolution setting.");
     ImGui::EndDisabled();

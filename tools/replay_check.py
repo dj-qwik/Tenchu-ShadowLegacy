@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -89,6 +90,13 @@ def play_one(game: str, rpl: Path, toml_override: Path | None = None, tag: str =
     verdict.unlink(missing_ok=True)
     env = env_base()
     env["PSX_REPLAY_EXIT_AT_END"] = "1"
+    # The runtime also applies the player's mod selection beside the exe (mods/state.toml), which
+    # the launcher writes on every Play: HD textures left on there change what a replay checks
+    # (KNOWN_ISSUES KI-027). Say so, so a divergence is not blamed on the feature under test.
+    st = exe.parent / "mods" / "state.toml"
+    if st.is_file() and re.search(r'id = "hd-textures"\s*\nenabled = true', st.read_text(encoding="utf-8", errors="replace")):
+        print(f"WARNING: {st} has HD textures enabled (the last launcher Play); "
+              "Tenchu 2 replays then differ by 2 RAM pages (KI-027)", flush=True)
     t0 = time.time()
     with (rep / f"{game}_{rpl.stem}{tag}.log").open("wb") as lf:
         p = subprocess.run([str(exe), "--game", str(toml), "--disc", str(disc), "--bios", str(bios),

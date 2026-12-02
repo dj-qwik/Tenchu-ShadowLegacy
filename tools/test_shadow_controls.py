@@ -289,6 +289,19 @@ class Controls(unittest.TestCase):
             if old is None: os.environ.pop("SHADOW_DISPLAY_LINES", None)
             else: os.environ["SHADOW_DISPLAY_LINES"] = old
 
+    def test_lighting_and_weather(self):
+        base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin", graphics_mode="remastered", ambient_occlusion="off")
+        _, env, _ = shadow.launch_args(dict(base), "tenchu1")
+        self.assertEqual(env["SHADOW_LIGHTING"], "0")                     # both off by default
+        self.assertNotIn("PSX_PGXP_DEPTH", env)
+        _, env, _ = shadow.launch_args(dict(base, lighting="moonlight", weather="snow"), "tenchu2")
+        self.assertEqual((env["SHADOW_LIGHTING"], env["PSX_PGXP_DEPTH"], env["SHADOW_PGXP"]), ("1", "1", "on"))
+        pfx = Path(env["PSX_POST_SHADER"]).read_text(encoding="utf-8")
+        self.assertTrue(pfx.index("pass light") < pfx.index("pass weather") < pfx.index("pass tonemap"))
+        self.assertIn("uniform u_kind 1", pfx); self.assertIn("uniform u_light", pfx)
+        _, env, _ = shadow.launch_args(dict(base, lighting="moonlight", graphics_mode="enhanced"), "tenchu1")
+        self.assertEqual(env["SHADOW_LIGHTING"], "0")                     # Remastered only
+
     def test_hd_textures_state(self):
         import tomllib
         exe_dir = Path(tempfile.mkdtemp())

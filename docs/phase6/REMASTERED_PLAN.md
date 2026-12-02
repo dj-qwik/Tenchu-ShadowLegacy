@@ -228,3 +228,20 @@ training, off vs on and per pass; debug views of depth/mask/crease and of the AO
 Models go (T1 character part loop and draw call located; parts hidden and replaced by injected
 geometry), water no-go for now (needs per-texture material tags), weather go (prototype pass),
 lighting go in screen space (prototype normals). R6 candidates are listed in the report.
+
+### R6a — Lighting and weather (2026-12-01)
+- Remastered effects → **Lighting**: Off (original, default) / Moonlight; **Weather**: Off
+  (original, default) / Rain / Snow. Both are post passes from the R5 spikes
+  (`patches/common/postfx/light.glsl`, `weather.glsl`) and turn on PGXP + its depth buffer.
+- Moonlight: per-pixel normals rebuilt from the PGXP view depth; a fixed world direction (high,
+  from one side) is turned into the current view every frame by the existing look-at hook
+  (`modern_camera.c`, `SHADOW_LIGHTING=1`) and sent as the live uniform `u_light`, so the
+  moon stays put while the camera moves. Faces towards it brighten with a cool tint, faces away
+  darken slightly, a faint rim on silhouettes. 3D pixels only.
+- Weather: rain streaks or snowflakes in four depth layers (they fall in front of far walls and
+  behind near ones), sized in 240-line units; snowflakes sized to match the game's own mission-10
+  snow. 3D pixels only: the HUD stays clean, and so does the sky (no depth or 3D mark there).
+- Captures: T1 missions 1/5/10 and the T2 Training Course, `local/reports/r6/caps/`.
+- Performance (T1 m4, Smooth motion, 1440x1080 window): presents/s unchanged (90.6-90.9 both
+  ways); GPU power within run-to-run noise (14.8-17.2 W off, 16.2-16.4 W on).
+- Replays with Moonlight + Rain (`SHADOW_LIGHTING=1`, the generated preset, PGXP depth): T1 route and both T2 routes in sync, 0 RAM pages. The first T2 runs diverged by 2 pages because the build's `mods/state.toml` still had HD textures on from a launcher Play (KI-027); with it off the controls and the feature runs are exact. `replay_check.py` now warns when that state is on.

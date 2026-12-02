@@ -2,6 +2,16 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.6.8-dev] — 2026-12-01 — Phase 6 R6a: lighting and weather
+### Added
+- Remastered effects → **Lighting**: Off / Moonlight (screen-space normals from the PGXP depth,
+  a world-fixed moon direction sent each frame by the look-at hook as `u_light`), and
+  **Weather**: Off / Rain / Snow (depth-layered, 3D pixels only). Both off by default.
+- `replay_check.py` warns when a build's `mods/state.toml` has HD textures on (KI-027).
+### Verified
+- Captures on T1 missions 1/5/10 and the T2 Training Course; no measurable frame-rate or power
+  cost; replays in sync with 0 RAM pages in both games. Look in play pending (M).
+
 ## [0.6.7-dev] — 2026-12-01 — Phase 6 R5: research spikes
 ### Added
 - `docs/phase6/R5_SPIKES.md`: go / no-go with evidence for replacement models (go), water

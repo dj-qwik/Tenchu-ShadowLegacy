@@ -20,6 +20,10 @@
  * depend on how often the routine runs); R3 resets it. Everything the game computes from the
  * matrix (drawing, its own on-screen tests) sees the orbited view, as the player does.
  * Movement is the game's own (tank controls: forward is the character's facing).
+ *
+ * The same wrap also serves Left stick "Direction" (SHADOW_ANALOG_MOVE) and Remastered
+ * Lighting (SHADOW_LIGHTING: sends the moon direction in the current view to the post pass);
+ * with all three off nothing is registered.
  */
 #include <math.h>
 #include <stdint.h>
@@ -30,6 +34,9 @@
 #include "cpu_state.h"
 #include "func_override.h"
 #include "mod_plugins.h"
+
+/* host_overlay.h: a live value for a post-preset uniform (main or emulation thread). */
+extern void psx_host_set_post_uniform(const char* name, float x, float y, float z, float w);
 
 #if !defined(SHADOW_LEGACY_GAME_tenchu1) && !defined(SHADOW_LEGACY_GAME_tenchu2)
 int shadow_analog_transform(const PSXModPadFrame* f, PSXModPadOutput* out) { (void)f; (void)out; return 0; }
@@ -157,6 +164,33 @@ static void sl_t1_steer(void) {
 }
 #endif
 
+/* Remastered moonlight (SHADOW_LIGHTING=1, patches/common/postfx/light.glsl): a fixed world
+ * direction towards the moon (PS1 world, Y down: high, from one side) turned into the view of
+ * the camera record about to be used, sent as the post pass's live uniform u_light (view space
+ * as the pass rebuilds it: x right, y up, z forward). Reads guest RAM only. */
+static int s_light = 0;
+static void sl_light_from_record(uint32_t rec) {
+    const double ex = (int32_t)sl_rd(rec), ey = (int32_t)sl_rd(rec + 4u), ez = (int32_t)sl_rd(rec + 8u);
+    const double tx = (int32_t)sl_rd(rec + 12u), ty = (int32_t)sl_rd(rec + 16u), tz = (int32_t)sl_rd(rec + 20u);
+    if (ex == 0.0 && ey == 0.0 && ez == 0.0) return;          /* direction-only (sky) record */
+    double fx = tx - ex, fy = ty - ey, fz = tz - ez;
+    const double fm = sqrt(fx * fx + fy * fy + fz * fz);
+    if (fm < 1.0) return;
+    fx /= fm; fy /= fm; fz /= fm;
+    /* right = forward x world-up (0,-1,0); screen up = right x forward */
+    double rx = fz, ry = 0.0, rz = -fx;
+    const double rm = sqrt(rx * rx + rz * rz);
+    if (rm < 1e-6) return;
+    rx /= rm; rz /= rm;
+    const double ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
+    static const double L[3] = {0.36, -0.82, 0.44};             /* towards the moon (|L| ~ 1) */
+    const float vx = (float)(L[0] * rx + L[1] * ry + L[2] * rz);
+    const float vy = (float)(L[0] * ux + L[1] * uy + L[2] * uz);
+    const float vz = (float)(L[0] * fx + L[1] * fy + L[2] * fz);
+    psx_host_set_post_uniform("u_light", vx, vy, vz, 0.0f);
+    psx_mod_counter_add("shadow.light.updates", 1);
+}
+
 static int sl_lookat(struct CPUState* cpu) {
     const uint32_t rec = cpu->gpr[4];
     psx_mod_counter_add("shadow.camera.calls", 1);
@@ -174,7 +208,9 @@ static int sl_lookat(struct CPUState* cpu) {
         sl_t1_steer();
 #endif
     }
-    if (!s_orbit || (s_yaw == 0.0f && s_pitch == 0.0f) || (rec & 3u) || rec < 0x80000000u || rec >= 0x80800000u) {
+    const int rec_ok = !(rec & 3u) && rec >= 0x80000000u && rec < 0x80800000u;
+    if (!s_orbit || (s_yaw == 0.0f && s_pitch == 0.0f) || !rec_ok) {
+        if (s_light && rec_ok) sl_light_from_record(rec);
         func_override_call_original(cpu);
         return 1;
     }
@@ -199,6 +235,7 @@ static int sl_lookat(struct CPUState* cpu) {
     const uint32_t n[3] = {(uint32_t)(int32_t)lround(vx), (uint32_t)(int32_t)lround(vy),
                            (uint32_t)(int32_t)lround(vz)};
     for (int i = 0; i < 3; i++) psx_mod_write_word(rec + 4u * (uint32_t)(slot + i), n[i]);
+    if (s_light) sl_light_from_record(rec);                    /* the orbited view */
     func_override_call_original(cpu);
     /* Restore the game's record (unless the routine itself stored something new there). */
     for (int i = 0; i < 3; i++)
@@ -266,9 +303,11 @@ int shadow_analog_enabled(void) { return s_analog; }
 PSX_MOD_CONSTRUCTOR(shadow_legacy_register_modern_camera) {
     const char* e = getenv("SHADOW_MODERN_CAMERA");
     const char* a = getenv("SHADOW_ANALOG_MOVE");
+    const char* l = getenv("SHADOW_LIGHTING");
     s_orbit = e && e[0] == '1';
     s_analog = a && a[0] == '1';
-    if (!s_orbit && !s_analog) return;
+    s_light = l && l[0] == '1';
+    if (!s_orbit && !s_analog && !s_light) return;
     static const struct { const char* id; uint32_t fn; uint32_t g[4]; } k[] = {
 #if defined(SHADOW_LEGACY_GAME_tenchu1)
         {"shadow.camera:t1_lookat", 0x80064058u,

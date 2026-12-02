@@ -69,7 +69,7 @@ PGXP, AA, HD textures, Smooth motion and the post passes all apply.
   draw path for water surfaces).
 
 ## R5c — weather (Go)
-Prototype `patches/common/postfx/proto/weather.glsl` (MIT, not wired to the launcher): rain
+Prototype `weather.glsl` (now `patches/common/postfx/weather.glsl`, shipped in R6a): rain
 streaks or snowflakes in four layers at view depths 1,200 · 2,640 · 5,800 · 12,800; a layer
 shows on a pixel only where the scene is farther than the layer, so it falls in front of distant
 walls and behind near ones; 3D pixels only (mask), the HUD stays clean; animated by `u_time`.
@@ -79,7 +79,7 @@ density), per-level choice (rain where it fits, extra snow where the game alread
 sky (no depth/mask there today), performance and replay checks.
 
 ## R5d — lighting (Go, screen space only)
-Prototype `patches/common/postfx/proto/light.glsl`: view-space position from PGXP depth and the
+Prototype `light.glsl` (now `patches/common/postfx/light.glsl`, shipped in R6a): view-space position from PGXP depth and the
 framework's `u_proj`; normals from neighbouring depth (taking the side without a depth jump).
 The normal view (`local/reports/r5/proto/sheet.png`, column "normals") is clean and stable:
 floors one colour, walls another, characters faceted. A directional "moonlight" + rim term on top

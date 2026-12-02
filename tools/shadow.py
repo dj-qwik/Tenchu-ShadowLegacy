@@ -81,9 +81,15 @@ POSTFX_OPTIONS = {
     # FSR 1 (R3): render below the display and upscale (fsr_easu) + sharpen (fsr_rcas). u_grid is
     # replaced live by patches/common/fsr_grid.c with the real source size.
     "upscaling": {"off": None, "quality": {"u_grid": "0 0"}, "performance": {"u_grid": "0 0"}},
+    # R6 (from the R5 spikes): screen-space moonlight (u_light replaced live by modern_camera.c)
+    # and rain/snow. Both off by default: they change the games' look and atmosphere.
+    "lighting": {"off": None, "moonlight": {"u_strength": "1.0", "u_light": "0.3 0.8 -0.5", "u_debug": "0"}},
+    "weather": {"off": None, "rain": {"u_kind": "0", "u_amount": "1.0"}, "snow": {"u_kind": "1", "u_amount": "1.0"}},
 }
+# Passes that read the framework's depth input (built from the PGXP depth buffer).
+DEPTH_PASSES = ("ambient_occlusion", "depth_fog", "lighting", "weather")
 POSTFX_DEFAULTS = {"ambient_occlusion": "on", "depth_fog": "off", "tone_mapping": "on", "sharpening": "low",
-                   "upscaling": "off"}
+                   "upscaling": "off", "lighting": "off", "weather": "off"}
 # FSR 1 scale factors (display lines / rendered lines, AMD's preset names).
 UPSCALING_RATIO = {"quality": 1.5, "performance": 2.0}
 # RCAS sharpness in stops (0 = strongest). 1.0 measured closest to a full-resolution render while
@@ -91,8 +97,9 @@ UPSCALING_RATIO = {"quality": 1.5, "performance": 2.0}
 FSR_RCAS_STOPS = "1.0"
 # chain order and per-pass inputs (sampler -> framework input; "src" is the running image).
 # Upscaling runs first so every later pass works on the full-size picture.
-POSTFX_PASSES = [("upscaling", "fsr_easu", ()),
+POSTFX_PASSES = [("upscaling", "fsr_easu", ()), ("lighting", "light", ("depth", "mask")),
                  ("ambient_occlusion", "ssao", ("depth", "mask")), ("depth_fog", "fog", ("depth", "mask")),
+                 ("weather", "weather", ("depth", "mask")),
                  ("tone_mapping", "tonemap", ()), ("upscaling", "fsr_rcas", ()), ("sharpening", "sharpen", ())]
 
 
@@ -657,7 +664,7 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     # is armed for them too (presentation only, replays bit-identical; docs/phase5/PGXP_TENCHU.md).
     rp = remastered_passes(cfg)
     pgxp = mode != "classic" and (cfg.get("pgxp", "off") == "on"
-                                  or "ambient_occlusion" in rp or "depth_fog" in rp)
+                                  or any(k in rp for k in DEPTH_PASSES))
     toml = gd / "game.toml"
     if pgxp or (ROOT / "patches" / game / "widescreen.toml").is_file():
         toml = shadow_config.derive(game, aspect, pgxp)
@@ -703,6 +710,8 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     rs = right_stick_mode(cfg)
     env["SHADOW_RIGHT_STICK_LOOK"] = "1" if rs == "on" else "0"
     env["SHADOW_MODERN_CAMERA"] = "1" if rs == "orbit" else "0"
+    # Remastered Lighting: the camera hook sends the moon direction to the light pass.
+    env["SHADOW_LIGHTING"] = "1" if "lighting" in rp else "0"
     # Left stick "Direction" (docs/phase5/ANALOG_MOVEMENT.md): run the way the stick points,
     # relative to the view, instead of tank controls. Optional, off by default.
     env["SHADOW_ANALOG_MOVE"] = "1" if cfg.get("analog_move", "off") == "on" else "0"
@@ -746,7 +755,7 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
         # AO and depth fog read the framework's depth input, which is built from the PGXP
         # depth buffer (DuckStation-style depth test for opaque 3D; no visible change measured
         # on its own, 2026-12-01). Presentation only.
-        if "ambient_occlusion" in passes or "depth_fog" in passes:
+        if any(k in passes for k in DEPTH_PASSES):
             env["PSX_PGXP_DEPTH"] = "1"
         else:
             env.pop("PSX_PGXP_DEPTH", None)

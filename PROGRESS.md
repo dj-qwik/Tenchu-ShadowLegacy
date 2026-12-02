@@ -48,6 +48,9 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
     areas and compare with it Off. For other levels: "Collect textures: On", play, exit, then
     the game page's "Upscale" button. Report textures that look worse (too smooth, wrong
     colours, seams) and anything odd in Tenchu 2 screen transitions (KI-027).
+17. Lighting and Weather (R6a): Settings → Remastered → Lighting "Moonlight", and Weather "Rain"
+    or "Snow". Turn the camera: the moonlit side of walls and floors should stay the same side.
+    Report anything that looks wrong (flicker on edges, weather over the sky or HUD, too strong).
 
 ## Phase 6 — Remastered mode (planning, 2026-11-30)
 | Item | Status | Level |
@@ -59,7 +62,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | R3 FSR 1 upscaling (Remastered "Upscaling": Off / FSR Quality / FSR Performance) | Done 2026-12-01 — own EASU + RCAS passes, live source grid via `fsr_grid.c`; closer to a full-resolution render than a plain scale-up in T1 (+0.5 to +1.6 dB), ~19% less GPU power than 5x at the same frame rate (docs/phase6/REMASTERED_PLAN.md §9) | A |
 | R4 HD texture pipeline (collect → local Real-ESRGAN upscale → pack; launcher switches and game-page row) | Done 2026-12-01 — both games round-trip (T1 173 / T2 175 textures, 97-98% of texture draws replaced); T1 replay exact; T2 cycle-exact but 2 RAM pages differ (KI-027) (docs/phase6/HD_TEXTURES.md) | A |
 | R5 research spikes | Done 2026-12-01 — models **go** (player's 15 body parts found, hidden and replaced with injected test geometry in T1), water **no-go for now**, weather **go** (depth-aware rain/snow prototype), lighting **go, screen space** (clean depth normals) (docs/phase6/R5_SPIKES.md) | A |
-| R6 follow-ups | Not started — candidates: weather and lighting passes (small), replacement-model pipeline (large; needs model content) | U |
+| R6a Lighting (Moonlight) and Weather (Rain / Snow), Remastered options, off by default | Done 2026-12-01 — both games; moon direction follows the camera via the look-at hook; no measurable cost; replays exact (docs/phase6/REMASTERED_PLAN.md R6a) | A |
+| R6b Replacement-model pipeline | Not started (large; needs model content) | U |
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |
