@@ -47,6 +47,13 @@ from the player's own `local/tools/realesrgan/`, downloaded there with the maint
 Nothing of it is committed or shipped; texture packs it makes are derived from the player's
 disc and stay local.
 
+**Asset pipeline tools** (not distributed): Blender 4.5.9 LTS (GPL-3.0-or-later, official
+download from download.blender.org, SHA-256 verified) runs our MIT scripts in `tools/assets/`
+from the player's `local/tools/`. Tenchu 1 file-format facts (DATA.VOL, MAD, AMD, ACM, TPD
+layouts) were learned from the community decompilation `tenchu-decomp` (reference only, see
+below); our readers are independent implementations. Extracted and generated assets are derived
+from the player's disc and stay local.
+
 Reference-only, **no code used** (no license → all rights reserved):
 Fuuzetsu/tenchu-decomp, Heromachine/Tenchu-SA-Recomp.
 

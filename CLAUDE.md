@@ -74,6 +74,10 @@ when evidence warrants, as long as its *goals* are met — record every deviatio
   `tools/shadow.py` (keep logic there). Test with `--screenshot`/`--page` and `tools/launcher_e2e.py`.
 - **Encoding trap:** never rewrite UTF-8 files with Windows PowerShell `Get-Content`/`Set-Content`
   (ANSI decode + BOM → mojibake; happened to shadow.py's kanji). Use the Edit tool or Python.
+- Asset pipeline (Phase 6): `tools/assets/` (extractors, converters, Blender scripts); outputs in
+  `local/assets/<game>/` (game-derived: never commit). Blender 4.5.9 LTS portable at
+  `local/tools/blender-4.5.9-windows-x64/blender.exe` (run with `-b --factory-startup -P script -- args`).
+  Plan: docs/phase6/ASSET_PIPELINE_FEASIBILITY.md.
 - DuckStation reference: winget package dir, **portable mode** (`portable.txt`, its own `bios/`).
 
 ## Doc set to keep current

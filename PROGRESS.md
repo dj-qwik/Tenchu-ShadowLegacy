@@ -63,7 +63,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | R4 HD texture pipeline (collect → local Real-ESRGAN upscale → pack; launcher switches and game-page row) | Done 2026-12-01 — both games round-trip (T1 173 / T2 175 textures, 97-98% of texture draws replaced); T1 replay exact; T2 cycle-exact but 2 RAM pages differ (KI-027) (docs/phase6/HD_TEXTURES.md) | A |
 | R5 research spikes | Done 2026-12-01 — models **go** (player's 15 body parts found, hidden and replaced with injected test geometry in T1), water **no-go for now**, weather **go** (depth-aware rain/snow prototype), lighting **go, screen space** (clean depth normals) (docs/phase6/R5_SPIKES.md) | A |
 | R6a Lighting (Moonlight) and Weather (Rain / Snow), Remastered options, off by default | Done 2026-12-01 — both games; moon direction follows the camera via the look-at hook; no measurable cost; replays exact (docs/phase6/REMASTERED_PLAN.md R6a) | A |
-| R6b Replacement-model pipeline | Not started (large; needs model content) | U |
+| Expanded AAA-direction feasibility + asset pipeline prototype | Done 2026-12-01 — T1 characters extracted from the disc (models, rig, 1,692 animation clips, textures) to glTF; Blender 4.5.9 installed and automated (preview, enhancement, procedural mannequin); glTF → game replacement working in the Level 1 route (round-trip, enhanced, procedural). Report + expanded roadmap R6b–R6k for review (docs/phase6/ASSET_PIPELINE_FEASIBILITY.md) | A |
+| R6b–R6k | Waiting for the maintainer's review of the expanded roadmap; Phase 7 on hold | U |
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |

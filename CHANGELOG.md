@@ -2,6 +2,24 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.6.9-dev] — 2026-12-01 — AAA-direction feasibility and asset pipeline prototype
+### Added
+- `docs/phase6/ASSET_PIPELINE_FEASIBILITY.md`: data-access evidence, three-tier architecture
+  (in-pipeline replacement, host scene layer, selective decompilation of drawing), asset
+  extraction/modernisation plan, collision preservation, expanded roadmap R6b–R6k.
+- `tools/assets/`: `capture_runtime.py` (RAM + VRAM capture), `tmd_extract.py` (runtime character
+  → GLB), `t1_vol.py` (DATA.VOL reader), `t1_formats.py` (TMD/MAD/TIM/TPD/AMD readers),
+  `t1_character.py` (disc character → rigged, animated GLB), `gltf_to_slm.py` (GLB → per-part
+  replacement file), Blender scripts `blender_preview.py`, `blender_enhance.py`,
+  `blender_mannequin.py`. All outputs stay under `local/`.
+- `model_spike.c` mode `slm:` draws a replacement character in game with the game's matrices,
+  textures and ordering-table formula (research hook, env-gated, inert by default).
+- Repo guard blocks model/asset file types and asset folders.
+### Verified
+- Rikimaru extracted from RAM and from the disc (same 15-part hierarchy, 253 vertices, 431
+  triangles); animation convention proven exact against the running game; round-trip,
+  Blender-enhanced (2,532 tris) and procedural (5,648 tris) models drawn in the Level 1 route.
+
 ## [0.6.8-dev] — 2026-12-01 — Phase 6 R6a: lighting and weather
 ### Added
 - Remastered effects → **Lighting**: Off / Moonlight (screen-space normals from the PGXP depth,
