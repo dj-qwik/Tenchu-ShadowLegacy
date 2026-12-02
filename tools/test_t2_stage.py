@@ -66,5 +66,27 @@ class Stage(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<H", v2, row)[0], 1)      # CLUT kept
 
 
+class Collision(unittest.TestCase):
+    def mcd(self, boxes):
+        import t2_collision  # noqa: F401
+        head = struct.pack("<I6h", 0, 0, 0, 1, 1, 1600, 1)
+        cell = struct.pack("<6hI", -100, 1000, len(boxes), 0, 0, 0, 32)
+        body = b"".join(struct.pack("<6h2H", *b) for b in boxes)
+        return head + cell + body
+
+    def test_flat_slope_and_mask(self):
+        import t2_collision as C
+        m = C.read_mcd(self.mcd([
+            (300, 0, 0, 0, 800, 800, 0x0000, 0xFFFF),          # flat at 300 over 0..800
+            (500, 200, 800, 0, 1600, 800, 0x8000, 0xFFFF),     # slope along x: 500 -> 700
+            (100, 0, 0, 800, 800, 1600, 0x4000, 0x0001),       # only sub-square (0, 0) on
+        ]))
+        self.assertEqual(C.floor(m, 4000, 0, 4000), 3000)                 # flat, x10 back to world
+        self.assertEqual(C.floor(m, 12000, 0, 4000), 6000)                # half way up the slope
+        self.assertEqual(C.floor(m, 500, 0, 8500), 1000)                  # mask bit 0 set
+        self.assertIsNone(C.floor(m, 7000, 0, 15000))                     # mask bit clear
+        self.assertIsNone(C.floor(m, 4000, 3500, 4000))                   # below the only floor
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,14 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.12-dev] — 2026-12-02 — Tenchu 2 stage collision
+### Added
+- `tools/assets/t2_collision.py`: Tenchu 2's stage collision (`MAP.MCD`: 16 m cells of flat and
+  sloped floor boxes with 4x4 masks) read, queried exactly like the game's floor test, and
+  exported per stage as coloured surfaces (flat, slopes, "no floor"). 62,784 boxes over 23
+  stages; recorded player positions stand on the reproduced floor.
+- `tools/test_t2_stage.py`: a collision query test (flat, slope, mask).
+
 ## [0.7.11-dev] — 2026-12-02 — Tenchu 2 stage objects and sky
 ### Added
 - `t2_stage.py`: placed and interactive objects (`MAP.OSD` + `MAPOBJ.ARC`, named from the
