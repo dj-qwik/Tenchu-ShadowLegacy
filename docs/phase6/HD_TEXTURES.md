@@ -55,6 +55,9 @@ cloth gain real detail; some flat ground textures come out smoother than the ori
 with the grain restore (taste; raise `--keep` for grainier results).
 
 ## Known limits
+- Host-drawn characters (Remastered → Character lighting, R6d) use the pack too, per material
+  (docs/phase6/R6D_HOST_SCENE.md). Quick-start points never match replacements (the pack keys
+  textures by their uploads, which a restored save state does not replay): test HD from boot.
 - **KI-027 (Tenchu 2)**: with HD textures on (and with Collect on in the story route), the
   routes end with 2 RAM pages different from the recording, cycle count identical. Tenchu 2
   copies the screen back into RAM (GP0 C0h reads of rows y = 240.. at story frame 13,580, seen

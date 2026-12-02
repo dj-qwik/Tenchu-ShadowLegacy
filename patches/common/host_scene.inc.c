@@ -19,6 +19,12 @@ static GLint s_slh_uVram = -1, s_slh_uPal = -1, s_slh_uLut = -1, s_slh_uLight = 
 static GLint s_slh_uMat[SL_HS_MAXMAT], s_slh_uUseLut = -1;
 static int s_slh_failed = 0;
 static uint64_t s_slh_draws = 0, s_slh_skipped = 0;
+static uint64_t s_slh_hd_ranges = 0, s_slh_hd_applied = 0;   /* textured ranges drawn / with an HD image */
+static GLint s_slh_uHd = -1, s_slh_uHdSrc = -1, s_slh_uHdLim = -1, s_slh_uHdMode = -1;
+/* Per range of the current draw: its HD texture (0 none), source rectangle and alpha mode. */
+static GLuint s_slh_hd_tex[SL_HS_MAXMAT + 1];
+static float s_slh_hd_src[SL_HS_MAXMAT + 1][4];
+static int s_slh_hd_mode[SL_HS_MAXMAT + 1];
 static GLint s_slh_uAtlas = -1, s_slh_uSh = -1, s_slh_uSc = -1, s_slh_uSxl = -1, s_slh_uSyl = -1, s_slh_uSzl = -1, s_slh_uStile = -1;
 
 /* ---- Character shadows (R6d): one light-space depth tile per character per game frame in a
@@ -217,6 +223,10 @@ static const char* SLH_FS =
     "uniform vec4 u_sh;              /* on, strength, bias (x radius), softness (texels) */\n"
     "uniform vec4 u_sc, u_sxl, u_syl, u_szl;   /* this character's tile: sphere, light axes */\n"
     "uniform vec2 u_stile;           /* tile origin in the atlas, texels */\n"
+    "uniform sampler2D u_hd;         /* this range's HD replacement (R4 packs), when u_hdmode != 0 */\n"
+    "uniform vec4 u_hdsrc;           /* its source rectangle in page texels: origin u, v, width, height */\n"
+    "uniform ivec4 u_hdlim;          /* the range's UV bounds (inclusive texels) */\n"
+    "uniform int u_hdmode;           /* the framework's alpha mode: 1 Beetle, 2/3 Duck, 4 composed, 5 indexed */\n"
     "out vec4 frag;\n"
     "float sl_shadow(vec3 vp){\n"
     "  if (u_sh.x <= 0.0) return 1.0;\n"
@@ -241,7 +251,28 @@ static const char* SLH_FS =
     "void main(){\n"
     "  vec3 col = v_col;\n"
     "  vec3 base = col * 0.5;                               /* untextured: the colour itself */\n"
-    "  if (v_mat >= 0) {\n"
+    "  if (v_mat >= 0 && u_hdmode != 0) {\n"
+    "    vec2 sz = vec2(textureSize(u_hd, 0));\n"
+    "    vec2 lo = (vec2(u_hdlim.xy) - u_hdsrc.xy) / u_hdsrc.zw + 0.5 / sz;\n"
+    "    vec2 hi = (vec2(u_hdlim.zw) + 1.0 - u_hdsrc.xy) / u_hdsrc.zw - 0.5 / sz;\n"
+    "    vec2 tc = clamp((v_uv - u_hdsrc.xy) / u_hdsrc.zw, lo, max(lo, hi));\n"
+    "    vec4 hd;\n"
+    "    if (u_hdmode == 5) {                               /* indexed: red = CLUT index */\n"
+    "      ivec2 at = clamp(ivec2(floor(tc * sz)), ivec2(0), ivec2(sz) - 1);\n"
+    "      hd = texelFetch(u_hd, at, 0);\n"
+    "      ivec4 m = u_mat[v_mat];\n"
+    "      int t = hd.a < 0.5 ? 0 : pal(ivec2(m.w & 0xFFFF, m.w >> 16) + ivec2(int(hd.r * 255.0 + 0.5), 0));\n"
+    "      if (t == 0) discard;\n"
+    "      hd = vec4(rgb15(t), 1.0);\n"
+    "    } else {\n"
+    "      hd = texture(u_hd, tc);\n"
+    "      if (u_hdmode == 1) { if (hd.a == 0.0 || texel(u_mat[v_mat], ivec2(floor(v_uv))) == 0) discard; }\n"
+    "      else if (u_hdmode == 2) { if (hd.a < 0.5) discard; }\n"
+    "      else if (u_hdmode == 4) { if (hd.a == 0.0) discard; }\n"
+    "      else if (all(equal(hd, vec4(0.0)))) discard;\n"
+    "    }\n"
+    "    base = hd.rgb * col;\n"
+    "  } else if (v_mat >= 0) {\n"
     "    int t = texel(u_mat[v_mat], ivec2(floor(v_uv)));\n"
     "    if (t == 0) discard;                               /* PS1: texel 0 is transparent */\n"
     "    base = rgb15(t) * col;\n"
@@ -294,6 +325,10 @@ static int sl_hs_program(void) {
     s_slh_uSyl = p_glGetUniformLocation(s_slh_prog, "u_syl");
     s_slh_uSzl = p_glGetUniformLocation(s_slh_prog, "u_szl");
     s_slh_uStile = p_glGetUniformLocation(s_slh_prog, "u_stile");
+    s_slh_uHd = p_glGetUniformLocation(s_slh_prog, "u_hd");
+    s_slh_uHdSrc = p_glGetUniformLocation(s_slh_prog, "u_hdsrc");
+    s_slh_uHdLim = p_glGetUniformLocation(s_slh_prog, "u_hdlim");
+    s_slh_uHdMode = p_glGetUniformLocation(s_slh_prog, "u_hdmode");
     for (int i = 0; i < SL_HS_MAXMAT; i++) {
         char nm[16];
         snprintf(nm, sizeof nm, "u_mat[%d]", i);
@@ -328,9 +363,52 @@ static int sl_hs_mesh(SlHsMesh* m) {
     return 1;
 }
 
-/* Draw the bound mesh with the program's current target uniforms (caller binds the target). */
+/* Look up the HD replacement of each textured range (R4 packs, the framework's lookup the PS1
+ * path makes per triangle; here per material, its whole UV footprint). None without a pack. */
+static void sl_hs_hd_acquire(const SlHsDraw* d) {
+    const SlHsMesh* m = d->mesh;
+    for (uint32_t i = 0; i < m->nrange && i <= SL_HS_MAXMAT; i++) {
+        s_slh_hd_tex[i] = 0; s_slh_hd_mode[i] = 0;
+        const SlHsRange* rg = &m->range[i];
+        if (rg->mat < 0 || (uint32_t)rg->mat >= d->nmat) continue;
+        s_slh_hd_ranges++;
+        if (!s_hd_native_authority) continue;
+        const int tsb = d->mat[rg->mat][0], cba = d->mat[rg->mat][1];
+        GpuHdTextureImage hd;
+        memset(&hd, 0, sizeof hd);
+        if (gpu_hd_textures_acquire_gl_draw((uint16_t)tsb, (uint16_t)((cba & 0x3F) * 16),
+                                            (uint16_t)((cba >> 6) & 0x1FF), rg->lim, 0, 0, &hd)) {
+            const GLuint tex = hd_gl_texture(&hd);
+            if (tex && hd.source_width && hd.source_height) {
+                s_slh_hd_tex[i] = tex;
+                s_slh_hd_mode[i] = hd.alpha_mode > 0 ? hd.alpha_mode : 2;
+                s_slh_hd_src[i][0] = (float)hd.origin_u; s_slh_hd_src[i][1] = (float)hd.origin_v;
+                s_slh_hd_src[i][2] = (float)hd.source_width; s_slh_hd_src[i][3] = (float)hd.source_height;
+                s_slh_hd_applied++;
+                gpu_hd_textures_note_applied();
+            }
+        }
+        gpu_hd_textures_release_image(&hd);
+    }
+}
+
+/* Draw the bound mesh range by range with the program's current target uniforms (caller binds
+ * the target): each textured range with its HD replacement, if any (texture unit 4). */
 static void sl_hs_draw_now(const SlHsDraw* d) {
-    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)d->mesh->nv);
+    const SlHsMesh* m = d->mesh;
+    if (!m->nrange) { glDrawArrays(GL_TRIANGLES, 0, (GLsizei)m->nv); return; }
+    for (uint32_t i = 0; i < m->nrange && i <= SL_HS_MAXMAT; i++) {
+        const SlHsRange* rg = &m->range[i];
+        p_glUniform1i(s_slh_uHdMode, s_slh_hd_mode[i]);
+        if (s_slh_hd_mode[i]) {
+            p_glActiveTexture(PSXGL_TEXTURE0 + 4);
+            glBindTexture(GL_TEXTURE_2D, s_slh_hd_tex[i]);
+            p_glActiveTexture(PSXGL_TEXTURE0);
+            p_glUniform4fv(s_slh_uHdSrc, 1, s_slh_hd_src[i]);
+            p_glUniform4i(s_slh_uHdLim, rg->lim[0], rg->lim[1], rg->lim[2], rg->lim[3]);
+        }
+        glDrawArrays(GL_TRIANGLES, (GLint)rg->first, (GLsizei)rg->count);
+    }
 }
 
 static void sl_hs_exec(const void* payload, uint32_t bytes) {
@@ -351,6 +429,7 @@ static void sl_hs_exec(const void* payload, uint32_t bytes) {
     const int shadowed = d->shadow[0] > 0.0f && d->tile < SL_HS_TILE_SET && d->sphere[3] > 1.0f &&
                          sl_slsh_init();
     if (shadowed) sl_slsh_render(d);
+    sl_hs_hd_acquire(d);
     {   /* The drawn area, for the renderer's VRAM coherency (pack / readback): mark_prim_dirty's
          * bookkeeping without its stencil-rebuild request, which would wipe the world's 3D marks
          * (the post passes' mask) over the whole box. Our draw leaves no mask-bit stencil. */
@@ -393,6 +472,7 @@ static void sl_hs_exec(const void* payload, uint32_t bytes) {
     p_glActiveTexture(PSXGL_TEXTURE0 + 3);
     glBindTexture(GL_TEXTURE_2D, shadowed ? s_slsh_tex : 0);
     p_glUniform1i(s_slh_uAtlas, 3);
+    p_glUniform1i(s_slh_uHd, 4);
     /* Self-shadowing is left to the post pass (slshadow.glsl), which shadows the characters with
      * the world: doing it here as well darkened them twice. The shader keeps the term (u_sh.x). */
     if (shadowed && 0) {

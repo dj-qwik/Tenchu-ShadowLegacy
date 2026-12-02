@@ -51,7 +51,7 @@ from screen derivatives for older packs without it.
 | Character motion interpolated in Smooth motion's in-between frames | **done** (2026-12-02) |
 | Moon shadows of the characters (shadow-map atlas + post pass) | **done** (2026-12-02) |
 | Torch / lantern shadows | later (needs the games' light positions) |
-| HD texture replacements on host-drawn characters | next |
+| HD texture replacements on host-drawn characters | **done** (2026-12-02) |
 | Normal maps / generated materials | R6e |
 | Tenchu 1 (per-part draws) | after Tenchu 2 |
 
@@ -125,10 +125,31 @@ character holds the next pose while the world moves). Frame rate unchanged (157.
 presented fps, 1,156 vs 1,155 generated frames). Replays in sync. Strips:
 `local/reports/r6d/interp/`.
 
+## HD textures on host-drawn characters (2026-12-02)
+With an R4 texture pack on (Remastered → HD textures), host-drawn characters now use its
+images too. Each host mesh is sorted by material when the pack loads (`model_replace.c`), with
+each material's UV bounds; per draw the renderer asks the framework's HD system for each
+material's replacement (`gpu_hd_textures_acquire_gl_draw`, the lookup the PS1 path makes per
+triangle; here once per material over its whole footprint) and draws the mesh range by range,
+sampling the replacement (mip-mapped, clamped to the material's bounds) with the framework's
+alpha rules, including indexed replacements resolved through the live palette. Materials
+without a replacement keep the game's VRAM texture. `frame_gen` reports the textured ranges
+drawn and those with an HD image (`sl_host` [4], [5]).
+
+Results (Tenchu 2 story replay route, Training Course frames 15,000 / 16,200 / 17,000, 4:3,
+2x, with the R4 pack): 29,852 of 32,565 textured character ranges drawn with an HD image
+(92%); cloth folds smooth where the game texture is blocky, no misplaced or garbled regions;
+the PS1 path's own HD draws match as before (91%). Smooth motion and frame rate unchanged
+(157.8 / 157.9 fps). Replays: in sync without the pack; with it, the 2 RAM pages of KI-027
+exactly as before. Shots: `local/reports/r6d/hd/`.
+
+Testing note: quick-start points (save states) never match HD replacements, on either path:
+the pack identifies textures by their uploads, which a restored state does not replay. HD
+checks need a run from boot (the replay routes, `tools/fg_shots.py`).
+
 Limits (v1, KNOWN_ISSUES KI-031): Tenchu 2 characters only; real frames carry up to 8
 shadow-casting characters; shadows are
 cast by host-drawn characters only (not by the world or by original-path objects) and only
-from the moon; HD texture replacements are not applied to host-drawn characters (they use the game's
-VRAM texture); windowed high-resolution mode (8K on 16K-limit GPUs) not supported; Smooth
+from the moon; windowed high-resolution mode (8K on 16K-limit GPUs) not supported; Smooth
 motion's reprojection mode does not redraw host meshes; bloom does not take host meshes as
 sources; semi-transparent triangles of a replacement still take the PS1 path.

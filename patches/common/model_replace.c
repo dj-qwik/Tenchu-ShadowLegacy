@@ -537,9 +537,11 @@ static SlHsMesh* mr_host_mesh(MrModel* md) {
     SlHsMesh* m = (SlHsMesh*)calloc(1, sizeof *m);
     if (!v || !m) { free(v); free(m); return NULL; }
     md->hs_nmat = md->nmat;                       /* live (loaded) materials keep their index */
-    uint32_t o = 0;
+    int* tmat = (int*)malloc((size_t)p->n * sizeof *tmat);
+    if (!tmat) { free(v); free(m); return NULL; }
     for (uint32_t i = 0; i < p->n; i++) {
         const MrTri* t = &p->t[i];
+        tmat[i] = -2;
         if (t->flags & 2u) continue;
         int mat = -1;
         if (t->flags & 1u) {
@@ -553,6 +555,24 @@ static SlHsMesh* mr_host_mesh(MrModel* md) {
                 }
             }
         }
+        tmat[i] = mat;
+    }
+    /* Vertices grouped by material (untextured first), one range each: the renderer draws a
+     * range at a time with that material's HD replacement, when the pack has one. */
+    uint32_t o = 0;
+    for (int mat = -1; mat < (int)md->hs_nmat; mat++) {
+      SlHsRange* rg = &m->range[m->nrange];
+      rg->mat = mat; rg->first = o;
+      rg->lim[0] = 255; rg->lim[1] = 255; rg->lim[2] = 0; rg->lim[3] = 0;
+      for (uint32_t i = 0; i < p->n; i++) {
+        if (tmat[i] != mat) continue;
+        const MrTri* t = &p->t[i];
+        for (int k = 0; k < 3; k++) {
+            if (t->uv[k][0] < rg->lim[0]) rg->lim[0] = t->uv[k][0];
+            if (t->uv[k][1] < rg->lim[1]) rg->lim[1] = t->uv[k][1];
+            if (t->uv[k][0] > rg->lim[2]) rg->lim[2] = t->uv[k][0];
+            if (t->uv[k][1] > rg->lim[3]) rg->lim[3] = t->uv[k][1];
+        }
         for (int k = 0; k < 3; k++, o++) {
             SlHsVertex* q = &v[o];
             q->pos[0] = t->v[k][0]; q->pos[1] = t->v[k][1]; q->pos[2] = t->v[k][2];
@@ -564,7 +584,11 @@ static SlHsMesh* mr_host_mesh(MrModel* md) {
             q->info[2] = (t->vflags >> k & 1u) ? (float)t->shade[k] : -1.0f;
             q->tint[0] = t->rgb[k][0]; q->tint[1] = t->rgb[k][1]; q->tint[2] = t->rgb[k][2];
         }
+      }
+      rg->count = o - rg->first;
+      if (rg->count) m->nrange++;
     }
+    free(tmat);
     m->v = v; m->nv = o;
     md->hs = m; md->hs_failed = 0;
     return m;

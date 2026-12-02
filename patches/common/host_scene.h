@@ -26,11 +26,21 @@ typedef struct {
     float tint[3];     /* PS1 modulation 0..255 (128 = texture as is) */
 } SlHsVertex;
 
+/* A run of a mesh's vertices that share one material (meshes are sorted by material), with
+ * that material's UV bounds (inclusive texels; the HD texture lookup's footprint). */
+typedef struct {
+    int32_t mat;       /* -1 untextured */
+    uint32_t first, count;
+    int32_t lim[4];    /* u0, v0, u1, v1 */
+} SlHsRange;
+
 /* A host mesh: built once by model_replace.c, uploaded to GL lazily by the renderer. The
  * renderer owns the gl_* fields (render thread only). */
 typedef struct {
     const SlHsVertex* v;
     uint32_t nv;       /* vertex count (triangles x 3) */
+    uint32_t nrange;
+    SlHsRange range[SL_HS_MAXMAT + 1];
     uint32_t gl_vao, gl_vbo, gl_ready;
 } SlHsMesh;
 

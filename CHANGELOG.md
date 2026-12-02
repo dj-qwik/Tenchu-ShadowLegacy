@@ -2,6 +2,18 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.4-dev] — 2026-12-02 — R6d: HD textures on host-drawn characters
+### Added
+- With an HD texture pack on, host-drawn characters use its images: meshes are sorted by
+  material, each material's replacement is looked up through the framework's HD system over
+  its UV footprint, and the mesh is drawn range by range with it (mip-mapped, the framework's
+  alpha rules, indexed replacements through the live palette). 92% of textured character
+  ranges matched on the Training Course route. Frame rate and Smooth motion unchanged.
+### Known
+- KI-032 (new, framework): quitting with the render thread on can end with 0xC0000374 (the
+  render thread draws the menu overlay after static destruction began); timing-dependent,
+  not caused by R6d. KI-031 updated.
+
 ## [0.8.3-dev] — 2026-12-02 — R6d: character motion interpolation in Smooth motion
 ### Added
 - Smooth motion's in-between frames pose host-drawn characters between the two real frames:

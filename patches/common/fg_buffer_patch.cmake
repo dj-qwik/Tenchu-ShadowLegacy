@@ -196,12 +196,13 @@ ${_anchor}")
     _sl_fg_replace()
     # frame_gen stats: host draws, skipped, in-between draws posed / unmatched
     set(_anchor "\\\"sl_seed\\\":[%llu,%llu,%llu]\",")
-    set(_fix "\\\"sl_seed\\\":[%llu,%llu,%llu],\\\"sl_host\\\":[%llu,%llu,%llu,%llu]\",")
+    set(_fix "\\\"sl_seed\\\":[%llu,%llu,%llu],\\\"sl_host\\\":[%llu,%llu,%llu,%llu,%llu,%llu]\",")
     _sl_fg_replace()
     set(_anchor "        (unsigned long long)s_sl_seed_exposed);")
     set(_fix "        (unsigned long long)s_sl_seed_exposed,
         (unsigned long long)s_slh_draws, (unsigned long long)s_slh_skipped,
-        (unsigned long long)s_hs_fg_interp, (unsigned long long)s_hs_fg_miss);")
+        (unsigned long long)s_hs_fg_interp, (unsigned long long)s_hs_fg_miss,
+        (unsigned long long)s_slh_hd_ranges, (unsigned long long)s_slh_hd_applied);")
     _sl_fg_replace()
     # 4b. Character shadows: the post executor counts real presents and hands the shadow atlas
     #     to passes that declare it (postfx/slshadow.glsl). gl_postfx.inc is included by the
