@@ -55,6 +55,9 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
     then Settings → Remastered → Character models "Enhanced (generated)" and "Mannequin (test)".
     Check characters look right while running, climbing, fighting and in cutscenes; report
     missing weapons, holes, flicker or characters drawn in front of walls.
+19. Character models (R6c, Tenchu 2): the same options now apply to Tenchu 2 (packs already
+    generated on this PC; the game page's 3D assets → Regenerate rebuilds them). Check Rikimaru
+    and enemies in a few stages, cutscenes and the HUD (KI-028 lists what is not replaced).
 
 ## Phase 6 — Remastered mode (planning, 2026-11-30)
 | Item | Status | Level |
@@ -69,7 +72,7 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | R6a Lighting (Moonlight) and Weather (Rain / Snow), Remastered options, off by default | Done 2026-12-01 — both games; moon direction follows the camera via the look-at hook; no measurable cost; replays exact (docs/phase6/REMASTERED_PLAN.md R6a) | A |
 | Expanded AAA-direction feasibility + asset pipeline prototype | Done 2026-12-01 — T1 characters extracted from the disc (models, rig, 1,692 animation clips, textures) to glTF; Blender 4.5.9 installed and automated (preview, enhancement, procedural mannequin); glTF → game replacement working in the Level 1 route (round-trip, enhanced, procedural). Report + expanded roadmap R6b–R6k for review (docs/phase6/ASSET_PIPELINE_FEASIBILITY.md) | A |
 | R6b Tenchu 1 asset pipeline v1 + replacement models (Remastered "Character models") | Done 2026-12-01 — Generate step: 57 characters + 59 weapons to glTF, packs original / enhanced-auto (55) / mannequin-test; guest-invisible in-game swap (replays in sync with it on); pack format for community packs (docs/phase6/R6B_ASSET_PIPELINE.md) | A |
-| R6c Tenchu 2 discovery | In progress — VOLUME.DAT cracked (layout + name hash; 4,756 files extracted, 622 named), actor models (.MDL) and textures (.ARC) decoded, Rikimaru and Tatsumaru exported to glTF; runtime draw path (`0x80018DB0`) and per-part pose records located; motions captured from replays (379/379 frames) and exported as glTF animation (Blender render checked); `.MOT` decoder located, not decoded; level bundles, stages and in-game swap next (docs/phase6/R6C_TENCHU2_DISCOVERY.md) | A |
+| R6c Tenchu 2 discovery | In progress — VOLUME.DAT cracked (layout + name hash; 4,756 files extracted, 622 named), actor models (.MDL) and textures (.ARC) decoded, Rikimaru and Tatsumaru exported to glTF; runtime draw path (`0x80018DB0`) and per-part pose records located; motions captured from replays (379/379 frames) and exported as glTF animation (Blender render checked); `.MOT` decoder located, not decoded; **in-game character swap working** (114 characters, packs original / enhanced-auto / mannequin-test; Training Course frames checked; replays in sync with a pack loaded); level bundles, stages, weapons next (docs/phase6/R6C_TENCHU2_DISCOVERY.md) | B + A |
 | R6d–R6k | Not started. Phase 7 on hold | U |
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)

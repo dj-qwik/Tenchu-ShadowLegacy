@@ -7,7 +7,7 @@
 
 Formats (worked out 2026-12-01 from the player's disc; our own reader, see
 docs/phase6/R6C_TENCHU2_DISCOVERY.md):
-- .MDL: u32 magic 0xA051xxxx (low half varies), u16 0, u16 parts, u16 vertices, u16 polygons, u32 polygon offset;
+- .MDL: u32 id (differs per file), u16 0, u16 parts, u16 vertices, u16 polygons, u32 polygon offset;
   per part (16 bytes from 0x10): s16 x, y, z rest offset, s16 parent (-1 root), u32 vertex count,
   u32 vertex offset (8-byte vertices x, y, z, pad, in the part's space). Polygons (28 bytes):
   u16 palette (CBA), u16 texture page (TSB), 4 x (u8 u, u8 v), 4 x u16 shade, 4 x u16 vertex
@@ -34,10 +34,18 @@ ROOT = Path(__file__).resolve().parents[2]
 ACTOR = ROOT / "local" / "assets" / "tenchu2" / "vol" / "GAME" / "ACTOR"
 
 
+def is_mdl(d: bytes) -> bool:
+    """Structure check (the first word differs per file: 0xA0516350, 0x99C02320, ...)."""
+    if len(d) < 16:
+        return False
+    _m, z, nparts, _nv, npolys, poff = struct.unpack_from("<IHHHHI", d, 0)
+    return z == 0 and 1 <= nparts <= 32 and poff >= 0x10 + 16 * nparts and poff + 28 * npolys == len(d)
+
+
 def read_mdl(d: bytes):
     magic, _z, nparts, nverts, npolys, poff = struct.unpack_from("<IHHHHI", d, 0)
-    if magic >> 16 != 0xA051:            # low half varies per file (0x0650, 0x1351, ...)
-        raise ValueError(f"not a Tenchu 2 MDL (magic 0x{magic:08X})")
+    if not is_mdl(d):
+        raise ValueError(f"not a Tenchu 2 MDL (header {d[:16].hex()})")
     parts, vbase = [], None
     for k in range(nparts):
         x, y, z, par, cnt, off = struct.unpack_from("<4h2I", d, 0x10 + 16 * k)
@@ -86,12 +94,19 @@ def add_captured_animation(g: Glb, jb: int, nparts: int, cap: dict) -> str:
 
 
 def export(name: str, out: Path, captures: list[Path] = ()) -> dict:
-    d = (ACTOR / f"{name}.MDL").read_bytes()
+    return export_file(ACTOR / f"{name}.MDL", ACTOR / f"{name}.ARC", out, captures)
+
+
+def export_file(mdl: Path, arc: Path | None, out: Path, captures: list[Path] = ()) -> dict:
+    """Any MDL (named or by key) with its texture archive when known; without one the
+    materials keep the game's texture page / palette names over blank images (enough for
+    in-game replacement, which draws with the game's own VRAM)."""
+    name = mdl.stem.upper()
+    d = mdl.read_bytes()
     parts, verts, owner, polys, nverts = read_mdl(d)
     vram = bytearray(1024 * 512 * 2)
-    arc = ACTOR / f"{name}.ARC"
     ntim = 0
-    if arc.is_file():
+    if arc is not None and arc.is_file():
         a = arc.read_bytes()
         n = struct.unpack_from("<I", a, 0)[0]
         for k in range(n):
@@ -99,12 +114,18 @@ def export(name: str, out: Path, captures: list[Path] = ()) -> dict:
             if at + 8 <= len(a) and struct.unpack_from("<I", a, at)[0] == 0x10:
                 F.tim_blit(vram, a, at)
                 ntim += 1
-    glob = []
-    for k, p in enumerate(parts):
-        o = list(p["offset"])
-        if p["parent"] >= 0:
-            o = [o[j] + glob[p["parent"]][j] for j in range(3)]
-        glob.append(o)
+    glob: list = [None] * len(parts)            # rest positions; a parent may come after its child
+
+    def place(k, depth=0):
+        if glob[k] is None:
+            p, o = parts[k], list(parts[k]["offset"])
+            if 0 <= p["parent"] < len(parts) and p["parent"] != k and depth < len(parts):
+                po = place(p["parent"], depth + 1)
+                o = [o[j] + po[j] for j in range(3)]
+            glob[k] = o
+        return glob[k]
+    for k in range(len(parts)):
+        place(k)
     g, mats, groups = Glb(), {}, {}
     bad = 0
     for p in polys:
@@ -123,7 +144,7 @@ def export(name: str, out: Path, captures: list[Path] = ()) -> dict:
                                      "pbrMetallicRoughness": {"baseColorTexture": {"index": img},
                                                               "metallicFactor": 0.0, "roughnessFactor": 1.0}})
             mats[key] = len(g.j["materials"]) - 1
-        grp = groups.setdefault(mats[key], {"pos": [], "uv": [], "col": [], "j": [], "w": []})
+        grp = groups.setdefault(mats[key], {"pos": [], "uv": [], "col": [], "sh": [], "j": [], "w": []})
         for tri in [(0, 1, 2)] + ([(1, 3, 2)] if n == 4 else []):
             for t in tri:
                 off = p["v"][t]
@@ -132,8 +153,10 @@ def export(name: str, out: Path, captures: list[Path] = ()) -> dict:
                 grp["pos"] += [(x + glob[k][0]) * SCALE, -(y + glob[k][1]) * SCALE, -(z + glob[k][2]) * SCALE]
                 u, v = p["uv"][t]
                 grp["uv"] += [(u + 0.5) / 256.0, (v + 0.5) / 256.0]
+                # shade = index into the game's lighting table (a ramp, ~index / 128 at neutral light)
                 s = min(1.0, (p["shade"][t] & 0xFF) / 128.0) if p["shade"][t] else 1.0
                 grp["col"] += [s, s, s, 1.0]
+                grp["sh"].append(float(p["shade"][t] & 0xFF))
                 grp["j"] += [k, 0, 0, 0]
                 grp["w"] += [1.0, 0.0, 0.0, 0.0]
     prims = []
@@ -141,6 +164,7 @@ def export(name: str, out: Path, captures: list[Path] = ()) -> dict:
         nv = len(grp["pos"]) // 3
         prims.append({"attributes": {"POSITION": g.accessor(grp["pos"], 3, minmax=True),
                                      "TEXCOORD_0": g.accessor(grp["uv"], 2), "COLOR_0": g.accessor(grp["col"], 4),
+                                     "_SHADE": g.accessor(grp["sh"], 1),
                                      "JOINTS_0": g.accessor(grp["j"], 4, 5123), "WEIGHTS_0": g.accessor(grp["w"], 4)},
                       "indices": g.accessor(list(range(nv)), 1, 5125), "material": mi})
     jb = len(g.j["nodes"])

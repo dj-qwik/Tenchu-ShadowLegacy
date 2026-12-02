@@ -356,7 +356,12 @@ class Controls(unittest.TestCase):
             self.assertTrue(env["SHADOW_MODEL_PACK"].endswith("tenchu1"))
             self.assertEqual((env["SHADOW_PGXP"], env["PSX_PGXP_DEPTH"]), ("on", "1"))   # swap needs PGXP
             _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto"), "tenchu2")
-            self.assertNotIn("SHADOW_MODEL_PACK", env)                     # Tenchu 1 only
+            self.assertNotIn("SHADOW_MODEL_PACK", env)                     # no Tenchu 2 section built
+            (tmp / "enhanced-auto" / "tenchu2").mkdir(parents=True)
+            (tmp / "enhanced-auto" / "tenchu2" / "rikimaru.slm").write_bytes(b"SLM3")
+            _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto"), "tenchu2")
+            self.assertTrue(env["SHADOW_MODEL_PACK"].endswith("tenchu2"))     # each game its own section
+            self.assertEqual(shadow.asset_status("tenchu2")["packs"].get("enhanced-auto"), 1)
             _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto", graphics_mode="enhanced"), "tenchu1")
             self.assertNotIn("SHADOW_MODEL_PACK", env)                     # Remastered only
             self.assertEqual(shadow.asset_status("tenchu1")["packs"].get("enhanced-auto"), 1)

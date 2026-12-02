@@ -185,13 +185,14 @@ def hd_texture_mode(cfg: dict) -> tuple[bool, bool]:
     return repl, dump
 
 
-# Replacement character models (R6b): packs in local/packs/<id>/ (tools/assets/packs.py), built
-# per game into local/packs/<id>/<game>/*.slm and loaded by patches/common/model_replace.c.
-# Tenchu 1 only for now. Generated packs come from the player's disc and stay local.
+# Replacement character models (R6b Tenchu 1, R6c Tenchu 2): packs in local/packs/<id>/
+# (tools/assets/packs.py), built per game into local/packs/<id>/<game>/*.slm and loaded by
+# patches/common/model_replace.c. Generated packs come from the player's disc and stay local.
 PACKS = ROOT / "local" / "packs"
 MODEL_PACKS = {"off": "Original (game)", "enhanced-auto": "Enhanced (generated)",
                "mannequin-test": "Mannequin (test)", "original": "Original (round-trip check)"}
-ASSET_GAMES = ("tenchu1",)
+ASSET_GAMES = ("tenchu1", "tenchu2")
+ASSET_GENERATORS = {"tenchu1": "t1_generate.py", "tenchu2": "t2_generate.py"}
 
 
 def model_pack_dir(cfg: dict, game: str) -> Path | None:
@@ -887,7 +888,7 @@ def cmd_assets(a) -> int:
     if not (ROOT / "games" / a.game / "disc").is_dir():
         return result({"ok": False, "errors": ["import and verify the disc first"]}, 2)
     emit("Generating 3D assets from your disc (extract, export, packs) ...")
-    cmd = [sys.executable, "-I", str(ROOT / "tools" / "assets" / "t1_generate.py")]
+    cmd = [sys.executable, "-I", str(ROOT / "tools" / "assets" / ASSET_GENERATORS[a.game])]
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     last = ""
     for line in p.stdout:

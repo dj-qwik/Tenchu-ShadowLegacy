@@ -9,6 +9,8 @@ For each bone's part (vertex group): weld the PS1 triangles (they arrive unwelde
 corner), mark the original creases as sharp where faces meet at > 50 degrees, smooth shading,
 then Catmull-Clark subdivision (default 1 level) with UVs kept on their seams. Parts stay
 rigid (100% to their bone), so the result can replace the original per part in the game.
+Continuous meshes (Tenchu 2: faces bridge the parts at the joints) are enhanced whole instead,
+so the joints stay closed; each new vertex then follows its strongest joint.
 Materials (named tex_<TSB>_<CBA> by the extractor) and their images are kept, so the game's own
 textures still apply. Prints a JSON line with triangle counts before/after.
 """
@@ -21,6 +23,45 @@ import bpy
 argv = sys.argv[sys.argv.index("--") + 1:]
 
 
+def dominant(v):
+    return max(v.groups, key=lambda g: g.weight).group if v.groups else -1
+
+
+def continuous(mesh):
+    """Tenchu 2's characters are one mesh whose faces bridge parts at the joints; Tenchu 1's
+    parts are separate. More than 5% bridging faces = continuous."""
+    vs = mesh.data.vertices
+    bridging = sum(1 for p in mesh.data.polygons if len({dominant(vs[i]) for i in p.vertices}) > 1)
+    return bridging > 0.05 * max(1, len(mesh.data.polygons))
+
+
+def enhance_continuous(mesh, arm, out, levels, tris_before):
+    """Whole mesh: weld, sharp creases, smooth shading, subdivision; the skin weights are
+    interpolated by the subdivision (the converter then follows each vertex's strongest joint,
+    as the game does)."""
+    bm = bmesh.new()
+    bm.from_mesh(mesh.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
+    for e in bm.edges:
+        if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > 0.87:
+            e.smooth = False
+    for f in bm.faces:
+        f.smooth = True
+    bm.to_mesh(mesh.data)
+    bm.free()
+    sub = mesh.modifiers.new("subd", "SUBSURF")
+    sub.levels = sub.render_levels = levels
+    sub.uv_smooth = "PRESERVE_BOUNDARIES"
+    bpy.context.view_layer.objects.active = mesh
+    bpy.ops.object.modifier_apply(modifier=sub.name)
+    mesh.name = "enhanced"
+    tris_after = sum(len(p.vertices) - 2 for p in mesh.data.polygons)
+    bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_skins=True, export_animations=False,
+                              export_apply=False)
+    print("ENHANCE_STATS " + json.dumps({"mode": "continuous", "triangles_before": tris_before,
+                                         "triangles_after": tris_after, "levels": levels}))
+
+
 def enhance(src, out, levels):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=src)
@@ -29,6 +70,8 @@ def enhance(src, out, levels):
     tris_before = sum(len(p.vertices) - 2 for p in mesh.data.polygons)
     for a in bpy.data.actions:                      # pose-independent: rest pose only
         bpy.data.actions.remove(a)
+    if continuous(mesh):
+        return enhance_continuous(mesh, arm, out, levels, tris_before)
 
     parts = []
     for vg in mesh.vertex_groups:

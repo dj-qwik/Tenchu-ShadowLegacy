@@ -22,6 +22,13 @@ SLM v1 (little-endian): "SLM1", u32 parts; per part: u32 count, then count x 32-
 SLM v2 (--mad): "SLM2", u32 parts, u16 fingerprint[parts] (per-part vertex counts of the original
 mesh, padded to 4 bytes), then the parts as in v1. The in-game hook (model_replace.c) loads v2
 and replaces every character whose meshes have that fingerprint.
+SLM v3 (--mdl, Tenchu 2's continuous meshes): "SLM3", u32 parts, u16 fingerprint[parts] (padded),
+u32 original polygon count, u32 original UV-layout hash (0 = any), u32 materials (<= 32), then per
+material u16 tsb, u16 cba, u16 first original polygon using it, u16 0; u32 count, then count x
+56-byte triangles: 3 x (s16 x, y, z in the vertex's joint space, u8 u, v, u8 part, u8 shade (the
+game's lighting-table index), u8 r, g, b tint (0x80 = as is), u8 flags (bit 0: use the game's
+lighting), u16 0), u16 tsb, u16 cba, u8 flags (bit 0 textured, bit 1 semi-transparent), u8
+material (0xFF = none: draw with tsb / cba as stored), 2 pad.
 """
 from __future__ import annotations
 
@@ -81,6 +88,96 @@ def fingerprint(mad: Path) -> list[int]:
     import t1_formats as F
     _buf, parts = F.read_mad(mad.read_bytes())
     return [len(p["tmd"][0]["verts"]) if p["tmd"] else 0 for p in parts]
+
+
+def fingerprint_t2(mdl: Path) -> list[int]:
+    """Tenchu 2: per-part vertex counts from the .MDL part records (what the in-game hook matches)."""
+    d = mdl.read_bytes()
+    n = struct.unpack_from("<H", d, 6)[0]
+    return [struct.unpack_from("<I", d, 0x10 + 16 * k + 8)[0] for k in range(n)]
+
+
+DEFAULT_SHADE = 96     # Tenchu 2 lighting-table index for vertices with no colour (mid tone)
+
+
+def t2_original(mdl: Path) -> dict:
+    """What the Tenchu 2 hook needs from the original model besides the fingerprint: its
+    polygon count, a hash of its UV layout (tells costume variants with equal vertex counts
+    apart) and, per texture page / palette pair, the first polygon using it (the hook reads
+    that polygon's live pair from RAM, so relocated textures and palette swaps stay right)."""
+    d = mdl.read_bytes()
+    npolys, poff = struct.unpack_from("<HI", d, 10)
+    h, first = 2166136261, {}
+    for i in range(npolys):
+        o = poff + 28 * i
+        for w in struct.unpack_from("<2I", d, o + 4):
+            h = ((h ^ w) * 16777619) & 0xFFFFFFFF
+        cba, tsb = struct.unpack_from("<HH", d, o)
+        first.setdefault((tsb, cba), i)
+    return {"npolys": npolys, "uvhash": h, "materials": first}
+
+
+def convert_v3(src: Path, dst: Path, fp: list[int], orig: dict | None = None) -> dict:
+    """SLM3 (Tenchu 2): one continuous mesh, every vertex in its own joint's space with its part
+    index, a lighting-table index (from the extractor's _SHADE attribute, else from COLOR_0 as
+    shade / 128) and a tint (0x80 = texture as is; the material colour for untextured ones)."""
+    j, binary = load_glb(src)
+    skin = j["skins"][0]
+    jnames = [j["nodes"][n].get("name", "") for n in skin["joints"]]
+    part_of = [joint_part(nm, k) for k, nm in enumerate(jnames)]
+    ibm = [m for m in acc(j, binary, skin["inverseBindMatrices"])]
+    nparts = max(part_of) + 1
+    if len(fp) != nparts:
+        raise SystemExit(f"model has {nparts} parts, the original {len(fp)}: cannot replace it")
+    out_tris = []
+    for mesh_node in [n for n in j["nodes"] if "mesh" in n and "skin" in n]:
+        for prim in j["meshes"][mesh_node["mesh"]]["primitives"]:
+            at = prim["attributes"]
+            pos = acc(j, binary, at["POSITION"])
+            uvs = acc(j, binary, at["TEXCOORD_0"]) if "TEXCOORD_0" in at else None
+            col = acc(j, binary, at["COLOR_0"]) if "COLOR_0" in at else None
+            shade = acc(j, binary, at["_SHADE"]) if "_SHADE" in at else None
+            jo, we = acc(j, binary, at["JOINTS_0"]), acc(j, binary, at["WEIGHTS_0"])
+            idx = [i[0] for i in acc(j, binary, prim["indices"])] if "indices" in prim else list(range(len(pos)))
+            mat = j["materials"][prim["material"]] if "material" in prim else {}
+            m = re.match(r"tex_([0-9A-Fa-f]{4})_([0-9A-Fa-f]{4})", mat.get("name", ""))
+            tsb, cba, textured = (int(m.group(1), 16), int(m.group(2), 16), 1) if m else (0, 0, 0)
+            semi = 2 if textured and tsb & 0x60 else 0     # the game draws these semi-transparent
+            base = mat.get("pbrMetallicRoughness", {}).get("baseColorFactor", [0.5, 0.5, 0.5, 1])
+            tint = (128, 128, 128) if textured else tuple(max(0, min(255, round(min(1.0, c ** (1 / 2.2)) * 255)))
+                                                          for c in base[:3])
+            for t in range(0, len(idx) - 2, 3):
+                vrec = []
+                for v in idx[t:t + 3]:
+                    q = max(range(4), key=lambda i: we[v][i])
+                    ji = jo[v][q]
+                    x, y, z = mat_apply(ibm[ji], pos[v])
+                    u, w = uvs[v] if uvs else (0.0, 0.0)
+                    if shade is not None:
+                        s = int(round(shade[v][0]))
+                    elif col is not None:
+                        s = round(sum(col[v][:3]) / 3 * 128)
+                    else:
+                        s = DEFAULT_SHADE
+                    vrec.append((round(x / SCALE), round(-y / SCALE), round(-z / SCALE),
+                                 max(0, min(255, round(u * 256 - 0.5))), max(0, min(255, round(w * 256 - 0.5))),
+                                 part_of[ji], max(0, min(255, s)), tint))
+                out_tris.append((vrec, tsb, cba, textured | semi))
+    mats = list((orig or {}).get("materials", {}).items())[:32]
+    mat_index = {k: i for i, (k, _p) in enumerate(mats)}
+    out = bytearray(b"SLM3" + struct.pack("<I", nparts) + struct.pack(f"<{nparts}H", *fp))
+    if nparts & 1:
+        out += b"\0\0"
+    out += struct.pack("<III", (orig or {}).get("npolys", 0), (orig or {}).get("uvhash", 0), len(mats))
+    for (tsb, cba), poly in mats:
+        out += struct.pack("<HHHH", tsb, cba, poly, 0)
+    out += struct.pack("<I", len(out_tris))
+    for vrec, tsb, cba, flags in out_tris:
+        for px, py, pz, u, w, part, s, (r, g, b) in vrec:
+            out += struct.pack("<hhhBBBBBBBBH", px, py, pz, u, w, part, s, r, g, b, 1, 0)
+        out += struct.pack("<HHBB2x", tsb, cba, flags, mat_index.get((tsb, cba), 0xFF))
+    dst.write_bytes(bytes(out))
+    return {"parts": nparts, "triangles": len(out_tris), "bytes": len(out)}
 
 
 def convert(src: Path, dst: Path, fp: list[int] | None = None) -> dict:
@@ -147,5 +244,9 @@ if __name__ == "__main__":
     ap.add_argument("src", type=Path)
     ap.add_argument("dst", type=Path)
     ap.add_argument("--mad", type=Path, help="original .MAD (extracted): writes SLM2 with its fingerprint")
+    ap.add_argument("--mdl", type=Path, help="original Tenchu 2 .MDL (extracted): writes SLM3 with its fingerprint")
     a = ap.parse_args()
-    print(json.dumps(convert(a.src, a.dst, fingerprint(a.mad) if a.mad else None)))
+    if a.mdl:
+        print(json.dumps(convert_v3(a.src, a.dst, fingerprint_t2(a.mdl), t2_original(a.mdl))))
+    else:
+        print(json.dumps(convert(a.src, a.dst, fingerprint(a.mad) if a.mad else None)))

@@ -2,6 +2,22 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.3-dev] — 2026-12-01 — Phase 6 R6c (part 3): Tenchu 2 character models in game
+### Added
+- Remastered → Character models now works in Tenchu 2: `model_replace.c` serves both games
+  (guest-invisible swap; per-vertex part matrices and the game's own lighting table; live texture
+  page / palette per material; costume variants told apart by UV layout).
+- Game page → 3D assets → Generate for Tenchu 2 (`t2_generate.py`, `t2_batch.py`): 114
+  characters exported; packs `original`, `enhanced-auto`, `mannequin-test`.
+- SLM3 pack format (`gltf_to_slm.py --mdl`); `pack.json` format 2 (one pack, both games).
+- Blender enhancement: whole-mesh mode for continuous (Tenchu 2) meshes.
+- `SHADOW_MODEL_DEBUG` developer switch and `shadow.models` debug command.
+### Fixed
+- Both games: a dropped original triangle's sub-pixel position / depth / perspective state could
+  reach the next draw (Tenchu 2's HUD gauge vanished with a pack on).
+- `quickstart.start` no longer leaves a half-started game running when the state load fails.
+- `t2_character.py`: models whose parents follow their children; MDLs recognised by structure.
+
 ## [0.7.2-dev] — 2026-12-01 — Phase 6 R6c (part 2): Tenchu 2 draw path and motion capture
 ### Added
 - `tools/assets/t2_motion_capture.py`: records a character's per-frame pose from a replayed run

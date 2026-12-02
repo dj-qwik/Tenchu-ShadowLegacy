@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -52,20 +51,7 @@ def run(args, **kw):
 
 
 def make_pack(pid: str, name: str, shareable: bool, models: list[tuple[str, Path]], note: str):
-    d = packs.PACKS / pid
-    if d.is_dir():
-        shutil.rmtree(d)
-    d.mkdir(parents=True)
-    entries = []
-    for target, glb in models:
-        if glb.is_file():
-            shutil.copyfile(glb, d / glb.name)
-            entries.append({"target": target, "file": glb.name})
-    (d / "pack.json").write_text(json.dumps({"format": 1, "id": pid, "name": name, "game": "tenchu1",
-                                             "author": "Shadow Legacy generator", "licence": note,
-                                             "shareable": shareable, "models": entries}, indent=1),
-                                 encoding="utf-8")
-    return packs.build(pid)
+    return packs.write_generated(pid, name, "tenchu1", shareable, models, note)   # keeps Tenchu 2's section
 
 
 def main() -> int:

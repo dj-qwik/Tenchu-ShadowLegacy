@@ -608,8 +608,9 @@ void App::page_game(ImVec2 a, ImVec2 b) {
         } else {
             const int ch = (int)as["characters"].num, wp = (int)as["weapons"].num;
             const int enh = (int)as["packs"]["enhanced-auto"].num;
-            snprintf(buf, sizeof(buf), ch ? "%d characters, %d weapons extracted; enhanced models: %d"
-                                          : "not generated yet (from your disc, about 5 minutes)", ch, wp, enh);
+            if (!ch) snprintf(buf, sizeof(buf), "not generated yet (from your disc, about 5 minutes)");
+            else if (wp) snprintf(buf, sizeof(buf), "%d characters, %d weapons extracted; enhanced models: %d", ch, wp, enh);
+            else snprintf(buf, sizeof(buf), "%d characters extracted; enhanced models: %d", ch, enh);
             row("3D assets", ch > 0, buf);
             ImGui::SameLine(w - 345);
             if (ImGui::Button("Open Folder##assets", ImVec2(165, 0))) open_path(as["folder"].s());
@@ -617,7 +618,7 @@ void App::page_game(ImVec2 a, ImVec2 b) {
             if (ImGui::Button(ch ? "Regenerate" : "Generate", ImVec2(165, 0)) && !busy)
                 start_task("Generating " + g["title"].s() + " 3D assets", "assets generate " + game_id_);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Extracts characters, weapons and animations from your disc to glTF, and builds\n"
+                ImGui::SetTooltip("Extracts characters (Tenchu 1: also weapons and animations) from your disc to glTF, and builds\n"
                                   "the Remastered character model packs (Settings -> Character models).\n"
                                   "Everything stays on this PC.");
         }
@@ -727,7 +728,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
     choice("HD textures", "hd_textures", "off", {{"off", "Off"}, {"on", "On (your local pack)"}});
     choice("Collect textures", "texture_dump", "off", {{"off", "Off"}, {"on", "On (while playing)"}});
     ImGui::TextDisabled("Ambient occlusion, depth fog, lighting and weather turn on anti-wobble (PGXP) and its depth buffer.");
-    ImGui::TextDisabled("Character models: Tenchu 1, made on the game page (3D assets -> Generate).");
+    ImGui::TextDisabled("Character models: made per game on its page (3D assets -> Generate).");
     ImGui::TextDisabled("FSR draws below your screen resolution (Quality 1/1.5, Performance 1/2) and\n"
                         "upscales: less GPU load. It replaces the Internal resolution setting.");
     ImGui::EndDisabled();

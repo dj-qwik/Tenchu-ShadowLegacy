@@ -1,30 +1,38 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 Monkey Business Software
  *
- * Remastered replacement models (Phase 6 R6b; docs/phase6/ASSET_PIPELINE_FEASIBILITY.md).
- * Tenchu 1 only. Inert unless SHADOW_MODEL_PACK names a folder of SLM files (built by
- * tools/shadow.py packs build from glTF models).
+ * Remastered replacement models (Phase 6 R6b Tenchu 1, R6c Tenchu 2;
+ * docs/phase6/ASSET_PIPELINE_FEASIBILITY.md, docs/phase6/R6C_TENCHU2_DISCOVERY.md).
+ * Inert unless SHADOW_MODEL_PACK names a folder of SLM files (built by tools/shadow.py packs
+ * build from glTF models).
  *
  * Guest-invisible by design: the game draws every character exactly as on the PS1 (its code,
  * RAM, ordering table, packet buffer and CPU cycles are untouched), and the swap happens on the
  * host side when the GPU renders:
- *  1. Recording. A guarded wrap of the part draw routine (MAIN.EXE 0x8005B3A0, called from the
- *     character part loop with $ra = 0x80016E64, s2 = character, s1 = part) calls the original
- *     and notes the range of the game's packet buffer it filled (pointer at 0x800C4180 before
- *     and after) together with the part's GTE matrix and projection (already loaded by the
- *     game for that part). Characters are recognised by fingerprint: the vertex count of each
- *     part's mesh, which the pack's SLM files carry (computed from the player's disc data).
+ *  1. Recording. A guarded wrap of the game's character draw routine calls the original and
+ *     notes the range of the game's packet buffer it filled (packet pointer before and after)
+ *     together with the GTE matrices and projection the game used:
+ *     - Tenchu 1 draws a character part by part (MAIN.EXE 0x8005B3A0, called from the part
+ *       loop with $ra = 0x80016E64, s2 = character, s1 = part; packet pointer 0x800C4180): one
+ *       range per part, with that part's matrix (already loaded in the GTE).
+ *     - Tenchu 2 transforms each part's vertices with that part's matrix (GAME.EXE 0x800185CC
+ *       or 0x80018A78, a0 = the part record inside the loaded model), then draws the whole
+ *       continuous mesh at once (0x80018DB0, a0 = model, s3 = draw object; packet pointer
+ *       0x800CD430): one range per character, with every part's matrix, and per-vertex colours
+ *       from the game's lighting table (pointer 0x8008CED8), as the game does.
+ *     Characters are recognised by fingerprint: the vertex count of each part's mesh, which
+ *     the pack's SLM files carry (computed from the player's disc data).
  *  2. Swapping. Link-time wraps: pgxp_get_precise_vertex() sees every 3D vertex's packet
- *     address; if it lies in a replaced part's range, the triangle being prepared is marked
- *     (latched at gr_set_precise_triangle) and its gr_draw_*_triangle call is dropped. The first
- *     dropped triangle of a range draws the whole replacement part instead: our triangles,
- *     projected with the recorded matrix, sorted back to front, with exact sub-pixel positions,
- *     PGXP depth and perspective-correct UVs, opaque, using the game's own textures (texture
+ *     address; if it lies in a replaced range, the triangle being prepared is marked (latched
+ *     at gr_set_precise_triangle) and its gr_draw_*_triangle call is dropped. The first dropped
+ *     triangle of a range draws the whole replacement instead: our triangles, each vertex
+ *     projected with its part's recorded matrix, sorted back to front, with exact sub-pixel
+ *     positions, PGXP depth and perspective-correct UVs, using the game's own textures (texture
  *     page / palette from the SLM) or a flat colour.
  * Needs PGXP geometry correction (the launcher arms it with this option): without it the
  * vertex lookup never runs and nothing is replaced (the originals stay).
  */
-#if defined(SHADOW_LEGACY_GAME_tenchu1)
+#if defined(SHADOW_LEGACY_GAME_tenchu1) || defined(SHADOW_LEGACY_GAME_tenchu2)
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -39,13 +47,69 @@
 #include "func_override.h"
 #include "mod_plugins.h"
 
-/* ---- pack (SLM v2) ---- */
-typedef struct { float v[3][3]; uint8_t uv[3][2]; uint16_t tsb, cba; uint8_t rgb[3], flags; } MrTri;
-typedef struct { MrTri* t; uint32_t n; } MrPart;
-typedef struct { uint32_t nparts; uint16_t fp[32]; MrPart part[32]; char name[64]; } MrModel;
-#define MR_MAX_MODELS 64
+#define MR_MAXP 32
+
+/* ---- pack (SLM v2: rigid parts, Tenchu 1; SLM v3: per-vertex parts, Tenchu 2) ---- */
+typedef struct {
+    float v[3][3];
+    uint8_t uv[3][2], part[3], shade[3], rgb[3][3];
+    uint8_t vflags;                   /* bit k: vertex k takes the game's lighting (shade index) */
+    uint8_t flags;                    /* bit 0 textured, bit 1 semi-transparent (mode from tsb) */
+    uint8_t mat;                      /* SLM3: original material (live tsb / cba), 0xFF none */
+    uint16_t tsb, cba;
+} MrTri;
+typedef struct { MrTri* t; uint32_t n; } MrList;
+typedef struct {
+    uint32_t nparts, version;
+    uint32_t npolys, uvhash, nmat;    /* SLM3: original polygon count, UV-layout hash, materials */
+    uint16_t mat_poly[MR_MAXP];       /* SLM3: first original polygon of each material */
+    uint16_t fp[MR_MAXP];
+    MrList part[MR_MAXP];             /* SLM2 */
+    MrList all;                       /* SLM3 */
+    char name[64];
+} MrModel;
+#define MR_MAX_MODELS 256      /* Tenchu 2's generated packs hold 112 characters */
 static MrModel s_models[MR_MAX_MODELS];
 static int s_nmodels = 0, s_on = 0;
+
+static int mr_read_tris(FILE* f, MrList* l, int v3, uint32_t nparts) {
+    uint32_t n = 0;
+    if (fread(&n, 4, 1, f) != 1 || n >= 200000u) return 0;
+    l->t = (MrTri*)calloc(n ? n : 1, sizeof(MrTri));
+    l->n = n;
+    if (!l->t) return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint8_t r[56];
+        const size_t sz = v3 ? 56 : 32;
+        if (fread(r, 1, sz, f) != sz) return 0;
+        MrTri* t = &l->t[i];
+        const int vs = v3 ? 16 : 8;
+        for (int k = 0; k < 3; k++) {
+            const uint8_t* q = r + vs * k;
+            int16_t c[3];
+            memcpy(c, q, 6);
+            t->v[k][0] = c[0]; t->v[k][1] = c[1]; t->v[k][2] = c[2];
+            t->uv[k][0] = q[6]; t->uv[k][1] = q[7];
+            if (v3) {
+                t->part[k] = q[8] < nparts ? q[8] : 0;
+                t->shade[k] = q[9];
+                t->rgb[k][0] = q[10]; t->rgb[k][1] = q[11]; t->rgb[k][2] = q[12];
+                if (q[13] & 1u) t->vflags |= (uint8_t)(1u << k);
+            }
+        }
+        const uint8_t* tail = r + 3 * vs;
+        memcpy(&t->tsb, tail, 2); memcpy(&t->cba, tail + 2, 2);
+        if (v3) {
+            t->flags = tail[4];
+            t->mat = tail[5];
+        } else {
+            t->mat = 0xFF;
+            for (int k = 0; k < 3; k++) { t->rgb[k][0] = tail[4]; t->rgb[k][1] = tail[5]; t->rgb[k][2] = tail[6]; }
+            t->flags = tail[7] & 1u;
+        }
+    }
+    return 1;
+}
 
 static int mr_load_file(const char* path, const char* name) {
     if (s_nmodels >= MR_MAX_MODELS) return 0;
@@ -55,32 +119,26 @@ static int mr_load_file(const char* path, const char* name) {
     memset(m, 0, sizeof *m);
     char magic[4];
     uint32_t parts = 0;
-    int ok = fread(magic, 1, 4, f) == 4 && !memcmp(magic, "SLM2", 4) && fread(&parts, 4, 1, f) == 1 &&
-             parts >= 1 && parts <= 32 && fread(m->fp, 2, parts, f) == parts;
+    int ok = fread(magic, 1, 4, f) == 4 && (!memcmp(magic, "SLM2", 4) || !memcmp(magic, "SLM3", 4)) &&
+             fread(&parts, 4, 1, f) == 1 && parts >= 1 && parts <= MR_MAXP && fread(m->fp, 2, parts, f) == parts;
+    const int v3 = ok && magic[3] == '3';
     if (ok && (parts & 1)) { uint16_t pad; ok = fread(&pad, 2, 1, f) == 1; }
-    for (uint32_t p = 0; ok && p < parts; p++) {
-        uint32_t n = 0;
-        ok = fread(&n, 4, 1, f) == 1 && n < 100000u;
-        if (!ok) break;
-        m->part[p].t = (MrTri*)calloc(n ? n : 1, sizeof(MrTri));
-        m->part[p].n = n;
-        for (uint32_t i = 0; ok && i < n; i++) {
-            uint8_t r[32];
-            ok = fread(r, 1, 32, f) == 32;
-            MrTri* t = &m->part[p].t[i];
-            for (int k = 0; k < 3; k++) {
-                int16_t c[3];
-                memcpy(c, r + 8 * k, 6);
-                t->v[k][0] = c[0]; t->v[k][1] = c[1]; t->v[k][2] = c[2];
-                t->uv[k][0] = r[8 * k + 6]; t->uv[k][1] = r[8 * k + 7];
-            }
-            memcpy(&t->tsb, r + 24, 2); memcpy(&t->cba, r + 26, 2);
-            t->rgb[0] = r[28]; t->rgb[1] = r[29]; t->rgb[2] = r[30]; t->flags = r[31];
+    if (ok && v3) {
+        uint32_t h[3];
+        ok = fread(h, 4, 3, f) == 3 && h[2] <= MR_MAXP;
+        if (ok) { m->npolys = h[0]; m->uvhash = h[1]; m->nmat = h[2]; }
+        for (uint32_t i = 0; ok && i < m->nmat; i++) {
+            uint16_t e[4];
+            ok = fread(e, 2, 4, f) == 4;
+            m->mat_poly[i] = e[2];
         }
     }
+    if (ok && v3) ok = mr_read_tris(f, &m->all, 1, parts);
+    for (uint32_t p = 0; ok && !v3 && p < parts; p++) ok = mr_read_tris(f, &m->part[p], 0, parts);
     fclose(f);
     if (!ok) return 0;
     m->nparts = parts;
+    m->version = v3 ? 3u : 2u;
     snprintf(m->name, sizeof m->name, "%s", name);
     s_nmodels++;
     return 1;
@@ -106,42 +164,37 @@ static void mr_load_pack(const char* dir) {
 }
 
 /* ---- character recognition (fingerprint = per-part mesh vertex counts) ---- */
-typedef struct { uint32_t obj, part0_tmd; int model; } MrObj;
-static MrObj s_objs[32];
-static int s_nobjs = 0;
+typedef struct { uint32_t obj, check; int model; } MrObj;
+#define MR_OBJS 128
+static MrObj s_objs[MR_OBJS];
+static int s_nobjs = 0, s_obj_next = 0;
 
-static int mr_model_for(uint32_t obj) {
-    const uint32_t lst = psx_mod_read_word(obj + 0x68u);
-    const uint32_t p0 = psx_mod_read_word(lst);
-    const uint32_t tmd0 = psx_mod_read_word(p0 + 0x64u + 8u);
+static int mr_cached(uint32_t obj, uint32_t check) {
     for (int i = 0; i < s_nobjs; i++)
-        if (s_objs[i].obj == obj && s_objs[i].part0_tmd == tmd0) return s_objs[i].model;
-    const uint32_t n = psx_mod_read_half(obj + 0x64u);
-    int found = -1;
-    for (int m = 0; m < s_nmodels && found < 0; m++) {
-        if (s_models[m].nparts != n) continue;
-        int same = 1;
-        for (uint32_t k = 0; k < n && same; k++) {
-            const uint32_t part = psx_mod_read_word(lst + 4u * k);
-            const uint32_t tmd = psx_mod_read_word(part + 0x64u + 8u);
-            same = psx_mod_read_word(tmd + 4u) == s_models[m].fp[k];
-        }
-        if (same) found = m;
-    }
-    MrObj* o = &s_objs[s_nobjs < 32 ? s_nobjs++ : (int)(obj % 32u)];
-    o->obj = obj; o->part0_tmd = tmd0; o->model = found;
+        if (s_objs[i].obj == obj && s_objs[i].check == check) return s_objs[i].model;
+    return -2;
+}
+
+static int mr_cache(uint32_t obj, uint32_t check, int found) {
+    MrObj* o = &s_objs[s_nobjs < MR_OBJS ? s_nobjs++ : (s_obj_next++ % MR_OBJS)];
+    o->obj = obj; o->check = check; o->model = found;
     psx_mod_counter_add(found >= 0 ? "shadow.models.matched" : "shadow.models.unmatched", 1);
     return found;
 }
 
-/* ---- recorded part draws ---- */
+/* ---- recorded draws ---- */
+typedef struct { int32_t rt[9], tr[3]; } MrMat;
 typedef struct {
     uint32_t lo, hi;                  /* packet buffer range the game filled */
     uint32_t hash;                    /* FNV-1a of those packet words when recorded */
     int checked;                      /* 0 not yet, 1 still the same packets, -1 reused since */
-    uint32_t epoch;                   /* game frame (counted by part draws) it was recorded in */
-    int model, part, emitted;
-    int32_t rt[9], tr[3], h, ofx, ofy;
+    uint32_t epoch;                   /* game frame (counted by draws) it was recorded in */
+    int model, part, emitted;         /* part >= 0: one rigid part (SLM2); -1: whole mesh (SLM3) */
+    uint32_t shade_tab;               /* Tenchu 2: the game's lighting table (0 = none) */
+    uint16_t live_tsb[MR_MAXP], live_cba[MR_MAXP];   /* Tenchu 2: materials as loaded now */
+    int32_t h, ofx, ofy;
+    uint32_t nmat;
+    MrMat mat[MR_MAXP];
 } MrRange;
 #define MR_RANGES 128
 static MrRange s_rng[MR_RANGES];
@@ -161,13 +214,80 @@ static void mr_note_epoch(uint32_t obj, uint32_t part) {
 
 static int32_t s16v(uint32_t v) { return (int32_t)(int16_t)(v & 0xFFFFu); }
 
+static void mr_gte_matrix(const struct CPUState* cpu, MrMat* m) {
+    const uint32_t* c = cpu->gte_ctrl;
+    m->rt[0] = s16v(c[0]); m->rt[1] = s16v(c[0] >> 16); m->rt[2] = s16v(c[1]); m->rt[3] = s16v(c[1] >> 16);
+    m->rt[4] = s16v(c[2]); m->rt[5] = s16v(c[2] >> 16); m->rt[6] = s16v(c[3]); m->rt[7] = s16v(c[3] >> 16);
+    m->rt[8] = s16v(c[4]);
+    m->tr[0] = (int32_t)c[5]; m->tr[1] = (int32_t)c[6]; m->tr[2] = (int32_t)c[7];
+}
+
+static void mr_gte_projection(const struct CPUState* cpu, MrRange* r) {
+    const uint32_t* c = cpu->gte_ctrl;
+    r->ofx = (int32_t)c[24]; r->ofy = (int32_t)c[25]; r->h = (int32_t)(c[26] & 0xFFFFu);
+}
+
 /* The packet buffer is double-buffered by the game, so a range recorded two frames ago covers
  * memory that now holds other primitives (a sword, a wall). A range is trusted only while its
  * packet words are unchanged since recording (checked once, when the GPU first reaches it). */
 static uint32_t mr_hash(uint32_t lo, uint32_t hi) {
     uint32_t h = 2166136261u;
+#if defined(SHADOW_LEGACY_GAME_tenchu2)
+    /* Tenchu 2 relinks its ordering table after drawing (0x80018560 rewrites each packet's
+     * link word), so only the packet bodies are compared: walk the packets by their length
+     * byte and skip the link words. */
+    for (uint32_t a = lo; a < hi;) {
+        const uint32_t len = psx_mod_read_word(a) >> 24;
+        h ^= len; h *= 16777619u;
+        for (uint32_t k = 1; k <= len && a + 4u * k < hi; k++) { h ^= psx_mod_read_word(a + 4u * k); h *= 16777619u; }
+        a += 4u * (len + 1u);
+    }
+#else
     for (uint32_t a = lo; a < hi; a += 4u) { h ^= psx_mod_read_word(a); h *= 16777619u; }
+#endif
     return h;
+}
+
+static int mr_debug_cmd(const char* args, char* reply, int cap);
+static int s_debug;
+
+static void mr_store(MrRange* r, uint32_t obj, uint32_t part) {
+    static int cmd_done = 0;
+    if (s_debug && !cmd_done) { cmd_done = 1; psx_mod_register_command("shadow.models", mr_debug_cmd); }
+    if (!(r->hi > r->lo && r->hi - r->lo < 0x20000u)) return;
+    r->hash = mr_hash(r->lo, r->hi);
+    r->checked = 0;
+    r->emitted = 0;
+    mr_note_epoch(obj, part);
+    r->epoch = s_epoch;
+    s_rng[s_rng_next++ % MR_RANGES] = *r;
+    if ((r->lo & 0x1FFFFFFFu) < s_lo_all) s_lo_all = r->lo & 0x1FFFFFFFu;
+    if ((r->hi & 0x1FFFFFFFu) > s_hi_all) s_hi_all = r->hi & 0x1FFFFFFFu;
+    psx_mod_counter_add("shadow.models.parts_recorded", 1);
+}
+
+static MrRange s_work;   /* the draw being recorded (one at a time: the guest is single-threaded) */
+
+#if defined(SHADOW_LEGACY_GAME_tenchu1)
+static int mr_model_for(uint32_t obj) {
+    const uint32_t lst = psx_mod_read_word(obj + 0x68u);
+    const uint32_t p0 = psx_mod_read_word(lst);
+    const uint32_t tmd0 = psx_mod_read_word(p0 + 0x64u + 8u);
+    const int c = mr_cached(obj, tmd0);
+    if (c != -2) return c;
+    const uint32_t n = psx_mod_read_half(obj + 0x64u);
+    int found = -1;
+    for (int m = 0; m < s_nmodels && found < 0; m++) {
+        if (s_models[m].version != 2u || s_models[m].nparts != n) continue;
+        int same = 1;
+        for (uint32_t k = 0; k < n && same; k++) {
+            const uint32_t part = psx_mod_read_word(lst + 4u * k);
+            const uint32_t tmd = psx_mod_read_word(part + 0x64u + 8u);
+            same = psx_mod_read_word(tmd + 4u) == s_models[m].fp[k];
+        }
+        if (same) found = m;
+    }
+    return mr_cache(obj, tmd0, found);
 }
 
 static int mr_part_draw(struct CPUState* cpu) {
@@ -175,33 +295,105 @@ static int mr_part_draw(struct CPUState* cpu) {
     const uint32_t obj = cpu->gpr[18], part = cpu->gpr[17] & 0xFFFFu;
     const int model = mr_model_for(obj);
     if (model < 0 || part >= s_models[model].nparts) return 0;
-    const uint32_t* c = cpu->gte_ctrl;
-    MrRange r;
-    r.model = model; r.part = (int)part; r.emitted = 0;
-    r.rt[0] = s16v(c[0]); r.rt[1] = s16v(c[0] >> 16); r.rt[2] = s16v(c[1]); r.rt[3] = s16v(c[1] >> 16);
-    r.rt[4] = s16v(c[2]); r.rt[5] = s16v(c[2] >> 16); r.rt[6] = s16v(c[3]); r.rt[7] = s16v(c[3] >> 16);
-    r.rt[8] = s16v(c[4]);
-    r.tr[0] = (int32_t)c[5]; r.tr[1] = (int32_t)c[6]; r.tr[2] = (int32_t)c[7];
-    r.ofx = (int32_t)c[24]; r.ofy = (int32_t)c[25]; r.h = (int32_t)(c[26] & 0xFFFFu);
-    r.lo = psx_mod_read_word(0x800C4180u);
+    MrRange* r = &s_work;
+    r->model = model; r->part = (int)part; r->shade_tab = 0; r->nmat = 1;
+    mr_gte_matrix(cpu, &r->mat[0]);
+    mr_gte_projection(cpu, r);
+    r->lo = psx_mod_read_word(0x800C4180u);
     func_override_call_original(cpu);                                 /* the game draws as always */
-    r.hi = psx_mod_read_word(0x800C4180u);
-    if (r.hi > r.lo && r.hi - r.lo < 0x10000u) {
-        r.hash = mr_hash(r.lo, r.hi);
-        r.checked = 0;
-        mr_note_epoch(obj, part);
-        r.epoch = s_epoch;
-        s_rng[s_rng_next++ % MR_RANGES] = r;
-        if ((r.lo & 0x1FFFFFFFu) < s_lo_all) s_lo_all = r.lo & 0x1FFFFFFFu;
-        if ((r.hi & 0x1FFFFFFFu) > s_hi_all) s_hi_all = r.hi & 0x1FFFFFFFu;
-        psx_mod_counter_add("shadow.models.parts_recorded", 1);
-    }
+    r->hi = psx_mod_read_word(0x800C4180u);
+    mr_store(r, obj, part);
     return 1;
 }
+#endif
+
+#if defined(SHADOW_LEGACY_GAME_tenchu2)
+/* Part matrices seen by the vertex transforms since the last mesh draw, by part record. */
+typedef struct { uint32_t rec; MrMat m; } MrPend;
+static MrPend s_pend[MR_MAXP];
+static int s_npend = 0;
+
+static int mr_t2_xform(struct CPUState* cpu) {
+    if (!s_nmodels) return 0;
+    if (s_npend < MR_MAXP) { s_pend[s_npend].rec = cpu->gpr[4]; mr_gte_matrix(cpu, &s_pend[s_npend].m); s_npend++; }
+    return 0;                                                          /* original runs */
+}
+
+static int mr_t2_model_for(uint32_t obj, uint32_t mdl) {
+    const uint32_t magic = psx_mod_read_word(mdl);
+    const int c = mr_cached(obj, mdl ^ magic);
+    if (c != -2) return c;
+    int found = -1;
+    /* The first word differs per model; the half-word at +4 is 0 on the disc and the game sets
+     * bit 15 in it at run time, so only the low bits are checked. */
+    if ((psx_mod_read_half(mdl + 4u) & 0x7FFFu) == 0u) {
+        const uint32_t n = psx_mod_read_half(mdl + 6u), npolys = psx_mod_read_half(mdl + 10u);
+        const uint32_t poff = psx_mod_read_word(mdl + 12u);
+        uint32_t uvhash = 0;
+        int have_hash = 0;
+        for (int m = 0; m < s_nmodels && found < 0; m++) {
+            const MrModel* md = &s_models[m];
+            if (md->version != 3u || md->nparts != n || (md->npolys && md->npolys != npolys)) continue;
+            int same = 1;
+            for (uint32_t k = 0; k < n && same; k++)
+                same = psx_mod_read_word(mdl + 0x10u + 16u * k + 8u) == md->fp[k];
+            if (same && md->uvhash) {         /* costume variants share vertex counts: UV layout decides */
+                if (!have_hash) {
+                    uint32_t hh = 2166136261u;
+                    for (uint32_t i = 0; i < npolys; i++)
+                        for (uint32_t w = 4; w <= 8; w += 4) { hh ^= psx_mod_read_word(poff + 28u * i + w); hh *= 16777619u; }
+                    uvhash = hh; have_hash = 1;
+                }
+                same = uvhash == md->uvhash;
+            }
+            if (same) found = m;
+        }
+    }
+    return mr_cache(obj, mdl ^ magic, found);
+}
+
+static int mr_t2_draw(struct CPUState* cpu) {
+    const uint32_t ra = cpu->gpr[31];
+    const int npend = s_npend;
+    s_npend = 0;
+    static int cmd_done = 0;
+    if (s_debug && !cmd_done) { cmd_done = 1; psx_mod_register_command("shadow.models", mr_debug_cmd); }
+    if (!s_nmodels || (ra != 0x8001851Cu && ra != 0x800184D4u)) return 0;
+    const uint32_t mdl = cpu->gpr[4], obj = cpu->gpr[19];
+    const int model = mr_t2_model_for(obj, mdl);
+    if (model < 0) return 0;
+    MrRange* r = &s_work;
+    r->model = model; r->part = -1; r->nmat = s_models[model].nparts;
+    for (uint32_t k = 0; k < r->nmat; k++) {
+        const uint32_t rec = mdl + 0x10u + 16u * k;
+        int i = npend - 1;
+        while (i >= 0 && s_pend[i].rec != rec) i--;
+        if (i < 0) { psx_mod_counter_add("shadow.models.no_matrix", 1); return 0; }
+        r->mat[k] = s_pend[i].m;
+    }
+    mr_gte_projection(cpu, r);
+    r->shade_tab = psx_mod_read_word(0x8008CED8u);
+    {   /* the original's texture page / palette per material, as loaded now */
+        const MrModel* md = &s_models[model];
+        const uint32_t poff = psx_mod_read_word(mdl + 12u);
+        for (uint32_t i = 0; i < md->nmat; i++) {
+            const uint32_t w = psx_mod_read_word(poff + 28u * md->mat_poly[i]);
+            r->live_cba[i] = (uint16_t)(w & 0xFFFFu); r->live_tsb[i] = (uint16_t)(w >> 16);
+        }
+    }
+    r->lo = psx_mod_read_word(0x800CD430u);
+    func_override_call_original(cpu);                                 /* the game draws as always */
+    r->hi = psx_mod_read_word(0x800CD430u);
+    mr_store(r, obj, 0);
+    return 1;
+}
+#endif
+
+static int s_debug = 0;   /* SHADOW_MODEL_DEBUG (developers): 1 record only, 2 drop without drawing */
 
 static MrRange* mr_find(uint32_t addr) {
     const uint32_t a = addr & 0x1FFFFFFFu;
-    if (a < s_lo_all || a >= s_hi_all) return NULL;
+    if (a < s_lo_all || a >= s_hi_all || s_debug == 1) return NULL;
     for (uint32_t k = 0; k < MR_RANGES && k < s_rng_next; k++) {
         MrRange* r = &s_rng[(s_rng_next - 1u - k) % MR_RANGES];   /* most recent first */
         if (a >= (r->lo & 0x1FFFFFFFu) && a < (r->hi & 0x1FFFFFFFu)) {
@@ -235,6 +427,26 @@ extern void __real_gr_draw_shaded_textured_triangle(int x0, int y0, int u0, int 
                                                     int x2, int y2, int u2, int v2, uint32_t c2,
                                                     uint16_t clut_x, uint16_t clut_y, uint16_t texpage, int raw);
 
+/* Developer view (TCP {"cmd":"mod_cmd","name":"shadow.models"}): the last dropped triangles. */
+typedef struct { uint32_t addr, lo, hi, epoch, now; } MrDrop;
+static MrDrop s_drops[64];
+static uint32_t s_ndrops = 0, s_hit_addr = 0, s_skip_addr = 0, s_first_addr = 0, s_skip_first = 0;
+
+static int mr_debug_cmd(const char* args, char* reply, int cap) {
+    (void)args;
+    int n = snprintf(reply, (size_t)cap, "epoch=%u ranges=%u drops=%u |", s_epoch, s_rng_next, s_ndrops);
+    for (uint32_t k = 0; k < 8 && k < s_rng_next && n < cap - 48; k++) {
+        const MrRange* r = &s_rng[(s_rng_next - 1u - k) % MR_RANGES];
+        n += snprintf(reply + n, (size_t)(cap - n), " R%08X-%08X/%u/%d", r->lo, r->hi, r->epoch, r->checked);
+    }
+    n += snprintf(reply + n, (size_t)(cap - n), " |");
+    for (uint32_t k = 0; k < 8 && k < s_ndrops && n < cap - 48; k++) {
+        const MrDrop* d = &s_drops[(s_ndrops - 1u - k) % 64u];
+        n += snprintf(reply + n, (size_t)(cap - n), " %08X@%08X-%08X/%u/%u", d->addr, d->lo, d->hi, d->epoch, d->now);
+    }
+    return 0;
+}
+
 static MrRange* s_pending = NULL;   /* set by a vertex lookup of the triangle being prepared */
 static MrRange* s_skip = NULL;      /* latched for the next gr_draw_*_triangle */
 static int s_raw_n = 0;             /* vertex lookups since the last latch */
@@ -245,15 +457,17 @@ static uint32_t s_texwin = 0;
 int __wrap_pgxp_get_precise_vertex(uint32_t addr, uint32_t packet_word, int32_t int_x, int32_t int_y,
                                    int32_t* x16, int32_t* y16, uint16_t* sz) {
     if (s_on && addr != 0xFFFFFFFFu) {
-        if (s_raw_n++ == 0) { s_raw_x = int_x; s_raw_y = int_y; }
+        if (s_raw_n++ == 0) { s_raw_x = int_x; s_raw_y = int_y; s_first_addr = addr; }
         MrRange* r = mr_find(addr);
-        if (r) s_pending = r;
+        if (r) { s_pending = r; s_hit_addr = addr; }
     }
     return __real_pgxp_get_precise_vertex(addr, packet_word, int_x, int_y, x16, y16, sz);
 }
 
 void __wrap_gr_set_precise_triangle(int e, int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t x2, int32_t y2) {
     s_skip = s_pending;
+    s_skip_addr = s_hit_addr;
+    s_skip_first = s_first_addr;
     s_skip_raw_x = s_raw_x; s_skip_raw_y = s_raw_y;
     s_pending = NULL;
     s_raw_n = 0;
@@ -279,12 +493,31 @@ static int mr_cmp(const void* a, const void* b) {
     return da < db ? 1 : da > db ? -1 : 0;                 /* far first */
 }
 
-static uint16_t bgr15(const uint8_t rgb[3]) {
-    return (uint16_t)((rgb[0] >> 3) | ((rgb[1] >> 3) << 5) | ((rgb[2] >> 3) << 10));
+static uint16_t bgr15(uint32_t c) {
+    return (uint16_t)(((c & 0xFFu) >> 3) | (((c >> 8 & 0xFFu) >> 3) << 5) | (((c >> 16 & 0xFFu) >> 3) << 10));
+}
+
+/* Vertex colour as the PS1 modulation word (0x80 = texture as is): the SLM tint, times the
+ * game's lighting table entry when the vertex takes the game's lighting (Tenchu 2). */
+static uint32_t mr_colour(const MrRange* r, const MrTri* t, int k, uint32_t* lut, uint32_t* have) {
+    uint32_t c = t->rgb[k][0] | ((uint32_t)t->rgb[k][1] << 8) | ((uint32_t)t->rgb[k][2] << 16);
+    if (r->shade_tab && (t->vflags >> k & 1u)) {
+        const uint8_t s = t->shade[k];
+        if (!(have[s >> 5] >> (s & 31) & 1u)) { lut[s] = psx_mod_read_word(r->shade_tab + 4u * s); have[s >> 5] |= 1u << (s & 31); }
+        uint32_t out = 0;
+        for (int ch = 0; ch < 3; ch++) {
+            const uint32_t e = lut[s] >> (8 * ch) & 0xFFu, tint = t->rgb[k][ch];
+            uint32_t v = e * tint / 128u;
+            out |= (v > 255u ? 255u : v) << (8 * ch);
+        }
+        c = out;
+    }
+    return c;
 }
 
 static void mr_emit(MrRange* r, int offx, int offy) {
-    const MrPart* p = &s_models[r->model].part[r->part];
+    const MrModel* md = &s_models[r->model];
+    const MrList* p = r->part >= 0 ? &md->part[r->part] : &md->all;
     if (p->n > s_out_cap) {
         free(s_out);
         s_out_cap = p->n + 256u;
@@ -300,10 +533,11 @@ static void mr_emit(MrRange* r, int offx, int offy) {
         MrOut* o = &s_out[n];
         int ok = 1;
         for (int k = 0; k < 3 && ok; k++) {
+            const MrMat* m = &r->mat[r->part >= 0 ? 0 : (t->part[k] < r->nmat ? t->part[k] : 0)];
             const float vx = t->v[k][0], vy = t->v[k][1], vz = t->v[k][2];
-            const float x = (r->rt[0] * vx + r->rt[1] * vy + r->rt[2] * vz) / 4096.0f + (float)r->tr[0];
-            const float y = (r->rt[3] * vx + r->rt[4] * vy + r->rt[5] * vz) / 4096.0f + (float)r->tr[1];
-            const float z = (r->rt[6] * vx + r->rt[7] * vy + r->rt[8] * vz) / 4096.0f + (float)r->tr[2];
+            const float x = (m->rt[0] * vx + m->rt[1] * vy + m->rt[2] * vz) / 4096.0f + (float)m->tr[0];
+            const float y = (m->rt[3] * vx + m->rt[4] * vy + m->rt[5] * vz) / 4096.0f + (float)m->tr[1];
+            const float z = (m->rt[6] * vx + m->rt[7] * vy + m->rt[8] * vz) / 4096.0f + (float)m->tr[2];
             if (z < 32.0f) { ok = 0; break; }
             o->sx[k] = ofx + h * x / z;
             o->sy[k] = ofy + h * y / z;
@@ -316,34 +550,40 @@ static void mr_emit(MrRange* r, int offx, int offy) {
         n++;
     }
     qsort(s_out, n, sizeof(MrOut), mr_cmp);
-    __real_gr_set_semi_transparency(0, s_semi_m);
+    uint32_t lut[256], have[8] = {0};
+    int semi = -2;                                         /* forces the first triangle's state */
     __real_gr_set_texture_window(0);
     for (uint32_t i = 0; i < n; i++) {
         const MrOut* o = &s_out[i];
         const MrTri* t = o->t;
+        const int live = r->part < 0 && t->mat < md->nmat;
+        const uint16_t tsb = live ? r->live_tsb[t->mat] : t->tsb, cba = live ? r->live_cba[t->mat] : t->cba;
+        const int want = (t->flags & 2u) ? (int)((tsb >> 5) & 3u) : -1;
+        if (want != semi) { __real_gr_set_semi_transparency(want >= 0, want >= 0 ? want : s_semi_m); semi = want; }
         int ix[3], iy[3];
         int32_t fx[3], fy[3];
         float q[3], qmax = 0.0f;
+        uint32_t col[3];
         for (int k = 0; k < 3; k++) {
             ix[k] = (int)lrintf(o->sx[k]); iy[k] = (int)lrintf(o->sy[k]);
             fx[k] = (int32_t)lrintf(o->sx[k] * 65536.0f); fy[k] = (int32_t)lrintf(o->sy[k] * 65536.0f);
             q[k] = 1.0f / o->z[k];
             if (q[k] > qmax) qmax = q[k];
+            col[k] = mr_colour(r, t, k, lut, have);
         }
         gr_set_depth_triangle(1, o->z[0], o->z[1], o->z[2]);
         __real_gr_set_precise_triangle(1, fx[0], fy[0], fx[1], fy[1], fx[2], fy[2]);
         if (t->flags & 1u) {
             gr_set_perspective_triangle(1, q[0] / qmax, q[1] / qmax, q[2] / qmax);
-            const uint32_t col = t->rgb[0] | ((uint32_t)t->rgb[1] << 8) | ((uint32_t)t->rgb[2] << 16);   /* PS1 modulation, 0x80 = 1.0 */
-            __real_gr_draw_shaded_textured_triangle(ix[0], iy[0], t->uv[0][0], t->uv[0][1], col,
-                                                    ix[1], iy[1], t->uv[1][0], t->uv[1][1], col,
-                                                    ix[2], iy[2], t->uv[2][0], t->uv[2][1], col,
-                                                    (uint16_t)((t->cba & 0x3Fu) * 16u), (uint16_t)(t->cba >> 6),
-                                                    t->tsb, 0);
+            __real_gr_draw_shaded_textured_triangle(ix[0], iy[0], t->uv[0][0], t->uv[0][1], col[0],
+                                                    ix[1], iy[1], t->uv[1][0], t->uv[1][1], col[1],
+                                                    ix[2], iy[2], t->uv[2][0], t->uv[2][1], col[2],
+                                                    (uint16_t)((cba & 0x3Fu) * 16u), (uint16_t)(cba >> 6),
+                                                    tsb, 0);
         } else {
             gr_set_perspective_triangle(0, 0.0f, 0.0f, 0.0f);
-            const uint16_t c = bgr15(t->rgb);
-            __real_gr_draw_gouraud_triangle(ix[0], iy[0], c, ix[1], iy[1], c, ix[2], iy[2], c);
+            __real_gr_draw_gouraud_triangle(ix[0], iy[0], bgr15(col[0]), ix[1], iy[1], bgr15(col[1]),
+                                            ix[2], iy[2], bgr15(col[2]));
         }
     }
     gr_set_perspective_triangle(0, 0.0f, 0.0f, 0.0f);
@@ -352,13 +592,23 @@ static void mr_emit(MrRange* r, int offx, int offy) {
     psx_mod_counter_add("shadow.models.tris_drawn", n);
 }
 
-/* Drop a marked original triangle; the first one of its part draws the replacement. x0/y0:
+/* Drop a marked original triangle; the first one of its range draws the replacement. x0/y0:
  * the original's first vertex as drawn, so drawn minus packet coordinates = drawing offset. */
 static int mr_take(int x0, int y0) {
     MrRange* r = s_skip;
     s_skip = NULL;
     if (!r) return 0;
-    if (!r->emitted) { r->emitted = 1; mr_emit(r, x0 - s_skip_raw_x, y0 - s_skip_raw_y); }
+    if (s_debug && ((s_skip_first & 0x1FFFFFFFu) < (r->lo & 0x1FFFFFFFu) || (s_skip_first & 0x1FFFFFFFu) >= (r->hi & 0x1FFFFFFFu))) {
+        MrDrop* d = &s_drops[s_ndrops++ % 64u];      /* a triangle whose first vertex is outside its range */
+        d->addr = s_skip_first; d->lo = s_skip_addr; d->hi = r->hi; d->epoch = r->epoch; d->now = s_epoch;
+    }
+    if (!r->emitted) { r->emitted = 1; if (s_debug != 2) mr_emit(r, x0 - s_skip_raw_x, y0 - s_skip_raw_y); }
+    /* The renderer keeps a triangle's sub-pixel position, depth and perspective until the next
+     * draw consumes them; the dropped original's must not reach the next draw (a HUD sprite
+     * after the character's nearest triangle lost its place and depth that way). */
+    __real_gr_set_precise_triangle(0, 0, 0, 0, 0, 0, 0);
+    gr_set_perspective_triangle(0, 0.0f, 0.0f, 0.0f);
+    gr_set_depth_triangle(0, 0.0f, 0.0f, 0.0f);
     return 1;
 }
 
@@ -386,18 +636,30 @@ void __wrap_gr_draw_shaded_textured_triangle(int x0, int y0, int u0, int v0, uin
                                             clut_x, clut_y, texpage, raw);
 }
 
+static void mr_hook(const char* name, uint32_t addr, int (*fn)(struct CPUState*), const uint32_t guard[4]) {
+    if (func_override_add_guarded(name, addr, fn, guard, 4, FO_CREDIT_SELF) < 0)
+        psx_mod_counter_add("shadow.models.register_failed", 1);
+}
+
 PSX_MOD_CONSTRUCTOR(shadow_legacy_register_model_replace) {
     const char* dir = getenv("SHADOW_MODEL_PACK");
     if (!dir || !dir[0]) return;
     mr_load_pack(dir);
     if (!s_nmodels) return;
     s_on = 1;
-    static const uint32_t guard[4] = {0x27BDFFF0u, 0xAFBF0008u, 0xAFB0000Cu, 0x8C840008u};
-    if (func_override_add_guarded("shadow.models:part_draw", 0x8005B3A0u, mr_part_draw, guard, 4,
-                                  FO_CREDIT_SELF) < 0)
-        psx_mod_counter_add("shadow.models.register_failed", 1);
-    else
-        psx_mod_counter_add("shadow.models.enabled", (uint32_t)s_nmodels);
+    const char* dbg = getenv("SHADOW_MODEL_DEBUG");
+    s_debug = dbg ? atoi(dbg) : 0;   /* its command is registered on the first draw (registry not up yet) */
+#if defined(SHADOW_LEGACY_GAME_tenchu1)
+    static const uint32_t g_part[4] = {0x27BDFFF0u, 0xAFBF0008u, 0xAFB0000Cu, 0x8C840008u};
+    mr_hook("shadow.models:part_draw", 0x8005B3A0u, mr_part_draw, g_part);
+#else
+    static const uint32_t g_xform[4] = {0x27BDFFF0u, 0xAFB20004u, 0x8C82000Cu, 0x8C990008u};   /* both transforms */
+    static const uint32_t g_mesh[4] = {0x27BDFFD0u, 0xAFB00004u, 0xAFB10008u, 0xAFB2000Cu};
+    mr_hook("shadow.models:xform", 0x800185CCu, mr_t2_xform, g_xform);
+    mr_hook("shadow.models:xform_b", 0x80018A78u, mr_t2_xform, g_xform);
+    mr_hook("shadow.models:mesh_draw", 0x80018DB0u, mr_t2_draw, g_mesh);
+#endif
+    psx_mod_counter_add("shadow.models.enabled", (uint32_t)s_nmodels);
 }
 
 #endif

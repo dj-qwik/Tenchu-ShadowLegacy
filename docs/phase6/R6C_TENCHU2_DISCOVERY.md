@@ -17,6 +17,7 @@ tools (no community material exists for Tenchu 2; nothing copied). Outputs stay 
 | Motion capture (interim) | **Working**: the replayed game's decoded poses are recorded per frame from the RAM-write trace (379 of 379 frames, 0 missed) and exported as a glTF animation; renders as a coherent pose in Blender | `tools/assets/t2_motion_capture.py`, `t2_character.py --anim`; `local/assets/tenchu2/models/rikimaru_captured.png` |
 | Stages `.MCD` / `.LAY` | Located (`MAP<n>\MAP.MCD`, `MAP2.MCD`, `MAP3.MCD`, layouts `SEQ<nnn>.LAY`); not decoded yet | — |
 | Runtime character draw path | **Located**: polygons drawn by `0x80018DB0(mdl)` (called from `0x8001851C`), whose hot loop is copied into low RAM at run time (the trace's `func` reads 0xF40; use the exact `pc`); per part `0x80072EB0` (local-screen matrix, like GsGetLs), `0x80071580` (set GTE matrix), `0x800185CC` (vertex transform). Packets land at `0x80096AEC..0x800AF8C0` (Training Course) | `local/reports/r6c/` |
+| In-game character swap | **Working** (Remastered → Character models, opt-in): guest-invisible like Tenchu 1's; packs `original` / `enhanced-auto` / `mannequin-test` generated for 114 characters; replays stay in sync with a pack loaded | `patches/common/model_replace.c`, `tools/assets/t2_generate.py`; `local/reports/r6c/swap/` |
 | Actor pose in RAM | **Mapped**: draw object +0 → loaded MDL; per-part coordinate records (0x58 bytes) from +0x5C: matrix +4, translation +0x18, parent +0x48, rotation angles +0x50 (s16 x, y, z; Y·X·Z order, 4096 per turn — checked exactly against the matrices the game builds) | Training Course: Rikimaru's MDL `0x8018F93C`, draw object `0x8013F178` |
 
 ## Formats
@@ -31,7 +32,8 @@ tools (no community material exists for Tenchu 2; nothing copied). Outputs stay 
   (mod 2^32). It is weak (sums of bits), so short names collide; the extractor lists collisions
   instead of guessing.
 
-**MDL** (actors): u32 magic `0xA051xxxx`, u16 0, u16 parts, u16 vertices, u16 polygons, u32
+**MDL** (actors, also weapons, items and stage objects): u32 id (differs per file, not a magic
+number), u16 0 (the game sets bit 15 at run time), u16 parts, u16 vertices, u16 polygons, u32
 polygon offset; 16-byte part records (s16 rest offset x/y/z, s16 parent, u32 vertex count, u32
 vertex offset; vertices are 8 bytes in the part's space); 28-byte polygons (u16 palette, u16
 texture page, 4 UV pairs, 4 shades, 4 vertex byte offsets, 0xFFFF = triangle).
@@ -42,12 +44,40 @@ that (one skinned mesh, each vertex weighted to its part).
 ## What this means for the roadmap
 - Asset extraction for Tenchu 2 is feasible on the same footing as Tenchu 1 (container, models,
   textures done; motions, bundles and stages next).
-- In-game replacement for Tenchu 2 now has its hook points: wrap `0x80018DB0` (one call per
-  character, the model pointer as argument) and read the per-part matrices from the draw object,
-  the same pattern as `model_replace.c` (record the packet range, skip the original triangles,
-  draw the replacement in their place).
 - The continuous meshes are good news for quality: replacements can be real skinned meshes
   rather than rigid parts.
+
+## In-game character swap (R6c part 3)
+`model_replace.c` now serves both games. For Tenchu 2:
+- **Recording.** Guarded wraps of the two per-part vertex transforms (`0x800185CC`,
+  `0x80018A78`; a0 = the part record inside the loaded model) note the GTE matrix of every part;
+  the wrap of the mesh draw `0x80018DB0` (a0 = model, s3 = draw object, $ra `0x8001851C` /
+  `0x800184D4`) recognises the character, calls the original and records the packet range it
+  filled (packet pointer `0x800CD430` before / after) with all part matrices, the projection, the
+  game's lighting table (`0x8008CED8`, 256 entries index → colour) and each material's live
+  texture page / palette (read from the loaded model's polygons).
+- **Recognition.** Per-part vertex counts plus the polygon count and a hash of the UV layout
+  (costume variants share vertex counts). The model's half-word at +4 is 0 on the disc but the
+  game sets bit 15 at run time; the first word differs per file (not a magic number).
+- **Swapping.** As for Tenchu 1, at the renderer facade: the original triangles in the range are
+  dropped, the first one draws the replacement, each vertex with its own part's matrix and the
+  game's lighting-table colour for its shade index (so the stage's lighting applies).
+- **Two fixes found here (both games):** the renderer keeps a triangle's sub-pixel position,
+  depth and perspective until the next draw consumes them, so a dropped triangle's state must be
+  cleared (it made the HUD gauge disappear: the sprite drawn after the character's nearest
+  triangle took that triangle's depth); and Tenchu 2 relinks its ordering table after drawing,
+  so the packet check compares packet bodies only (link words skipped).
+- **Pack format.** SLM3 (`gltf_to_slm.py --mdl`): one continuous mesh, every vertex in its joint's
+  space with its part, lighting index and tint; header with the original's polygon count, UV hash
+  and material table. Packs can now carry both games (`pack.json` format 2, one section per game;
+  the generators keep the other game's section).
+- **Generation.** `t2_generate.py` (launcher: game page → 3D assets → Generate): extract,
+  `t2_batch.py` (114 actor models with 8+ parts; 25 named, the rest by key; parents may follow
+  their children), packs `original`, `enhanced-auto` (Blender, whole-mesh mode for continuous
+  meshes so the joints stay closed) and `mannequin-test` (Rikimaru, Ayame). About 3 minutes.
+- **Developer switch.** `SHADOW_MODEL_DEBUG=1` records without swapping, `2` drops without
+  drawing; TCP `{"cmd":"mod_cmd","name":"shadow.models"}` lists recent ranges and odd drops.
+- Limits: KNOWN_ISSUES KI-028.
 
 ## Motion capture (interim until `.MOT` is decoded)
 `t2_motion_capture.py NAME REPLAY FROM TO` runs a recorded replay (deterministic), finds the
@@ -62,5 +92,7 @@ Limits: only motions the replay shows are captured; a full set needs the `.MOT` 
 1. Decode `.MOT` at `0x8001B4D4` / `0x8002EC0C` (Ghidra is a candidate for this routine) → every
    clip, verified against captured poses.
 2. `.CAB` unpacking (same key scheme) and better name recovery from it.
-3. Guest-invisible swap for Tenchu 2 (wrap `0x80018DB0`), like `model_replace.c`.
-4. Batch export of all actors and weapons; Generate step and packs for Tenchu 2.
+3. ~~Guest-invisible swap for Tenchu 2~~ done (above); weapons, items and stage objects
+   (single-part models drawn by the same routine) next.
+4. ~~Batch export of all actors; Generate step and packs~~ done; weapons and textures for
+   actors known only by key (from the stage bundles) next.

@@ -7,7 +7,7 @@
 
 Until the bit-packed .MOT format is decoded (docs/phase6/R6C_TENCHU2_DISCOVERY.md), animations
 are recorded where the game puts the decoded pose: the character's draw object (found by its
-loaded model: magic 0xA051xxxx with the actor's part/vertex/polygon counts, then the pointer to
+loaded model: a zero half-word (bit 15 aside) then the actor's part/vertex/polygon counts, then the pointer to
 it) holds one coordinate record per part (0x58 bytes from +0x5C): rotation angles at +0x50
 (Y*X*Z, 4096 per turn, checked exactly against the matrices the game builds), translation at
 +0x18. The replay is deterministic, so the same route always yields the same motion. Writes
@@ -41,7 +41,8 @@ def find_drawobj(d, nparts, nverts, npolys):
     ram = rd(d, 0x80000000, 0x200000)
     mdl = None
     for k in range(0, len(ram) - 16, 4):
-        if ram[k + 2:k + 4] == b"\x51\xa0" and struct.unpack_from("<HHH", ram, k + 6) == (nparts, nverts, npolys):
+        # +4: 0 on the disc, the game sets bit 15 at run time
+        if ram[k + 4] == 0 and ram[k + 5] & 0x7F == 0 and struct.unpack_from("<HHH", ram, k + 6) == (nparts, nverts, npolys):
             mdl = 0x80000000 + k
             break
     if mdl is None:

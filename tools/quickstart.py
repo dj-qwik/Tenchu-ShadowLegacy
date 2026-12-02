@@ -253,24 +253,26 @@ def start(game: str, point: str, port: int = 4460, env: dict | None = None, hidd
     shutil.rmtree(run, ignore_errors=True)
     shutil.copytree(src, run, ignore=shutil.ignore_patterns("runtime.log", "*.png"))
     p, d = _launch(game, run, port, env, hidden, config)
-    # The state replaces everything; load as soon as the runtime accepts requests.
-    deadline = time.time() + 60
-    while True:
-        r = d.call({"cmd": "savestate", "op": "load", "slot": SLOT})
-        if r.get("ok"):
-            break
-        if time.time() > deadline:
-            p.kill()
-            raise SystemExit(f"load refused: {r}")
-        time.sleep(0.5)
-    for _ in range(80):
-        st = d.call({"cmd": "savestate_status"})
-        if st.get("last_op") == "load" and not st.get("pending"):
-            break
-        time.sleep(0.25)
-    if not st.get("last_ok"):
-        p.kill()
-        raise SystemExit(f"load failed: {st}")
+    try:
+        # The state replaces everything; load as soon as the runtime accepts requests.
+        deadline = time.time() + 60
+        while True:
+            r = d.call({"cmd": "savestate", "op": "load", "slot": SLOT})
+            if r.get("ok"):
+                break
+            if time.time() > deadline:
+                raise SystemExit(f"load refused: {r}")
+            time.sleep(0.5)
+        for _ in range(80):
+            st = d.call({"cmd": "savestate_status"})
+            if st.get("last_op") == "load" and not st.get("pending"):
+                break
+            time.sleep(0.25)
+        if not st.get("last_ok"):
+            raise SystemExit(f"load failed: {st}")
+    except BaseException:
+        p.kill()            # never leave a half-started game behind (it locks the exe for rebuilds)
+        raise
     return p, d
 
 

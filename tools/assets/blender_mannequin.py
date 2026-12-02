@@ -4,9 +4,10 @@
 no game mesh or texture is used, only the joint positions of a rig (e.g. an extracted
 character's armature), so the replacement path can be tested with an asset of our own.
 
-  blender -b --factory-startup -P tools/assets/blender_mannequin.py -- <rig.glb> <out.glb>
+  blender -b --factory-startup -P tools/assets/blender_mannequin.py -- <rig.glb> <out.glb> [skin bones]
 
-For every bone: a smooth capsule from its joint towards its child joint (or a short stub for
+skin bones: comma list coloured as skin (default part13,part14: Tenchu 1's hands; Tenchu 2's are
+part05,part11). For every bone: a smooth capsule from its joint towards its child joint (or a short stub for
 end bones), a sphere for the head (bone part02), coloured per body region, weighted 100% to the
 bone. Exported as a skinned GLB (joints keep their part names).
 """
@@ -20,6 +21,7 @@ from mathutils import Matrix, Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 src, out = argv[0], argv[1]
+SKIN = tuple((argv[2] if len(argv) > 2 else "part13,part14").split(","))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
@@ -32,7 +34,7 @@ COLOURS = {"part00": (0.10, 0.11, 0.16), "part01": (0.12, 0.13, 0.20), "part02":
 
 
 def colour(name):
-    return COLOURS.get(name, (0.16, 0.17, 0.24) if name not in ("part13", "part14") else (0.75, 0.62, 0.52))
+    return COLOURS.get(name, (0.16, 0.17, 0.24) if name not in SKIN else (0.75, 0.62, 0.52))
 
 
 def mat(name, rgb):
