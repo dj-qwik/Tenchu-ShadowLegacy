@@ -20,6 +20,13 @@ function(shadow_legacy_apply_patches)
     target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/gpu_preference.c")
     message(STATUS "shadow-legacy: + gpu_preference.c (prefer discrete GPU on hybrid laptops)")
   endif()
+  # Clean quit (clean_exit.c, KI-032): stop the render thread before exit() runs the atexit
+  # handlers and static destructors (it drew the menu overlay with a destroyed mutex).
+  if(WIN32 AND NOT SHADOW_LEGACY_NO_CLEAN_EXIT)
+    target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/clean_exit.c")
+    target_link_options(psx-runtime PRIVATE "-Wl,--wrap=exit")
+    message(STATUS "shadow-legacy: + clean_exit.c (--wrap=exit: render thread stopped before exit)")
+  endif()
   # Display-mode hook only on a real change (display_mode_dedupe.c): Tenchu rewrites GP1(08h)
   # every frame, which made each frame a render-thread sync and starved Smooth motion.
   if(NOT SHADOW_LEGACY_NO_DISPLAY_MODE_DEDUPE)

@@ -2,6 +2,19 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.6-dev] — 2026-12-02 — Quit crash fixed (KI-032)
+### Fixed
+- Quitting with the render thread on (Smooth motion and Remastered setups) could end with a
+  crash code instead of 0: `exit()` destroyed static objects while the render thread still drew
+  the in-game menu overlay. `patches/common/clean_exit.c` wraps `exit()` and stops the render
+  thread first (the framework's own stop). With exit work held 3 s to widen the window: 7 of 8
+  quits crashed before; after, none crashed (19 of 21 exit 0 at once, 2 hit
+  KI-033 below); earlier builds of the fix: 138 of 146 exit 0, the other 8 KI-033, no crash. The HD replay captures that crashed 5 of 8 times
+  now exit 0. Memory cards were never at risk (written through per sector).
+### Known
+- KI-033 (new): about 1 exit in 25 stalls for minutes in kernel-side process teardown, with
+  or without the fix (pre-existing; seen in automated hidden-window runs).
+
 ## [0.8.5-dev] — 2026-12-02 — R6d: Tenchu 1 in the host scene layer
 ### Added
 - Character lighting works in Tenchu 1: the game draws each character part by part, and the

@@ -103,8 +103,9 @@ flavour recompiles everything (~14-18 min). Arming is runtime config (`shadow_co
 `hud_anchor.c` (16:9 HUD corners; `SHADOW_LEGACY_NO_HUD_ANCHOR`), `display_mode_dedupe.c`
 linked with `--wrap=gr_display_mode_changed` (`SHADOW_LEGACY_NO_DISPLAY_MODE_DEDUPE`), and a
 build-tree patched copy of the framework's `gpu_gl_renderer.c` (`fg_buffer_patch.cmake`;
-`SHADOW_LEGACY_NO_FG_PATCH`), and `draw_distance.c` with its mod package
-(`SHADOW_LEGACY_NO_DRAW_DISTANCE`). Per-title config fragments (`patches/<game>/widescreen.toml`,
+`SHADOW_LEGACY_NO_FG_PATCH`), `draw_distance.c` with its mod package
+(`SHADOW_LEGACY_NO_DRAW_DISTANCE`), and `clean_exit.c` linked with `--wrap=exit` (render thread stopped
+before exit, KI-032; `SHADOW_LEGACY_NO_CLEAN_EXIT`). Per-title config fragments (`patches/<game>/widescreen.toml`,
 `draw_distance.toml`) are compiled into the AOT shard: after editing one, re-run
 `aot_static.sh <game> static` and rebuild. The submodules are never modified. If a framework bump changes the
 patched text, configuration stops with a message naming the file to re-check.
