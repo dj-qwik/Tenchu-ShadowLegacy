@@ -22,8 +22,9 @@ code). A stage is streamed in 16 m cells:
   MDLs; the stage folder may also hold the developers' enum of their names).
 - Sky: MAPBG1.MDL (a dome, turning slowly) and MAPBGW.MDL (far scenery, tiny in the file) are
   drawn around the camera with no far clip; exported scaled to enclose the stage.
-Not covered yet: MAP.MCD (collision), mission variants (MAP_E*.OSD / MAPOBJ*E.ARC, MAP2.OSD),
-OSD's third record list, stage objects from the bundles.
+- Mission variants (--variant e / e2 / 2, --evening; --all-variants): other object sets and the
+  evening backdrop, picked by mission number and an in-mission flag (VARIANTS, VARIANT_RULES).
+Collision is t2_collision.py. Not covered yet: the OSD's third record list (trigger zones).
 
 Output stays under local/assets/tenchu2/stages/ (game-derived, never committed).
 """
@@ -47,6 +48,21 @@ STAGE = ROOT / "local" / "assets" / "tenchu2" / "vol" / "GAME" / "STAGE"
 OUT = ROOT / "local" / "assets" / "tenchu2" / "stages"
 CELL = 16000
 TEX_FILES = ("MAPTEX.ARC", "MAP.TIM", "MAPOBJ.ARC", "MAPOBJ2.ARC", "MAPBG.ARC")
+# Object sets the game picks per mission (0x8004C204 for the .OSD, 0x8004C438 for the .ARC; the
+# two always pair up). See VARIANT_RULES for when each is used.
+VARIANTS = {"": ("MAP.OSD", "MAPOBJ.ARC"), "e": ("MAP_E.OSD", "MAPOBJE.ARC"),
+            "e2": ("MAP_E2.OSD", "MAPOBJE2.ARC"), "2": ("MAP2.OSD", "MAPOBJ2.ARC")}
+VARIANT_RULES = {
+    "e": "flag 0x8008CFAA set: stages 2, 4, 8, 11, 13, 15, 17, 18, stage 0 (other missions) and stage 5 "
+         "(mission 120); flag clear: stage 23 missions 243, 245",
+    "e2": "flag 0x8008CFAA set: stage 0 missions 17, 117; flag clear: stage 8 mission 128",
+    "2": "flag clear: stage 23 missions 92, 94, 96; stage 8 missions 28, 30; any stage missions 47, 58, "
+         "64, 72, 74, 79, 144",
+    "": "everything else",
+}
+# The "evening" backdrop (mapBGe.arc, mapBG1e.mdl, mapfog2.tim; 0x8004729C, 0x800480F0,
+# 0x80048260) for missions 16, 17, 26, 117, 186.
+EVENING_MISSIONS = (16, 17, 26, 117, 186)
 
 
 def stage_files(stage: Path) -> dict:
@@ -59,6 +75,13 @@ def stage_files(stage: Path) -> dict:
         name = p.name
         if p.suffix.lower() == ".bin" and len(p.stem) == 8:
             name = want.get(int(p.stem, 16), name)
+        elif "MAPOBJE2.ARC" in name.upper() and name.upper() != "MAPOBJE2.ARC":
+            # its key collides with a sound bank name in the extractor's list; it is the ARC of
+            # models when its first entry is an MDL
+            d = p.read_bytes()
+            first = 4 + struct.unpack_from("<I", d, 4)[0] if len(d) > 8 else 0
+            if 0 < first < len(d) - 16 and struct.unpack_from("<H", d, first + 4)[0] & 0x7FFF == 0:
+                name = "MAPOBJE2.ARC"
         out[name.upper()] = p
     return out
 
@@ -77,9 +100,10 @@ def cell_centre(msd: dict, index: int):
     return ((x0 + 16 * ix) * 1000 + CELL // 2, (y0 - 16 * iy) * 1000 - CELL // 2, (z0 + 16 * iz) * 1000 + CELL // 2)
 
 
-def load_vram(files: dict) -> tuple[bytearray, int]:
+def load_vram(files: dict, evening: bool = False) -> tuple[bytearray, int]:
     vram, n = bytearray(1024 * 512 * 2), 0
-    for name in TEX_FILES:
+    tex = [("MAPBGE.ARC" if (evening and t == "MAPBG.ARC") else t) for t in TEX_FILES]
+    for name in tex:
         p = files.get(name)
         if not p:
             continue
@@ -250,20 +274,30 @@ def placed(pos, rot):
     return f
 
 
-def export(stage_name: str, out: Path, sky: bool = True, objects: bool = True) -> dict:
+def available_variants(files: dict) -> list:
+    return [v for v, (o, a) in VARIANTS.items() if o in files and a in files]
+
+
+def export(stage_name: str, out: Path, sky: bool = True, objects: bool = True, variant: str = "",
+           evening: bool = False) -> dict:
+    """variant: "" (MAP.OSD), "e", "e2" or "2" (see VARIANTS); evening: the evening backdrop."""
     stage = STAGE / stage_name.upper()
     msd, files, ps, missing = pieces(stage)
-    vram, ntim = load_vram(files)
+    if evening and "MAPBGE.ARC" not in files:
+        raise ValueError(f"{stage_name} has no evening backdrop")
+    vram, ntim = load_vram(files, evening)
     b = Builder(bytes(vram))
-    info = {"stage": stage_name.upper(), "out": str(out), "origin": msd["origin"], "dims": msd["dims"],
-            "pieces": len(ps), "missing_pieces": missing}
+    info = {"stage": stage_name.upper(), "variant": variant, "evening": evening, "out": str(out),
+            "origin": msd["origin"], "dims": msd["dims"], "pieces": len(ps), "missing_pieces": missing}
     nodes, tris = [], {}
     groups = {}
     tris["stage"] = sum(b.add(groups, d, lambda x, y, z, c=c: (x + c[0], y + c[1], z + c[2])) for _i, c, d in ps)
     nodes.append(b.mesh_node(stage_name.lower(), groups))
-    if objects and "MAP.OSD" in files and "MAPOBJ.ARC" in files:
-        osd = read_osd(files["MAP.OSD"].read_bytes())
-        mdls = arc_entries(files["MAPOBJ.ARC"].read_bytes())
+    osd_name, arc_name = VARIANTS[variant]
+    if objects and osd_name in files and arc_name in files:
+        osd = read_osd(files[osd_name].read_bytes())
+        mdls = arc_entries(files[arc_name].read_bytes())
+        info["object_files"] = [osd_name, arc_name]
         names = object_names(files)
         used, skipped = {}, 0
         for kind in ("placed", "interactive"):
@@ -287,7 +321,7 @@ def export(stage_name: str, out: Path, sky: bool = True, objects: bool = True) -
         x0, y0, z0 = msd["origin"]
         centre = ((x0 + 8 * nx) * 1000, (y0 - 8 * ny) * 1000, (z0 + 8 * nz) * 1000)
         radius = 8000 * max(nx, nz) * 1.5
-        for name in ("MAPBG1.MDL", "MAPBGW.MDL", "MAPBG.MDL"):
+        for name in ("MAPBG1E.MDL" if evening else "MAPBG1.MDL", "MAPBGW.MDL", "MAPBG.MDL"):
             if name not in files:
                 continue
             d = files[name].read_bytes()
@@ -313,6 +347,10 @@ def main() -> int:
     p = sub.add_parser("export"); p.add_argument("stage", nargs="?"); p.add_argument("--out", type=Path)
     p.add_argument("--all", action="store_true")
     p.add_argument("--no-sky", action="store_true"); p.add_argument("--no-objects", action="store_true")
+    p.add_argument("--variant", default="", choices=list(VARIANTS), help="mission object set (default MAP.OSD)")
+    p.add_argument("--evening", action="store_true", help="evening backdrop (stages that have one)")
+    p.add_argument("--all-variants", action="store_true",
+                   help="with --all or a stage: also every object set and backdrop the stage has")
     a = ap.parse_args()
     names = sorted((d.name for d in STAGE.iterdir() if d.is_dir() and d.name.startswith("MAP")),
                    key=lambda s: int(s[3:]))
@@ -330,11 +368,18 @@ def main() -> int:
     for n in todo:
         if "MAP.MSD" not in stage_files(STAGE / n):
             print(json.dumps({"stage": n, "skipped": "no MAP.MSD"})); continue
-        out = a.out if (a.out and not a.all) else OUT / f"{n.lower()}.glb"
-        try:
-            print(json.dumps(export(n, out, sky=not a.no_sky, objects=not a.no_objects)))
-        except Exception as e:  # noqa: BLE001  (report and go on with the other stages)
-            print(json.dumps({"stage": n, "error": repr(e)})); rc = 1
+        files = stage_files(STAGE / n)
+        jobs = [(a.variant, a.evening)]
+        if a.all_variants:
+            jobs = [(v, False) for v in available_variants(files)] + ([("", True)] if "MAPBGE.ARC" in files else [])
+        for variant, evening in jobs:
+            suffix = (f"_{variant}" if variant else "") + ("_evening" if evening else "")
+            out = a.out if (a.out and not a.all and len(jobs) == 1) else OUT / f"{n.lower()}{suffix}.glb"
+            try:
+                print(json.dumps(export(n, out, sky=not a.no_sky, objects=not a.no_objects,
+                                        variant=variant, evening=evening)))
+            except Exception as e:  # noqa: BLE001  (report and go on with the other stages)
+                print(json.dumps({"stage": n, "variant": variant, "error": repr(e)})); rc = 1
     return rc
 
 

@@ -19,7 +19,9 @@ tools (no community material exists for Tenchu 2; nothing copied). Outputs stay 
 | Stage objects `.OSD` + `MAPOBJ.ARC` | **Decoded**: 2,118 placed and 1,410 interactive objects over 23 stages (1 placement names a model its stage does not have, skipped as in the data). Training Course: all 101 + 59 records equal the game's own runtime tables (position, model, angle, type) | `tools/assets/t2_stage.py` (`read_osd`) |
 | Sky `MAPBG1.MDL`, `MAPBGW.MDL`, `MAPBG.MDL` | **Exported** (18 stages): dome and far scenery, drawn around the camera in game; exported centred on the stage and scaled to enclose it. Base sky colours (the game re-tints one palette at run time; the dome's top cap is transparent in game too) | `local/assets/tenchu2/stages/map0_up.png` |
 | Stage collision `MAP.MCD` | **Decoded**: a grid of 16 m cells holding floor boxes (flat or sloped, 4x4 masks); 62,784 boxes over 23 stages, exported as coloured surfaces. The game's floor query is reproduced: 39 of 45 recorded player positions stand exactly on it (the other 6, mid-step, 10-40 units above); on 1,787 sampled Training Course points 82 % of collision floors lie within 10 units of a visible floor, 87 % within 100 | `tools/assets/t2_collision.py`; `local/assets/tenchu2/collision/map0c_oblique.png` |
-| Layouts `.LAY`, `MAP2.MCD` / `MAP3.MCD` | Located (`SEQ<nnn>.LAY`; extra collision for 3 stages' mission variants); not decoded yet | — |
+| Mission variants | **Mapped and exported**: the rules that pick each object set (`MAP_E.OSD` / `MAP_E2.OSD` / `MAP2.OSD` with `MAPOBJE` / `MAPOBJE2` / `MAPOBJ2.ARC`), the evening backdrop and the extra collision (`MAP2.MCD`, `MAP3.MCD`) read from GAME.EXE; 24 extra stage exports and 3 extra collision files. In game: with the flag forced on the Training Course the game loads exactly `MAP_E.OSD` (106/106), as the rule says | `t2_stage.py --variant / --evening / --all-variants`, `t2_collision.py --file / --all-variants` |
+| Mission bundles `MG<n>.CAB` / `ME<n>.CAB` | **Read**: copies of the stage pieces around a mission's start (846 pieces in 33 bundles, all identical to the stage's own files), a loading cache rather than new content; `<n>` is the mission number, which gives 33 missions' stages | — |
+| Layouts `.LAY` | Located (`SEQ<nnn>.LAY`); not decoded yet | — |
 | Runtime character draw path | **Located**: polygons drawn by `0x80018DB0(mdl)` (called from `0x8001851C`), whose hot loop is copied into low RAM at run time (the trace's `func` reads 0xF40; use the exact `pc`); per part `0x80072EB0` (local-screen matrix, like GsGetLs), `0x80071580` (set GTE matrix), `0x800185CC` (vertex transform). Packets land at `0x80096AEC..0x800AF8C0` (Training Course) | `local/reports/r6c/` |
 | In-game character swap | **Working** (Remastered → Character models, opt-in): guest-invisible like Tenchu 1's; packs `original` / `enhanced-auto` / `mannequin-test` generated for 114 characters; replays stay in sync with a pack loaded | `patches/common/model_replace.c`, `tools/assets/t2_generate.py`; `local/reports/r6c/swap/` |
 | Actor pose in RAM | **Mapped**: draw object +0 → loaded MDL; per-part coordinate records (0x58 bytes) from +0x5C: matrix +4, translation +0x18, parent +0x48, rotation angles +0x50 (s16 x, y, z; Y·X·Z order, 4096 per turn — checked exactly against the matrices the game builds) | Training Course: Rikimaru's MDL `0x8018F93C`, draw object `0x8013F178` |
@@ -122,6 +124,26 @@ pixels first, CLUT last (`t1_formats.tim_blit(..., clut_last=True)`), as the gam
 - Query: the first box at or below the point in its cell; a flat box (flags 0) whose
   sub-square is clear ends the search. Walls are not boxes: they follow from height steps.
 
+**Mission variants** (code: GAME.EXE `0x8004C204` picks the `.OSD`, `0x8004C438` the `mapOBJ*.arc`,
+`0x8002CF24` the `.MCD`, `0x8004729C` / `0x800480F0` / `0x80048260` the backdrop). Inputs: the
+stage number, the mission number (`0x8008CDF8`) and a flag (`0x8008CFAA`) that the game sets
+in play: a collision box of kind `0x400` points at a record of the OSD's third list, and
+when that record is type 19 the flag goes on (`0x800511D0`); the stage then reloads with the
+flagged set. Object list and archive always pair (`MAP_E.OSD` + `MAPOBJE.ARC`, ...):
+- `_E`: flag set on stages 2, 4, 8, 11, 13, 15, 17, 18, on stage 0 (other missions) and on
+  stage 5 for mission 120; flag clear on stage 23 for missions 243, 245.
+- `_E2`: flag set on stage 0 for missions 17, 117; flag clear on stage 8 for mission 128.
+- `2`: flag clear on stage 23 for missions 92, 94, 96, on stage 8 for missions 28, 30, and for
+  missions 47, 58, 64, 72, 74, 79, 144 (stages that have a `MAP2.OSD`).
+- Evening backdrop (`mapBGe.arc`, `mapBG1e.mdl`, `mapfog2.tim`): missions 16, 17, 26, 117, 186
+  (MAP0 and MAP15 have one).
+- Collision: missions 179 and 216 load `MAP2.MCD`, mission 245 `MAP3.MCD` (MAP13, MAP23). These
+  cover 100 m areas whose floors mostly do not match the stage's visible geometry (MAP23
+  `MAP2.MCD`: 204 of 340 sampled floors have no stage triangle above or below); which
+  geometry goes with them is not known yet.
+- In the extractor's name list `MAPOBJE2.ARC`'s key collides with a sound bank name; the
+  stage tool recognises it by content.
+
 ## What this means for the roadmap
 - Asset extraction for Tenchu 2 is feasible on the same footing as Tenchu 1 (container, models,
   textures done; motions, bundles and stages next).
@@ -183,10 +205,9 @@ clip frame). Use a debug port other than 5141 (taken by a vendor service on the 
 ## Next steps (R6c continued)
 1. ~~Decode `.MOT`~~ done (above): every clip and the blend-in, verified against captured
    poses. Left: clip names (which id is walk, slash, ...); ids are kept.
-2. ~~`.CAB` reading~~ done (`t2_motion.cab_entries`); stage geometry, objects, sky and
-   collision done (above). Next: mission variants (`MAP_E*.OSD`, `MAP2.OSD`, `MAPOBJ*E.ARC`,
-   `MAP2/3.MCD`), the OSD's third list, the surface kinds, layouts (`.LAY`), the other
-   bundle contents.
+2. ~~`.CAB` reading~~ done (`t2_motion.cab_entries`); stage geometry, objects, sky,
+   collision and mission variants done (above). Left: the OSD's third list (trigger zones),
+   the surface kinds, the geometry that goes with `MAP2/3.MCD`, layouts (`.LAY`).
 3. ~~Guest-invisible swap for Tenchu 2~~ done (above), ~~weapons and items~~ done; stage
    objects (single-part models in the MAP folders, drawn by the same routine) next.
 4. ~~Batch export of actors, weapons, items; Generate step and packs~~ done; textures for

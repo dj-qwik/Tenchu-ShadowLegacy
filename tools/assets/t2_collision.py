@@ -5,7 +5,8 @@
 
   python tools/assets/t2_collision.py info   MAP0
   python tools/assets/t2_collision.py height MAP0 X Y Z     # the game's floor query
-  python tools/assets/t2_collision.py export MAP0 [--out file.glb]  |  export --all
+  python tools/assets/t2_collision.py export MAP0 [--out file.glb] [--file MAP2.MCD]
+  python tools/assets/t2_collision.py export --all [--all-variants]
 
 Format (worked out 2026-12-02 from GAME.EXE, see docs/phase6/R6C_TENCHU2_DISCOVERY.md; our own
 code). Units are 1/10 of world units. Loader 0x8002CF6C, floor query 0x8002CFDC.
@@ -38,6 +39,8 @@ ROOT = Path(__file__).resolve().parents[2]
 STAGE = ROOT / "local" / "assets" / "tenchu2" / "vol" / "GAME" / "STAGE"
 OUT = ROOT / "local" / "assets" / "tenchu2" / "collision"
 NONE = None
+# Mission variants (0x8002CF24): missions 179 and 216 load MAP2.MCD, 245 loads MAP3.MCD.
+VARIANT_FILES = ("MAP2.MCD", "MAP3.MCD")
 
 
 def tdiv(a: int, b: int) -> int:
@@ -114,8 +117,8 @@ def floor(m: dict, X: int, Y: int, Z: int):
     return NONE
 
 
-def export(stage: str, out: Path) -> dict:
-    m = read_mcd((STAGE / stage / "MAP.MCD").read_bytes())
+def export(stage: str, out: Path, name: str = "MAP.MCD") -> dict:
+    m = read_mcd((STAGE / stage / name).read_bytes())
     g = Glb()
     groups = {}
     nbox = 0
@@ -160,7 +163,7 @@ def export(stage: str, out: Path) -> dict:
     del g.j["samplers"]
     out.parent.mkdir(parents=True, exist_ok=True)
     g.write(out)
-    return {"stage": stage, "out": str(out), "origin": m["origin"], "dims": m["dims"], "cell": m["cell"],
+    return {"stage": stage, "file": name, "out": str(out), "origin": m["origin"], "dims": m["dims"], "cell": m["cell"],
             "boxes": nbox, "quads": {k: len(v) // 18 for k, v in groups.items()}}
 
 
@@ -171,6 +174,8 @@ def main() -> int:
     p = sub.add_parser("height"); p.add_argument("stage"); p.add_argument("xyz", nargs=3, type=int)
     p = sub.add_parser("export"); p.add_argument("stage", nargs="?"); p.add_argument("--out", type=Path)
     p.add_argument("--all", action="store_true")
+    p.add_argument("--file", default="MAP.MCD", help="MAP.MCD (default), MAP2.MCD or MAP3.MCD (mission variants)")
+    p.add_argument("--all-variants", action="store_true", help="also MAP2.MCD / MAP3.MCD where present")
     a = ap.parse_args()
     if a.cmd == "info":
         m = read_mcd((STAGE / a.stage.upper() / "MAP.MCD").read_bytes())
@@ -188,8 +193,13 @@ def main() -> int:
     names = sorted((d.name for d in STAGE.iterdir() if (d / "MAP.MCD").is_file() and (d / "MAP.MCD").stat().st_size > 16),
                    key=lambda s: int(s[3:]))
     for n in (names if a.all else [a.stage.upper()]):
-        out = a.out if (a.out and not a.all) else OUT / f"{n.lower()}_collision.glb"
-        print(json.dumps(export(n, out)))
+        files = [a.file] + ([f for f in VARIANT_FILES if (STAGE / n / f).is_file()] if a.all_variants else [])
+        for fn in dict.fromkeys(files):
+            if not (STAGE / n / fn).is_file():
+                continue
+            suffix = "" if fn == "MAP.MCD" else "_" + fn.split(".")[0].lower()
+            out = a.out if (a.out and not a.all and len(files) == 1) else OUT / f"{n.lower()}{suffix}_collision.glb"
+            print(json.dumps(export(n, out, fn)))
     return 0
 
 

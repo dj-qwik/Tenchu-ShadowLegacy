@@ -2,6 +2,17 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.13-dev] — 2026-12-02 — Tenchu 2 mission variants
+### Added
+- `t2_stage.py --variant e|e2|2`, `--evening`, `--all-variants`: the alternate object sets and
+  the evening backdrop some missions use, with the game's selection rules (mission number and an
+  in-mission flag) recorded in the tool and in docs/phase6/R6C_TENCHU2_DISCOVERY.md. 24 extra
+  stage exports.
+- `t2_collision.py --file MAP2.MCD|MAP3.MCD`, `--all-variants`: the extra collision of 3 missions.
+### Found
+- The per-mission bundles `MG<n>.CAB` / `ME<n>.CAB` are loading caches (846 stage pieces, all
+  identical to the stage files).
+
 ## [0.7.12-dev] — 2026-12-02 — Tenchu 2 stage collision
 ### Added
 - `tools/assets/t2_collision.py`: Tenchu 2's stage collision (`MAP.MCD`: 16 m cells of flat and
