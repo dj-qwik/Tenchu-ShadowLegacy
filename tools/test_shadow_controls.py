@@ -401,6 +401,15 @@ class Controls(unittest.TestCase):
             shadow.PACKS = old
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_dithering(self):
+        base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin")
+        _, env, _ = shadow.launch_args(dict(base, graphics_mode="enhanced"), "tenchu1")
+        self.assertEqual(env["PSX_DITHERING"], "0")                         # default off (grid lines)
+        _, env, _ = shadow.launch_args(dict(base, graphics_mode="remastered", dithering="fine"), "tenchu2")
+        self.assertEqual(env["PSX_DITHERING"], "2")
+        _, env, _ = shadow.launch_args(dict(base, graphics_mode="classic", dithering="off"), "tenchu1")
+        self.assertEqual(env["PSX_DITHERING"], "1")                         # Classic keeps the PS1 grid
+
     def test_display_sync(self):
         base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin", graphics_mode="remastered")
         _, env, _ = shadow.launch_args(dict(base), "tenchu1")

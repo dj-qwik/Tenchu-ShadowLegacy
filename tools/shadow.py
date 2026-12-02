@@ -60,6 +60,10 @@ GAMES = {
         "dispatch": "SLUS_009.39_dispatch.c",
     },
 }
+# Framework [video] dithering (PSX_DITHERING): 0 off, 1 the PS1's 4x4 grid in native pixels,
+# 2 the same pattern in internal-resolution pixels (fine).
+DITHERING = {"off": "0", "fine": "2", "original": "1"}
+
 GRAPHICS_MODES = {
     # mode -> internal resolution passed to the runtime (PSX_INTERNAL_RESOLUTION)
     "classic": "native",        # original resolution, the fidelity baseline
@@ -426,6 +430,7 @@ DEFAULT_CONFIG = {
     "internal_resolution": "2x",
     "antialiasing": "fxaa",          # Enhanced only: off | fxaa | fxaa_hq
     "texture_filtering": "bilinear", # Enhanced only: nearest | bilinear
+    "dithering": "off",              # Enhanced only: off | fine | original (Classic: original)
     "texture_lod": "off",            # Enhanced only: off | mipmap | 4x | 8x | 16x (mip emulation + anisotropic taps)
     "aspect_ratio": "4:3",           # Enhanced only: 4:3 | 16:9 | 21:9 (native-wide, per-title fragments)
     "pgxp": "off",                   # Enhanced only: off | on (sub-pixel geometry, perspective textures)
@@ -902,11 +907,14 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
         env["PSX_GAME_MODE"] = "1"
     else:
         env.pop("PSX_GAME_MODE", None)
-    if mode == "classic":   # original presentation: no post AA, point-sampled textures
-        env["PSX_AA_MODE"], env["PSX_TEXTURE_FILTER"] = "off", "0"
+    if mode == "classic":   # original presentation: no post AA, point-sampled textures, PS1 dither
+        env["PSX_AA_MODE"], env["PSX_TEXTURE_FILTER"], env["PSX_DITHERING"] = "off", "0", DITHERING["original"]
     else:
         env["PSX_AA_MODE"] = cfg.get("antialiasing", "fxaa")
         env["PSX_TEXTURE_FILTER"] = "1" if cfg.get("texture_filtering", "bilinear") == "bilinear" else "0"
+        # The PS1's 4x4 dither on shaded polygons, enlarged by the internal resolution and then
+        # sharpened, showed as a grid of lines on characters and the HUD (user report 2026-12-02).
+        env["PSX_DITHERING"] = DITHERING.get(cfg.get("dithering", "off"), "0")
     # Distant-texture detail (framework [video] texture_lod / anisotropic_filtering; GL renderer,
     # presentation only): "mipmap" averages a texel box the size of the screen footprint,
     # "Nx" adds up to N taps along the footprint's long axis. Classic and "off" keep the faithful path.
@@ -953,7 +961,8 @@ def cmd_launch(a) -> int:
     log = STATE / f"last_run_{a.game}.log"
     emit(f"Launching {GAMES[a.game]['title']} (profile {cfg['profile']}, {cfg['graphics_mode']}, "
          f"internal resolution {env['PSX_INTERNAL_RESOLUTION']}, AA {env['PSX_AA_MODE']}, "
-         f"texture filter {env['PSX_TEXTURE_FILTER']}, texture LOD {env['PSX_TEXTURE_LOD']}"
+         f"texture filter {env['PSX_TEXTURE_FILTER']}, texture LOD {env['PSX_TEXTURE_LOD']}, "
+         f"dithering {env['PSX_DITHERING']}"
          f"/aniso {env['PSX_ANISO']}, aspect {env['SHADOW_ASPECT']}, "
          f"PGXP {env['SHADOW_PGXP']}, smooth motion {env['SHADOW_SMOOTH_MOTION']}, "
          f"draw distance {'far' if env['SHADOW_DRAW_DISTANCE'] == '1' else 'original'}"
@@ -1055,6 +1064,7 @@ def cmd_config(a) -> int:
         return 0
     allowed = {"graphics_mode": set(GRAPHICS_MODES), "internal_resolution": None,
                "antialiasing": {"off", "fxaa", "fxaa_hq"}, "texture_filtering": {"nearest", "bilinear"},
+               "dithering": set(DITHERING),
                "aspect_ratio": set(ASPECTS), "pgxp": {"off", "on"},
                "smooth_motion": {"off", "on"}, "draw_distance": {"off", "on"},
                "fullscreen": {"off", "on"}, "right_stick_look": set(RIGHT_STICK), "analog_move": {"off", "on"},

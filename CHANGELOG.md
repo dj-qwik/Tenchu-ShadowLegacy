@@ -2,6 +2,12 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.7-dev] — 2026-12-02 — Dithering option
+### Added
+- Settings -> Video -> Dithering: Off (default for Enhanced / Remastered), Fine, Original. The PS1's
+  4x4 dither on shaded polygons, enlarged by the internal resolution and sharpened, showed as a
+  grid of lines on characters and the HUD (user report). Classic keeps the original pattern.
+
 ## [0.7.6-dev] — 2026-12-02 — Play-test fixes 2: HD texture text in both games, full-detail models
 ### Fixed
 - HD textures (both games): semi-transparent pixels kept (alpha level 143 was snapped to opaque:

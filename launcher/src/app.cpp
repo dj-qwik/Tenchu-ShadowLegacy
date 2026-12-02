@@ -726,6 +726,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
             }
             choice("Anti-aliasing", "antialiasing", "fxaa", {{"off", "Off"}, {"fxaa", "FXAA"}, {"fxaa_hq", "FXAA (high quality)"}});
             choice("Texture filtering", "texture_filtering", "bilinear", {{"nearest", "Nearest (original)"}, {"bilinear", "Bilinear (smooth)"}});
+            choice("Dithering", "dithering", "off", {{"off", "Off (smooth)"}, {"fine", "Fine"}, {"original", "Original (PS1 grid)"}});
             choice("Distant textures", "texture_lod", "off", {{"off", "Original"}, {"mipmap", "Mipmaps"}, {"4x", "Mipmaps + 4x anisotropic"}, {"8x", "Mipmaps + 8x anisotropic"}, {"16x", "Mipmaps + 16x anisotropic"}});
             heading("Motion and geometry");
             choice("Anti-wobble (PGXP)", "pgxp", "off", {{"off", "Off (original)"}, {"on", "On (experimental)"}});
@@ -736,6 +737,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
             ImGui::TextDisabled("Widescreen widens the 3D view during missions; menus and movies stay 4:3.");
             ImGui::TextDisabled("2x is recommended on laptop GPUs: above it, menus can drop below full speed and audio may crackle.");
             ImGui::TextDisabled("Distant textures: mipmaps stop far floors and walls shimmering; anisotropic keeps them sharp at an angle.");
+            ImGui::TextDisabled("Dithering: the PS1's dot pattern on shaded surfaces; enlarged, it shows as lines. Classic keeps it.");
             ImGui::TextDisabled("Anti-wobble stops 3D polygons jittering and textures warping; it needs 2x or higher.");
             ImGui::TextDisabled("Smooth motion draws in-between frames up to your screen's refresh rate; game speed is unchanged.");
             ImGui::TextDisabled("Variable refresh is only for G-Sync/FreeSync displays; on others it can tear.");
