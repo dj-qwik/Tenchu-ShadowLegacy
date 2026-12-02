@@ -78,8 +78,8 @@ water no-go for now, weather go, lighting go in screen space) · R6 follow-ups.
 the original gameplay keeps running, using a hybrid of static recompilation and selective
 decompilation of the *drawing* code, with all assets generated locally from the player's discs.
 Feasibility report and the expanded milestone list R6b–R6k (for review before implementation):
-[docs/phase6/ASSET_PIPELINE_FEASIBILITY.md](docs/phase6/ASSET_PIPELINE_FEASIBILITY.md). Phase 7
-waits for that review. Checkpoint before this work: tag `checkpoint-2026-12-01-phase6-r6a`.
+[docs/phase6/ASSET_PIPELINE_FEASIBILITY.md](docs/phase6/ASSET_PIPELINE_FEASIBILITY.md). R6b done 2026-12-01 ([R6B_ASSET_PIPELINE.md](docs/phase6/R6B_ASSET_PIPELINE.md)); next R6c (Tenchu 2
+discovery). Phase 7 waits for the roadmap review. Checkpoint before this work: tag `checkpoint-2026-12-01-phase6-r6a`.
 Acceptance: every feature opt-in and presentation-only (replays bit-identical), perf budget met,
 no retail-derived assets in git, plus Phase 4 manual play done and M checks per feature.
 Maintainer decisions 2026-11-30 (plan §8): finish Phase 5 carry-over first; AI texture upscaler

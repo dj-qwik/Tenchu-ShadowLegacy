@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import struct
 import sys
 from pathlib import Path
 
@@ -72,7 +73,12 @@ def export(name: str, clip_ids: list[int], tpds: list[Path], out: Path, all_clip
     buf, parts = F.read_mad((VOL / "HUMAN" / f"{name}.MAD").read_bytes())
     vram = bytearray(1024 * 512 * 2)
     for t in tpds:
-        F.tpd_blit(vram, t.read_bytes())
+        d = t.read_bytes()
+        if t.suffix.upper() == ".TIM":
+            if struct.unpack_from("<I", d, 0)[0] == 0x10:
+                F.tim_blit(vram, d)
+        else:
+            F.tpd_blit(vram, d)
     # joints: index = part order in the file; parent via the parent/child ids
     by_child = {p["child"]: k for k, p in enumerate(parts)}
     parent = [by_child.get(p["parent"], -1) if p["parent"] >= 0 else -1 for p in parts]

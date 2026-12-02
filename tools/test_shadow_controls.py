@@ -342,6 +342,28 @@ class Controls(unittest.TestCase):
             shadow.TEXTURE_PACKS = old
             shutil.rmtree(exe_dir, ignore_errors=True)
 
+    def test_model_pack(self):
+        old = shadow.PACKS
+        tmp = Path(tempfile.mkdtemp())
+        shadow.PACKS = tmp
+        try:
+            base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin", graphics_mode="remastered", ambient_occlusion="off")
+            _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto"), "tenchu1")
+            self.assertNotIn("SHADOW_MODEL_PACK", env)                     # not built yet: nothing
+            (tmp / "enhanced-auto" / "tenchu1").mkdir(parents=True)
+            (tmp / "enhanced-auto" / "tenchu1" / "rikimaru.slm").write_bytes(b"SLM2")
+            _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto"), "tenchu1")
+            self.assertTrue(env["SHADOW_MODEL_PACK"].endswith("tenchu1"))
+            self.assertEqual((env["SHADOW_PGXP"], env["PSX_PGXP_DEPTH"]), ("on", "1"))   # swap needs PGXP
+            _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto"), "tenchu2")
+            self.assertNotIn("SHADOW_MODEL_PACK", env)                     # Tenchu 1 only
+            _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto", graphics_mode="enhanced"), "tenchu1")
+            self.assertNotIn("SHADOW_MODEL_PACK", env)                     # Remastered only
+            self.assertEqual(shadow.asset_status("tenchu1")["packs"].get("enhanced-auto"), 1)
+        finally:
+            shadow.PACKS = old
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_display_sync(self):
         base = dict(shadow.DEFAULT_CONFIG, bios="bios.bin", graphics_mode="remastered")
         _, env, _ = shadow.launch_args(dict(base), "tenchu1")

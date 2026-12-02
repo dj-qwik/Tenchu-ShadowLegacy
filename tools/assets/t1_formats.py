@@ -71,9 +71,13 @@ def tim_blit(vram: bytearray, data: bytes, at: int = 0) -> int:
 
 def tpd_blit(vram: bytearray, data: bytes) -> int:
     n = struct.unpack_from("<I", data, 4)[0]
+    done = 0
     for k in range(n):
-        tim_blit(vram, data, 8 + struct.unpack_from("<I", data, 8 + 4 * k)[0])
-    return n
+        at = 8 + struct.unpack_from("<I", data, 8 + 4 * k)[0]
+        if at + 8 <= len(data) and struct.unpack_from("<I", data, at)[0] == 0x10:
+            tim_blit(vram, data, at)
+            done += 1
+    return done
 
 
 def read_amd(data: bytes):

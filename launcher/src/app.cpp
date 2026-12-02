@@ -600,6 +600,28 @@ void App::page_game(ImVec2 a, ImVec2 b) {
     row("Saves", true, g["saves"].s().c_str());
     ImGui::SameLine(w - 170);
     if (ImGui::Button("Open Folder", ImVec2(165, 0))) open_path(g["saves"].s());
+    {   // 3D assets (Remastered R6b): extract characters/weapons from the disc, build model packs
+        const JVal& as = g["assets"];
+        char buf[220];
+        if (!as["supported"].truthy()) {
+            row("3D assets", false, "not available for this game yet");
+        } else {
+            const int ch = (int)as["characters"].num, wp = (int)as["weapons"].num;
+            const int enh = (int)as["packs"]["enhanced-auto"].num;
+            snprintf(buf, sizeof(buf), ch ? "%d characters, %d weapons extracted; enhanced models: %d"
+                                          : "not generated yet (from your disc, about 5 minutes)", ch, wp, enh);
+            row("3D assets", ch > 0, buf);
+            ImGui::SameLine(w - 345);
+            if (ImGui::Button("Open Folder##assets", ImVec2(165, 0))) open_path(as["folder"].s());
+            ImGui::SameLine(w - 170);
+            if (ImGui::Button(ch ? "Regenerate" : "Generate", ImVec2(165, 0)) && !busy)
+                start_task("Generating " + g["title"].s() + " 3D assets", "assets generate " + game_id_);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Extracts characters, weapons and animations from your disc to glTF, and builds\n"
+                                  "the Remastered character model packs (Settings -> Character models).\n"
+                                  "Everything stays on this PC.");
+        }
+    }
     {   // HD textures (Remastered R4): collected originals -> local AI upscale -> pack
         const JVal& tx = g["textures"];
         const int dumps = (int)tx["dumps"].num, repl = (int)tx["replacements"].num, fresh = (int)tx["new"].num;
@@ -700,9 +722,12 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
            {{"off", "Off"}, {"quality", "FSR Quality"}, {"performance", "FSR Performance"}});
     choice("Lighting", "lighting", "off", {{"off", "Off (original)"}, {"moonlight", "Moonlight"}});
     choice("Weather", "weather", "off", {{"off", "Off (original)"}, {"rain", "Rain"}, {"snow", "Snow"}});
+    choice("Character models", "model_pack", "off",
+           {{"off", "Original (game)"}, {"enhanced-auto", "Enhanced (generated)"}, {"mannequin-test", "Mannequin (test)"}});
     choice("HD textures", "hd_textures", "off", {{"off", "Off"}, {"on", "On (your local pack)"}});
     choice("Collect textures", "texture_dump", "off", {{"off", "Off"}, {"on", "On (while playing)"}});
     ImGui::TextDisabled("Ambient occlusion, depth fog, lighting and weather turn on anti-wobble (PGXP) and its depth buffer.");
+    ImGui::TextDisabled("Character models: Tenchu 1, made on the game page (3D assets -> Generate).");
     ImGui::TextDisabled("FSR draws below your screen resolution (Quality 1/1.5, Performance 1/2) and\n"
                         "upscales: less GPU load. It replaces the Internal resolution setting.");
     ImGui::EndDisabled();

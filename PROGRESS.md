@@ -51,6 +51,10 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 17. Lighting and Weather (R6a): Settings → Remastered → Lighting "Moonlight", and Weather "Rain"
     or "Snow". Turn the camera: the moonlit side of walls and floors should stay the same side.
     Report anything that looks wrong (flicker on edges, weather over the sky or HUD, too strong).
+18. Character models (R6b, Tenchu 1): game page → 3D assets → Generate (already done on this PC),
+    then Settings → Remastered → Character models "Enhanced (generated)" and "Mannequin (test)".
+    Check characters look right while running, climbing, fighting and in cutscenes; report
+    missing weapons, holes, flicker or characters drawn in front of walls.
 
 ## Phase 6 — Remastered mode (planning, 2026-11-30)
 | Item | Status | Level |
@@ -64,7 +68,8 @@ _Last updated: 2026-11-29 (session 1, autonomous). Phase 5: Enhanced preset, 16:
 | R5 research spikes | Done 2026-12-01 — models **go** (player's 15 body parts found, hidden and replaced with injected test geometry in T1), water **no-go for now**, weather **go** (depth-aware rain/snow prototype), lighting **go, screen space** (clean depth normals) (docs/phase6/R5_SPIKES.md) | A |
 | R6a Lighting (Moonlight) and Weather (Rain / Snow), Remastered options, off by default | Done 2026-12-01 — both games; moon direction follows the camera via the look-at hook; no measurable cost; replays exact (docs/phase6/REMASTERED_PLAN.md R6a) | A |
 | Expanded AAA-direction feasibility + asset pipeline prototype | Done 2026-12-01 — T1 characters extracted from the disc (models, rig, 1,692 animation clips, textures) to glTF; Blender 4.5.9 installed and automated (preview, enhancement, procedural mannequin); glTF → game replacement working in the Level 1 route (round-trip, enhanced, procedural). Report + expanded roadmap R6b–R6k for review (docs/phase6/ASSET_PIPELINE_FEASIBILITY.md) | A |
-| R6b–R6k | Waiting for the maintainer's review of the expanded roadmap; Phase 7 on hold | U |
+| R6b Tenchu 1 asset pipeline v1 + replacement models (Remastered "Character models") | Done 2026-12-01 — Generate step: 57 characters + 59 weapons to glTF, packs original / enhanced-auto (55) / mannequin-test; guest-invisible in-game swap (replays in sync with it on); pack format for community packs (docs/phase6/R6B_ASSET_PIPELINE.md) | A |
+| R6c–R6k | Next: R6c Tenchu 2 discovery (formats, renderer). Phase 7 on hold | U |
 
 ## Phase 5 — Enhanced mode (started 2026-11-29)
 | Item | Status | Level |

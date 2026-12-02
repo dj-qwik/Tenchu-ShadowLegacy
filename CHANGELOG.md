@@ -2,6 +2,25 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.0-dev] — 2026-12-01 — Phase 6 R6b: Tenchu 1 asset pipeline v1 and replacement models
+### Added
+- Game page → **3D assets → Generate** (`shadow.py assets generate tenchu1`): extracts the disc,
+  exports 57 characters (rigged, animated GLB) and 59 weapons, builds packs `original`,
+  `enhanced-auto` (Blender) and `mannequin-test` (procedural).
+- Settings → Remastered → **Character models**: Original / Enhanced (generated) / Mannequin (test).
+- `patches/common/model_replace.c`: guest-invisible replacement at the renderer facade (game draws
+  as always; original triangles of replaced parts are dropped and ours drawn with the recorded
+  matrix, exact depth and the game's textures); characters matched by mesh fingerprint.
+- Pack format (`pack.json` + GLB, `shadow.py packs list|build`), humanoid rig map
+  (`tools/assets/t1_rig.json`), SLM2 (fingerprinted) files, batch tools (`t1_batch.py`,
+  `t1_generate.py`, `packs.py`), Blender batch enhancement.
+### Verified
+- Round-trip pack matches the original on Rikimaru and the mission 4 enemy; replays in sync with
+  the option off **and on**; save-state loads work; 60 fps with the enhanced pack; 19/19 tests.
+### Fixed during the work
+- Replacements drawn in the wrong place (GPU drawing offset), and an enemy's weapon hidden by a
+  stale packet range (ranges now limited to the current and previous frame).
+
 ## [0.6.9-dev] — 2026-12-01 — AAA-direction feasibility and asset pipeline prototype
 ### Added
 - `docs/phase6/ASSET_PIPELINE_FEASIBILITY.md`: data-access evidence, three-tier architecture

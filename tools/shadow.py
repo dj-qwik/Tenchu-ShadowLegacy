@@ -185,6 +185,42 @@ def hd_texture_mode(cfg: dict) -> tuple[bool, bool]:
     return repl, dump
 
 
+# Replacement character models (R6b): packs in local/packs/<id>/ (tools/assets/packs.py), built
+# per game into local/packs/<id>/<game>/*.slm and loaded by patches/common/model_replace.c.
+# Tenchu 1 only for now. Generated packs come from the player's disc and stay local.
+PACKS = ROOT / "local" / "packs"
+MODEL_PACKS = {"off": "Original (game)", "enhanced-auto": "Enhanced (generated)",
+               "mannequin-test": "Mannequin (test)", "original": "Original (round-trip check)"}
+ASSET_GAMES = ("tenchu1",)
+
+
+def model_pack_dir(cfg: dict, game: str) -> Path | None:
+    """Built pack folder for this launch, or None (option off, other game, not built)."""
+    pid = cfg.get("model_pack", "off")
+    if cfg.get("graphics_mode") != "remastered" or pid == "off" or game not in ASSET_GAMES:
+        return None
+    d = PACKS / pid / game
+    return d if d.is_dir() and any(d.glob("*.slm")) else None
+
+
+def asset_status(game: str) -> dict:
+    models = ROOT / "local" / "assets" / game / "models"
+    rep = models / "report.json"
+    st = {"supported": game in ASSET_GAMES, "characters": 0, "weapons": 0, "packs": {}}
+    if rep.is_file():
+        try:
+            r = json.loads(rep.read_text(encoding="utf-8"))
+            st["characters"], st["weapons"] = len(r.get("characters", {})), len(r.get("weapons", {}))
+        except (OSError, ValueError):
+            pass
+    for pid in MODEL_PACKS:
+        d = PACKS / pid / game
+        if d.is_dir():
+            st["packs"][pid] = len(list(d.glob("*.slm")))
+    st["folder"] = winpath(ROOT / "local" / "assets" / game)
+    return st
+
+
 def texture_status(game: str) -> dict:
     """Counts for the launcher: collected originals, installed replacements, how many collected
     ones have no replacement yet, and whether the local upscaler is present."""
@@ -267,6 +303,7 @@ DEFAULT_CONFIG = {
     "draw_distance": "off",          # Enhanced only: off | on (farther map + fog; mod-immediate variant)
     "hd_textures": "off",            # Remastered only: off | on (local pack, local/texture-packs/<serial>)
     "texture_dump": "off",           # Enhanced/Remastered: off | on (collect originals while playing)
+    "model_pack": "off",             # Remastered, Tenchu 1: off | enhanced-auto | mannequin-test | original
     "fullscreen": "on",              # on (borderless full screen, this run only) | off (window)
     "right_stick_look": "on",        # on: right stick = hold L1 + direction (look) | off: original map
     "deadzone": "10",                # stick dead zone, percent of travel (runtime default ~10%)
@@ -348,6 +385,7 @@ def game_state(cfg: dict, game: str) -> dict:
         "saves": winpath(saves_dir(cfg, game)),
         "last_run": entry.get("last_run"),
         "textures": texture_status(game),
+        "assets": asset_status(game),
     }
     st["ready"] = st["built"] and st["staged"] and bool(cfg.get("bios"))
     if not st["source_present"]:
@@ -663,8 +701,10 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     # Remastered's depth passes (ambient occlusion, depth fog) need its depth and 3D mask, so it
     # is armed for them too (presentation only, replays bit-identical; docs/phase5/PGXP_TENCHU.md).
     rp = remastered_passes(cfg)
+    packdir = model_pack_dir(cfg, game)
+    # Replacement models need PGXP (the swap keys on its per-vertex lookups) and its depth buffer.
     pgxp = mode != "classic" and (cfg.get("pgxp", "off") == "on"
-                                  or any(k in rp for k in DEPTH_PASSES))
+                                  or any(k in rp for k in DEPTH_PASSES) or packdir is not None)
     toml = gd / "game.toml"
     if pgxp or (ROOT / "patches" / game / "widescreen.toml").is_file():
         toml = shadow_config.derive(game, aspect, pgxp)
@@ -680,6 +720,10 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     if "upscaling" in rp:
         env["PSX_INTERNAL_RESOLUTION"] = fsr_internal_resolution(rp["upscaling"])
     env["SHADOW_FSR"] = "1" if "upscaling" in rp else "0"
+    if packdir is not None:
+        env["SHADOW_MODEL_PACK"] = str(packdir)
+    else:
+        env.pop("SHADOW_MODEL_PACK", None)
     repl, dump = hd_texture_mode(cfg)   # applied via mods/state.toml (apply_hd_textures)
     env["SHADOW_HD_TEXTURES"] = ",".join(x for x, on in (("replace", repl), ("dump", dump)) if on) or "off"
     # Smooth motion (docs/phase5/SMOOTH_MOTION.md): the games run their logic at 30 fps; the
@@ -755,7 +799,7 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
         # AO and depth fog read the framework's depth input, which is built from the PGXP
         # depth buffer (DuckStation-style depth test for opaque 3D; no visible change measured
         # on its own, 2026-12-01). Presentation only.
-        if any(k in passes for k in DEPTH_PASSES):
+        if any(k in passes for k in DEPTH_PASSES) or packdir is not None:
             env["PSX_PGXP_DEPTH"] = "1"
         else:
             env.pop("PSX_PGXP_DEPTH", None)
@@ -836,6 +880,44 @@ def cmd_textures(a) -> int:
                   0 if p.returncode == 0 else 1)
 
 
+def cmd_assets(a) -> int:
+    """Generate the game's local 3D assets and replacement packs from the player's disc."""
+    if a.game not in ASSET_GAMES:
+        return result({"ok": False, "errors": [f"{a.game}: 3D asset extraction is not supported yet"]}, 2)
+    if not (ROOT / "games" / a.game / "disc").is_dir():
+        return result({"ok": False, "errors": ["import and verify the disc first"]}, 2)
+    emit("Generating 3D assets from your disc (extract, export, packs) ...")
+    cmd = [sys.executable, "-I", str(ROOT / "tools" / "assets" / "t1_generate.py")]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    last = ""
+    for line in p.stdout:
+        line = line.rstrip()
+        if line.startswith("@@progress "):
+            _tag, rest = line.split(" ", 1)
+            stage, pct = rest.rsplit(" ", 1)
+            progress(stage, float(pct))
+        elif line:
+            emit(line)
+            last = line
+    rc = p.wait()
+    return result({"ok": rc == 0, **asset_status(a.game), **({} if rc == 0 else {"errors": [last[-400:]]})},
+                  0 if rc == 0 else 1)
+
+
+def cmd_packs(a) -> int:
+    sys.path.insert(0, str(ROOT / "tools" / "assets"))
+    import packs as P  # noqa: E402
+    if a.op == "list":
+        return result({"ok": True, "packs": P.listing()})
+    if not a.id:
+        return result({"ok": False, "errors": ["pack id required"]}, 2)
+    try:
+        r = P.build(a.id)
+    except SystemExit as e:
+        return result({"ok": False, "errors": [str(e)]}, 1)
+    return result({"ok": not r["failed"], **r}, 0 if not r["failed"] else 1)
+
+
 def cmd_config(a) -> int:
     cfg = load_config()
     if a.op == "get":
@@ -846,7 +928,7 @@ def cmd_config(a) -> int:
                "aspect_ratio": set(ASPECTS), "pgxp": {"off", "on"},
                "smooth_motion": {"off", "on"}, "draw_distance": {"off", "on"},
                "fullscreen": {"off", "on"}, "right_stick_look": set(RIGHT_STICK), "analog_move": {"off", "on"},
-               "hd_textures": {"off", "on"}, "texture_dump": {"off", "on"},
+               "hd_textures": {"off", "on"}, "texture_dump": {"off", "on"}, "model_pack": set(MODEL_PACKS),
                "deadzone": set(DEADZONES), "rumble": set(RUMBLE_LEVELS),
                "texture_lod": set(TEXTURE_LODS), "stick_sensitivity": set(STICK_SENS),
                "volume": set(VOLUMES), "bloom": set(BLOOM_LEVELS),
@@ -963,6 +1045,10 @@ def main() -> int:
     sub.add_parser("diagnostics").set_defaults(fn=cmd_diagnostics)
     p = sub.add_parser("textures"); p.add_argument("op", choices=["status", "upscale"])
     p.add_argument("game", choices=GAMES); p.set_defaults(fn=cmd_textures)
+    p = sub.add_parser("assets"); p.add_argument("op", choices=["generate"])
+    p.add_argument("game", choices=GAMES); p.set_defaults(fn=cmd_assets)
+    p = sub.add_parser("packs"); p.add_argument("op", choices=["list", "build"])
+    p.add_argument("id", nargs="?"); p.set_defaults(fn=cmd_packs)
     a = ap.parse_args()
     return a.fn(a)
 

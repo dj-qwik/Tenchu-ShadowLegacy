@@ -102,6 +102,19 @@ function(shadow_legacy_apply_patches)
       PROPERTIES COMPILE_DEFINITIONS "SHADOW_LEGACY_GAME_${_sl_game}=1")
     message(STATUS "shadow-legacy: + modern_camera.c (${_sl_game}, opt-in at launch)")
   endif()
+  # Remastered replacement models (model_replace.c; Tenchu 1; inert unless SHADOW_MODEL_PACK):
+  # guest-invisible swap at the renderer facade, see the file header.
+  if(_sl_game STREQUAL "tenchu1" AND NOT SHADOW_LEGACY_NO_MODEL_REPLACE)
+    target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/model_replace.c")
+    set_source_files_properties("${SHADOW_LEGACY_PATCH_DIR}/model_replace.c" TARGET_DIRECTORY psx-runtime
+      PROPERTIES COMPILE_DEFINITIONS "SHADOW_LEGACY_GAME_${_sl_game}=1")
+    target_link_options(psx-runtime PRIVATE "-Wl,--wrap=pgxp_get_precise_vertex"
+      "-Wl,--wrap=gr_set_precise_triangle" "-Wl,--wrap=gr_set_semi_transparency"
+      "-Wl,--wrap=gr_set_texture_window" "-Wl,--wrap=gr_draw_flat_triangle"
+      "-Wl,--wrap=gr_draw_gouraud_triangle" "-Wl,--wrap=gr_draw_textured_triangle"
+      "-Wl,--wrap=gr_draw_shaded_textured_triangle")
+    message(STATUS "shadow-legacy: + model_replace.c (tenchu1, opt-in replacement models)")
+  endif()
   # R5a research hook for replacement models (model_spike.c; Tenchu 1; inert unless
   # SHADOW_MODEL_SPIKE is set by a developer). Its package lets activation allocate a GPU arena.
   if(_sl_game STREQUAL "tenchu1" AND NOT SHADOW_LEGACY_NO_MODEL_SPIKE)

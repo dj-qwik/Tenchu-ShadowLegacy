@@ -12,8 +12,16 @@ z forward). Textured materials named tex_<TSB>_<CBA> (the extractor's convention
 game's texture page and palette, with UVs in page texels; other materials draw untextured with
 their vertex colour (or grey).
 
+  python tools/assets/gltf_to_slm.py <in.glb> <out.slm> [--mad <original .MAD>]
+
+Joint names: part00..partNN, or the humanoid names of tools/assets/t1_rig.json (so a rig
+renamed for retargeting still maps).
+
 SLM v1 (little-endian): "SLM1", u32 parts; per part: u32 count, then count x 32-byte triangles:
 3 x (s16 x, y, z, u8 u, u8 v), u16 tsb, u16 cba, u8 r, g, b, flags (bit 0 textured).
+SLM v2 (--mad): "SLM2", u32 parts, u16 fingerprint[parts] (per-part vertex counts of the original
+mesh, padded to 4 bytes), then the parts as in v1. The in-game hook (model_replace.c) loads v2
+and replaces every character whose meshes have that fingerprint.
 """
 from __future__ import annotations
 
@@ -56,11 +64,30 @@ def mat_apply(m, v):     # column-major 4x4
     return tuple(m[0 + r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] for r in range(3))
 
 
-def convert(src: Path, dst: Path) -> dict:
+RIG = json.loads((Path(__file__).resolve().parent / "t1_rig.json").read_text(encoding="utf-8"))
+HUMANOID_TO_PART = {v: int(k[4:]) for k, v in RIG["humanoid"].items()}
+
+
+def joint_part(name: str, k: int) -> int:
+    """Joint name -> part index: 'partNN', or a humanoid name from t1_rig.json (a retargeted or
+    hand-made rig), else the joint's position in the skin."""
+    if (m := re.match(r"part(\d+)", name)):
+        return int(m.group(1))
+    return HUMANOID_TO_PART.get(name, HUMANOID_TO_PART.get(name.split(":")[-1].split("|")[-1], k))
+
+
+def fingerprint(mad: Path) -> list[int]:
+    """Per-part mesh vertex counts of the original character (what the in-game hook matches)."""
+    import t1_formats as F
+    _buf, parts = F.read_mad(mad.read_bytes())
+    return [len(p["tmd"][0]["verts"]) if p["tmd"] else 0 for p in parts]
+
+
+def convert(src: Path, dst: Path, fp: list[int] | None = None) -> dict:
     j, binary = load_glb(src)
     skin = j["skins"][0]
     jnames = [j["nodes"][n].get("name", "") for n in skin["joints"]]
-    part_of = [int(m.group(1)) if (m := re.match(r"part(\d+)", nm)) else k for k, nm in enumerate(jnames)]
+    part_of = [joint_part(nm, k) for k, nm in enumerate(jnames)]
     ibm = [m for m in acc(j, binary, skin["inverseBindMatrices"])]
     nparts = max(part_of) + 1
     tris = [[] for _ in range(nparts)]
@@ -91,9 +118,18 @@ def convert(src: Path, dst: Path) -> dict:
                     u, w = uvs[v] if uvs else (0.0, 0.0)
                     rec.append((px, py, pz, max(0, min(255, round(u * 256 - 0.5))), max(0, min(255, round(w * 256 - 0.5)))))
                 c = col[vs[0]] if col else (0.5, 0.5, 0.5, 1)
-                rgb = (128, 128, 128) if textured else tuple(max(0, min(255, round(c[k] * 128))) for k in range(3))
+                # PS1 modulation: 128 = texture as is; the extractor stores colour / 128 in COLOR_0
+                rgb = tuple(max(0, min(255, round(sum(col[v][k] for v in vs) / 3 * 128))) for k in range(3)) \
+                    if col else (128, 128, 128)
                 tris[part_of[ji]].append((rec, tsb, cba, rgb, textured))
-    out = bytearray(b"SLM1" + struct.pack("<I", nparts))
+    if fp is not None:
+        if len(fp) != nparts:
+            raise SystemExit(f"model has {nparts} parts, the original {len(fp)}: cannot replace it")
+        out = bytearray(b"SLM2" + struct.pack("<I", nparts) + struct.pack(f"<{nparts}H", *fp))
+        if nparts & 1:
+            out += b"\0\0"
+    else:
+        out = bytearray(b"SLM1" + struct.pack("<I", nparts))
     for pl in tris:
         out += struct.pack("<I", len(pl))
         for rec, tsb, cba, rgb, tex in pl:
@@ -105,4 +141,11 @@ def convert(src: Path, dst: Path) -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(convert(Path(sys.argv[1]), Path(sys.argv[2]))))
+    import argparse
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("src", type=Path)
+    ap.add_argument("dst", type=Path)
+    ap.add_argument("--mad", type=Path, help="original .MAD (extracted): writes SLM2 with its fingerprint")
+    a = ap.parse_args()
+    print(json.dumps(convert(a.src, a.dst, fingerprint(a.mad) if a.mad else None)))

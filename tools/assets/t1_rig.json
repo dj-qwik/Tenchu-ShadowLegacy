@@ -1,0 +1,21 @@
+{
+  "comment": "Tenchu 1 human rig (15 rigid parts, MAD part order) -> humanoid bone names (Unity/VRM style), for retargeting replacement characters. Sides: models face -Z in PS1 space, so negative X is the character's right (checked on the RIKIMARU turntable render). Parts 13/14 also carry the weapons (decomp notes). Verified for 15-part ninja/guard rigs; animals and bosses have other part counts and no map.",
+  "parts": 15,
+  "humanoid": {
+    "part00": "Hips",
+    "part01": "Chest",
+    "part02": "Head",
+    "part03": "RightUpperArm",
+    "part04": "RightLowerArm",
+    "part13": "RightHand",
+    "part05": "LeftUpperArm",
+    "part06": "LeftLowerArm",
+    "part14": "LeftHand",
+    "part07": "RightUpperLeg",
+    "part08": "RightLowerLeg",
+    "part09": "RightFoot",
+    "part10": "LeftUpperLeg",
+    "part11": "LeftLowerLeg",
+    "part12": "LeftFoot"
+  }
+}
