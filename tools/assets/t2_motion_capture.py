@@ -5,8 +5,8 @@
 
   python tools/assets/t2_motion_capture.py RIKIMARU <replay> <from frame> <to frame> [--port 5130]
 
-Until the bit-packed .MOT format is decoded (docs/phase6/R6C_TENCHU2_DISCOVERY.md), animations
-are recorded where the game puts the decoded pose: the character's draw object (found by its
+The .MOT clips themselves are decoded by t2_motion.py; this records the ground truth that
+decoder is checked against (`t2_motion.py verify <capture>`), where the game puts the pose: the character's draw object (found by its
 loaded model: a zero half-word (bit 15 aside) then the actor's part/vertex/polygon counts, then the pointer to
 it) holds one coordinate record per part (0x58 bytes from +0x5C): rotation angles at +0x50
 (Y*X*Z, 4096 per turn, checked exactly against the matrices the game builds), translation at

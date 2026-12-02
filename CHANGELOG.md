@@ -2,6 +2,19 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.8-dev] — 2026-12-02 — Tenchu 2 motions decoded
+### Added
+- `tools/assets/t2_motion.py`: Tenchu 2's `.MOT` motions decoded and evaluated exactly as the game
+  does (keyframes with Hermite / Catmull-Rom blending in the game's integer arithmetic; format in
+  docs/phase6/R6C_TENCHU2_DISCOVERY.md). Motions sit in each stage's `R_/A_/T_<nn>.CAB` bundle;
+  1,752 clips (Rikimaru 617, Ayame 637, Tatsumaru 498) export as JSON and as glTF animations on
+  the character (`export`). Checked against 2,145 frames recorded from the game (`verify`): all
+  2,095 frames inside a clip match exactly; the 50 blend-in frames at clip starts (a cross-fade
+  from the previous pose) are not modelled yet.
+- `t2_character.py --motion R_10 [--clips ...]`: add decoded clips to a character export.
+### Fixed
+- Docs: the motion data is plain keyframes, not bit-packed as noted earlier.
+
 ## [0.7.7-dev] — 2026-12-02 — Dithering option
 ### Added
 - Settings -> Video -> Dithering: Off (default for Enhanced / Remastered), Fine, Original. The PS1's

@@ -93,11 +93,37 @@ def add_captured_animation(g: Glb, jb: int, nparts: int, cap: dict) -> str:
     return name
 
 
-def export(name: str, out: Path, captures: list[Path] = ()) -> dict:
-    return export_file(ACTOR / f"{name}.MDL", ACTOR / f"{name}.ARC", out, captures)
+def add_clip_animation(g: Glb, jb: int, parts: list, name: str, frames: list, fps: int = 30) -> str:
+    """A glTF animation from a decoded .MOT clip (t2_motion.clip_frames: the game's exact pose
+    at every clip frame; the game shows one clip frame per two 60 Hz frames). The root track's
+    height is a fraction (x4096) of part 0's rest height, as the game scales it."""
+    import t1_character as C
+    n = min(len(parts), len(frames[0]["rot"]))
+    times = g.accessor([f / fps for f in range(len(frames))], 1, minmax=True)
+    samplers, channels = [], []
+    for k in range(n):
+        q = []
+        for f in frames:
+            q += C.quat(C.to_gl_rot(F.euler_matrix(*f["rot"][k])))
+        samplers.append({"input": times, "output": g.accessor(q, 4), "interpolation": "LINEAR"})
+        channels.append({"sampler": len(samplers) - 1, "target": {"node": jb + k, "path": "rotation"}})
+    hip = parts[0]["offset"][1]
+    tr = []
+    for f in frames:
+        x, y, z = f["root"]
+        tr += [x * SCALE, -((y * hip) >> 12) * SCALE, -z * SCALE]
+    samplers.append({"input": times, "output": g.accessor(tr, 3), "interpolation": "LINEAR"})
+    channels.append({"sampler": len(samplers) - 1, "target": {"node": jb, "path": "translation"}})
+    g.j.setdefault("animations", []).append({"name": name, "samplers": samplers, "channels": channels})
+    return name
 
 
-def export_file(mdl: Path, arc, out: Path, captures: list[Path] = ()) -> dict:
+def export(name: str, out: Path, captures: list[Path] = (), motions: list = ()) -> dict:
+    return export_file(ACTOR / f"{name}.MDL", ACTOR / f"{name}.ARC", out, captures, motions)
+
+
+def export_file(mdl: Path, arc, out: Path, captures: list[Path] = (), motions: list = ()) -> dict:
+    """motions: (animation name, t2_motion.clip_frames list) pairs."""
     """Any MDL (named or by key) with its texture archive(s) when known (a path or a list,
     uploaded in order); without one the materials keep the game's texture page / palette names
     over blank images (enough for in-game replacement, which draws with the game's own VRAM)."""
@@ -192,6 +218,7 @@ def export_file(mdl: Path, arc, out: Path, captures: list[Path] = ()) -> dict:
     g.j["nodes"].append({"name": name.lower(), "children": roots + [mesh_node]})
     g.j["scenes"][0]["nodes"] = [root]
     anims = [add_captured_animation(g, jb, len(parts), json.loads(c.read_text(encoding="utf-8"))) for c in captures]
+    anims += [add_clip_animation(g, jb, parts, nm, frames) for nm, frames in motions]
     g.write(out)
     return {"name": name, "parts": len(parts), "vertices": nverts, "polygons": len(polys), "bad_polygons": bad,
             "materials": len(g.j["materials"]), "tims": ntim, "animations": anims}
@@ -203,10 +230,21 @@ def main() -> int:
     ap.add_argument("--out", type=Path)
     ap.add_argument("--anim", type=Path, action="append", default=[],
                     help="motion captured with t2_motion_capture.py (repeatable)")
+    ap.add_argument("--motion", help="decoded motion file, e.g. R_10 (t2_motion.py): adds its clips")
+    ap.add_argument("--clips", help="comma-separated clip ids from --motion (default: all)")
     a = ap.parse_args()
     out = a.out or (ROOT / "local" / "assets" / "tenchu2" / "models" / f"{a.name.lower()}.glb")
     out.parent.mkdir(parents=True, exist_ok=True)
-    print(json.dumps({"out": str(out), **export(a.name.upper(), out, a.anim)}))
+    motions = []
+    if a.motion:
+        import t2_motion as M
+        body = next((b for n, _f, b in M.mot_files(a.motion[0].upper()) if n == a.motion.upper()), None)
+        if body is None:
+            raise SystemExit(f"motion {a.motion} not found (extract the volume with t2_vol.py first)")
+        want = {int(x) for x in a.clips.split(",")} if a.clips else None
+        motions = [(f"{a.motion.upper()}_{c['id']:03d}", M.clip_frames(c)) for c in M.read_mot(body)
+                   if want is None or c["id"] in want]
+    print(json.dumps({"out": str(out), **export(a.name.upper(), out, a.anim, motions)}))
     return 0
 
 

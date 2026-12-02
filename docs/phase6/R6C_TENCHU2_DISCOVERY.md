@@ -12,8 +12,8 @@ tools (no community material exists for Tenchu 2; nothing copied). Outputs stay 
 | File names | 40 of 62 directories and 622 of 4,756 files named (stages `MAP0..MAP23`, `ACTOR`, `WEAPON`, `ITEM`, `EFFECT`, `SOUND`, `IMAGE`, menus); the rest keep their keys | name recovery from strings and format patterns in the executables |
 | Character models `.MDL` | **Decoded**; Rikimaru (15 parts, 233 vertices, 348 polygons) and Tatsumaru (16 parts) export as rigged, textured GLB and render correctly in Blender | `tools/assets/t2_character.py`; `local/assets/tenchu2/models/t2_pair.png` |
 | Texture archives `.ARC` | **Decoded** (count + offsets from byte 4 → TIMs) | 21 TIMs for Rikimaru |
-| Level bundles `.CAB` | Structure seen: an entry count, then records reusing the volume's (directory key, file key, offset) scheme | not unpacked yet |
-| Motions `.MOT` | Container read (count + offsets from byte 4); clips are bit-packed and **not decoded yet**. The decoder is located: the per-frame pose writer (angle blend) at `0x8002EC0C`, called from `0x8001B4D4` | write trace on the pose angles |
+| Level bundles `.CAB` | **Read**: u32 count, then per entry u32 offset (from byte 4), u32 directory key, u32 file key (the volume's hash). Each stage's `R_/A_/T_<nn>.CAB` carries that character's motions for the stage | `tools/assets/t2_motion.py` (`cab_entries`) |
+| Motions `.MOT` | **Decoded, frame-exact**: plain keyframes (the earlier "bit-packed" note was wrong), evaluated with the game's own integer Hermite / Catmull-Rom arithmetic. 42 motion sets (Rikimaru, Ayame, Tatsumaru; stages 10-23; 140-342 clips each). Checked on 2,145 frames recorded from the replay (4 clips): every frame inside a clip is reproduced bit for bit (2,095); the other 50 are the blend-in at the start of a clip (a cross-fade from the previous pose, not modelled yet); all clips export to glTF | `tools/assets/t2_motion.py`, `t2_character.py --motion R_10`; `local/assets/tenchu2/models/rikimaru_R_10_*.png` |
 | Motion capture (interim) | **Working**: the replayed game's decoded poses are recorded per frame from the RAM-write trace (379 of 379 frames, 0 missed) and exported as a glTF animation; renders as a coherent pose in Blender | `tools/assets/t2_motion_capture.py`, `t2_character.py --anim`; `local/assets/tenchu2/models/rikimaru_captured.png` |
 | Stages `.MCD` / `.LAY` | Located (`MAP<n>\MAP.MCD`, `MAP2.MCD`, `MAP3.MCD`, layouts `SEQ<nnn>.LAY`); not decoded yet | — |
 | Runtime character draw path | **Located**: polygons drawn by `0x80018DB0(mdl)` (called from `0x8001851C`), whose hot loop is copied into low RAM at run time (the trace's `func` reads 0xF40; use the exact `pc`); per part `0x80072EB0` (local-screen matrix, like GsGetLs), `0x80071580` (set GTE matrix), `0x800185CC` (vertex transform). Packets land at `0x80096AEC..0x800AF8C0` (Training Course) | `local/reports/r6c/` |
@@ -40,6 +40,28 @@ texture page, 4 UV pairs, 4 shades, 4 vertex byte offsets, 0xFFFF = triangle).
 Unlike Tenchu 1, a polygon can join vertices of different parts: Tenchu 2 characters are one
 continuous mesh whose vertices follow their part's bone (seamless joints). The GLB export keeps
 that (one skinned mesh, each vertex weighted to its part).
+
+**MOT** (code: GAME.EXE `0x8001A478` load, `0x8001A768` clip start, `0x8001B0E0` per frame,
+`0x8001B3AC` track evaluation, `0x8001B220` tangents, `0x8002EC0C` GTE blend):
+- File name `<letter>_<stage>.MOT` (R Rikimaru, A Ayame, T Tatsumaru), directory key of
+  `O:\GRAPHIC\MOTION\BIN\MOT` (`0x593A6987`), stored inside the stage bundle of the same name.
+- A zero-terminated list of u32 clip offsets (from the file start; the loader adds the load
+  address). Clip: s16 id, s16 last frame, s16 track count N, s16 blend-in frames, u32 (unused
+  here), u32 root track, N x u32 rotation tracks (part order). The game caps N at the model's
+  part count.
+- Track: 8-byte keys (s16 x, y, z, s16 frame), frame 0 .. last frame. Rotation tracks hold the
+  part angles (same units as the draw object's +0x50). The root track is part 0's translation;
+  its y is a fraction (x4096) of part 0's rest height (Rikimaru: -1040).
+- Evaluation at frame f in key segment k0..k1: `t = ((f - f0) << 5) / (f1 - f0)` picks a row of
+  a 33-row cubic Hermite table at `0x800802F4` (h00, h01, h10, h11, x4096); value =
+  `(k0*h00 + k1*h01 + T0*h10) >> 12` (GTE MVMVA, sf=1) plus `(T1*h11) >> 12`, kept as s16.
+  Tangents are Catmull-Rom with non-uniform knots: `T0 = (k1 - kprev) * (dt<<8)/(f1 - fprev) >> 8`,
+  `T1 = (knext - k0) * (dt<<8)/(fnext - f0) >> 8` (kprev = k0 at frame 0, knext = k1 at the end).
+- Timing: the game advances one clip frame per two 60 Hz frames (30 fps); a looping clip shows
+  its last frame (equal to frame 0) and then frame 0. A new clip starts at frame -blend and
+  cross-fades from the previous pose until frame 0 (6-8 game frames seen; not decoded yet).
+- Tracks beyond the model's part count are ignored (clip 164 has 16 for Rikimaru's 15 parts).
+  Clip 61 is Rikimaru's standing idle; other ids are not named yet.
 
 ## What this means for the roadmap
 - Asset extraction for Tenchu 2 is feasible on the same footing as Tenchu 1 (container, models,
@@ -89,18 +111,19 @@ that (one skinned mesh, each vertex weighted to its part).
   drawing; TCP `{"cmd":"mod_cmd","name":"shadow.models"}` lists recent ranges and odd drops.
 - Limits: KNOWN_ISSUES KI-028.
 
-## Motion capture (interim until `.MOT` is decoded)
+## Motion capture (ground truth for the `.MOT` decoder)
 `t2_motion_capture.py NAME REPLAY FROM TO` runs a recorded replay (deterministic), finds the
 character's draw object (its loaded MDL by magic and counts, then the pointer to it, checked by
 part 1's parent link), reads the starting pose, and watches the pose angles (and part 0's
 translation) with the RAM-write trace; every write carries its frame, so the pose of every frame
 is rebuilt exactly (TCP polling missed frames). `t2_character.py NAME --anim capture.json` adds it
 as a glTF animation (one key per game frame at 60 Hz, step interpolation, root kept in place).
-Limits: only motions the replay shows are captured; a full set needs the `.MOT` decoder.
+Now used to verify `t2_motion.py` (`verify <capture>` matches every captured frame to a decoded
+clip frame). Use a debug port other than 5141 (taken by a vendor service on the test PC).
 
 ## Next steps (R6c continued)
-1. Decode `.MOT` at `0x8001B4D4` / `0x8002EC0C` (Ghidra is a candidate for this routine) → every
-   clip, verified against captured poses.
+1. ~~Decode `.MOT`~~ done (above): every clip, verified against captured poses. Left: the
+   blend-in cross-fade, and clip names (which id is walk, slash, ...); ids are kept.
 2. `.CAB` unpacking (same key scheme) and better name recovery from it.
 3. ~~Guest-invisible swap for Tenchu 2~~ done (above), ~~weapons and items~~ done; stage
    objects (single-part models in the MAP folders, drawn by the same routine) next.
