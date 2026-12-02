@@ -52,20 +52,24 @@ def read_mad(data: bytes):
     return buf, parts
 
 
-def tim_blit(vram: bytearray, data: bytes, at: int = 0) -> int:
-    """Upload one TIM (CLUT and pixels) into a 1024x512 16-bit VRAM image; returns its size."""
+def tim_blit(vram: bytearray, data: bytes, at: int = 0, clut_last: bool = False) -> int:
+    """Upload one TIM (CLUT and pixels) into a 1024x512 16-bit VRAM image; returns its size.
+    clut_last: write the pixels first, then the CLUT (Tenchu 2's sky TIM puts a 1-line image
+    on top of its own CLUT, and the game ends up with the CLUT there)."""
     if struct.unpack_from("<I", data, at)[0] != 0x10:
         raise ValueError(f"no TIM at 0x{at:X}")
     flags = struct.unpack_from("<I", data, at + 4)[0]
     p = at + 8
-    blocks = ([True] if flags & 8 else []) + [False]
-    for _ in blocks:
-        bnum, dx, dy, w, h = struct.unpack_from("<IHHHH", data, p)
+    blocks = []
+    for _ in ([True] if flags & 8 else []) + [False]:
+        blocks.append(p)
+        p += struct.unpack_from("<I", data, p)[0]
+    for b in (blocks[::-1] if clut_last else blocks):
+        _bnum, dx, dy, w, h = struct.unpack_from("<IHHHH", data, b)
         for row in range(h):
-            src = p + 12 + row * w * 2
+            src = b + 12 + row * w * 2
             o = ((dy + row) % 512) * 2048 + (dx % 1024) * 2
             vram[o:o + w * 2] = data[src:src + w * 2]
-        p += bnum
     return p - at
 
 

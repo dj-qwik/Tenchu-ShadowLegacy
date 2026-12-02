@@ -2,6 +2,17 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.11-dev] — 2026-12-02 — Tenchu 2 stage objects and sky
+### Added
+- `t2_stage.py`: placed and interactive objects (`MAP.OSD` + `MAPOBJ.ARC`, named from the
+  developers' list where the stage has one) and the sky (dome and far scenery), each in its own
+  node of the stage GLB; `--no-sky`, `--no-objects`. 3,528 objects over 23 stages; on the
+  Training Course every record equals the game's own runtime table.
+- `tools/test_t2_stage.py`: 5 unit tests (cell order, OSD records, rotation, ARC, TIM upload).
+### Fixed
+- `t1_formats.tim_blit(..., clut_last=True)` for TIMs whose image overlaps their own CLUT (the
+  Tenchu 2 sky came out without colours). Default order unchanged.
+
 ## [0.7.10-dev] — 2026-12-02 — Tenchu 2 stages exported
 ### Added
 - `tools/assets/t2_stage.py`: Tenchu 2's stage geometry decoded (16 m streaming cells: `MAP.MSD`
