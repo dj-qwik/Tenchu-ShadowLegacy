@@ -1,22 +1,38 @@
 # Asset pipeline
 
-Status: **planning only**.
+Status (2026-12-02): **working for both games.** Tenchu 1: characters, weapons, animations,
+in-game model swap (R6b). Tenchu 2: everything Tenchu 1 has plus stages, objects, collision,
+mission variants and layouts (R6c). Plan and milestones:
+[docs/phase6/ASSET_PIPELINE_FEASIBILITY.md](docs/phase6/ASSET_PIPELINE_FEASIBILITY.md).
 
 ## Principles
-- Retail assets are read only from the player's own verified disc, at runtime or into ignored
-  local caches. Nothing extracted is committed or packaged.
-- Replacement assets (HD textures, models, audio) are user-installed mods/packs; we ship only
-  original or properly licensed content.
+- Retail assets are read only from the player's own verified disc, into ignored local folders
+  (`local/assets/<game>/`). Nothing extracted or generated from it is committed or packaged.
+- Replacement assets (HD textures, models) are generated on the player's PC or user-installed
+  packs; we ship only original or properly licensed content.
+- Every format reader is our own code (MIT), worked out on the disc and checked against the
+  running game.
 
-## Known disc structure (from Phase 0 verification)
-- Tenchu 1: `SYSTEM.CNF` → `SLUS_007.06`; further PS-X EXE overlays under `\TENCHU\`
-  (`RUN.EXE`, `MENU.EXE`, `MAIN.EXE`, `ENDING.EXE` — per reference research, to be confirmed
-  against our disc in Phase 1). Data in `.VOL` archives (AFS-style "IX" records per the
-  JP decomp research; USA layout to be confirmed).
-- Tenchu 2: `SYSTEM.CNF` → `SLUS_009.39`; structure to be catalogued in Phase 2.
+## For players
+Launcher → game page → **3D assets → Generate**, then Settings → Remastered → Character models
+(Original / Enhanced / Mannequin), and HD textures (docs/phase6/HD_TEXTURES.md).
 
-## Planned
-1. Read-only disc catalog tool (file list, sizes, types) for both discs → local report.
-2. Texture replacement: adopt PSXRecomp's DuckStation-compatible HD texture-pack format so
-   community packs/tools work.
-3. Model replacement: design in Phase 6 (TMD-level hooks), after fidelity is established.
+## Tools (`tools/assets/`, run with `C:\msys64\mingw64\bin\python3.exe -I`)
+| Game | Tool | What |
+|---|---|---|
+| T1 | `t1_vol.py`, `t1_batch.py`, `t1_character.py`, `t1_generate.py` | DATA.VOL, characters / weapons / animations to GLB, Generate step |
+| T2 | `t2_vol.py` | VOLUME.DAT list / extract (name hash) |
+| T2 | `t2_character.py`, `t2_batch.py`, `t2_generate.py` | characters, weapons, items to GLB; Generate step and packs |
+| T2 | `t2_motion.py` | motions: list, frame-exact `verify` against a capture, `export` (JSON + GLB) |
+| T2 | `t2_motion_capture.py` | records a character's poses from a replay (ground truth) |
+| T2 | `t2_stage.py` | stages: geometry, objects, sky, mission variants (`--variant`, `--evening`, `--all-variants`) |
+| T2 | `t2_collision.py` | collision: the game's floor query, coloured-surface export, variants |
+| T2 | `t2_layout.py` | mission layouts: start, named actors, routes, stage of each mission |
+| both | `gltf_to_slm.py`, `packs.py`, `blender_enhance.py`, `blender_mannequin.py`, `blender_preview.py` | replacement packs and previews |
+| both | `tools/texture_upscale.py` | HD texture packs |
+
+Formats: Tenchu 1 in docs/phase6/R6B_ASSET_PIPELINE.md, Tenchu 2 in
+docs/phase6/R6C_TENCHU2_DISCOVERY.md.
+
+## Next
+R6d (host scene layer: PBR materials, normal maps, shadow maps) and R6f (Tenchu 1 stages).

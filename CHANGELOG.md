@@ -2,6 +2,14 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.0-dev] — 2026-12-02 — Checkpoint: R6c (Tenchu 2 discovery) complete
+### Changed
+- R6c closed: Tenchu 2's volume, characters, motions, stages, objects, sky, collision, mission
+  variants and layouts are all read by our own tools and checked against the running game
+  (summary: docs/phase6/R6C_TENCHU2_DISCOVERY.md, close-out). ASSET_PIPELINE.md rewritten as
+  the current overview. Roadmap: R6c done, next R6d; deviation recorded (Ghidra not needed).
+  Tag `checkpoint-2026-12-02-phase6-r6c`.
+
 ## [0.7.14-dev] — 2026-12-02 — Tenchu 2 mission layouts and trigger zones
 ### Added
 - `tools/assets/t2_layout.py`: mission layouts (`SEQ<mission>.LAY`: player start, actors named

@@ -1,9 +1,38 @@
-# R6c — Tenchu 2 discovery (2026-12-01)
+# R6c — Tenchu 2 discovery (2026-12-01 .. 2026-12-02, **complete**)
 
 Goal (roadmap R6c): open Tenchu 2's data, identify its formats, and get its characters into
 glTF, as R6b did for Tenchu 1. Everything here was worked out on the player's disc with our own
 tools (no community material exists for Tenchu 2; nothing copied). Outputs stay in
 `local/assets/tenchu2/`.
+
+## Close-out (2026-12-02)
+Acceptance ("T2 Rikimaru exported to GLB with animation") is met: every clip of Rikimaru,
+Ayame and Tatsumaru is decoded frame-exact and exported on the rigged models. R6c went further
+than planned and also covers Tenchu 2's half of the stage work the roadmap lists under R6f.
+
+| Area | Tool | Verified how |
+|---|---|---|
+| Volume (`VOLUME.DAT`, name hash, 4,756 files) | `t2_vol.py` | hash checked on literal paths; extraction read-only |
+| Characters, weapons, items (`.MDL` + `.ARC`) | `t2_character.py`, `t2_batch.py` | Blender renders; RAM vs disc bytes |
+| In-game model swap (Remastered option) | `model_replace.c`, `t2_generate.py`, packs | game frames; replays in sync with packs loaded |
+| Motions (`.MOT` in the stage bundles, 1,752 clips) | `t2_motion.py` | 2,145 / 2,145 recorded frames bit-exact incl. blend-in |
+| Stage geometry (`MAP.MSD` + `MAP%04d.MDL`, 23 stages) | `t2_stage.py` | player on exported floors; game's loaded-piece window |
+| Stage objects and sky (`MAP.OSD`, `MAPOBJ.ARC`, `MAPBG*`) | `t2_stage.py` | 160 / 160 records equal the game's tables |
+| Collision (`MAP.MCD`, 62,784 boxes) | `t2_collision.py` | game's floor query reproduced; 39 / 45 player samples exact (rest mid-step) |
+| Mission variants (object sets, evening sky, extra collision) | `t2_stage.py`, `t2_collision.py` | flag case in game: `MAP_E.OSD` 106 / 106 |
+| Mission layouts (`SEQ<n>.LAY`), trigger zones | `t2_layout.py`, `t2_stage.read_osd` | start, routes, actors, triggers vs the game's tables |
+
+Open (meanings of fields, not structure; none blocks R6d): actor behaviour and route modes,
+trigger types other than 19, collision surface kinds 0x200..0x400, the geometry that goes with
+`MAP2/3.MCD`, the stage of 6 missions on near-twin stages, the run-time sky tint and dome spin,
+clip names (which id is walk or slash), the swap of items and of stages other than the Training
+Course in game (KI-028). Tenchu 2 memory card screen with HD textures: untested (PROGRESS
+item 21). The file-name count in the table below is the extractor's; the stage, motion and
+layout tools resolve further names (every `MAP%04d.MDL`, `SEQ%03d.LAY`, `<letter>_<nn>.MOT`)
+when they read.
+
+Tools are MIT; their outputs are game-derived and stay local. Unit tests:
+`tools/test_t2_motion.py`, `tools/test_t2_stage.py` (no disc needed).
 
 ## Results
 | Item | Status | Evidence |

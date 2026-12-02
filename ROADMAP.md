@@ -79,8 +79,10 @@ the original gameplay keeps running, using a hybrid of static recompilation and 
 decompilation of the *drawing* code, with all assets generated locally from the player's discs.
 Feasibility report and the expanded milestone list R6b–R6k (for review before implementation):
 [docs/phase6/ASSET_PIPELINE_FEASIBILITY.md](docs/phase6/ASSET_PIPELINE_FEASIBILITY.md). R6b done 2026-12-01 ([R6B_ASSET_PIPELINE.md](docs/phase6/R6B_ASSET_PIPELINE.md)); R6c (Tenchu 2)
-in progress: container, models, draw path, motion capture and the in-game character swap done
-([R6C_TENCHU2_DISCOVERY.md](docs/phase6/R6C_TENCHU2_DISCOVERY.md)); `.MOT` decoding, bundles and stages next. Phase 7 waits for the roadmap review. Checkpoint before this work: tag `checkpoint-2026-12-01-phase6-r6a`.
+done 2026-12-02: volume, characters, in-game swap, frame-exact motions, stages, objects, sky,
+collision, mission variants and layouts ([R6C_TENCHU2_DISCOVERY.md](docs/phase6/R6C_TENCHU2_DISCOVERY.md));
+next is R6d (host scene layer: PBR, shadows). Phase 7 waits for the roadmap review. Checkpoints:
+tag `checkpoint-2026-12-01-phase6-r6a` (before R6b), `checkpoint-2026-12-02-phase6-r6c` (R6c done).
 Acceptance: every feature opt-in and presentation-only (replays bit-identical), perf budget met,
 no retail-derived assets in git, plus Phase 4 manual play done and M checks per feature.
 Maintainer decisions 2026-11-30 (plan §8): finish Phase 5 carry-over first; AI texture upscaler
@@ -104,6 +106,7 @@ Mod manager, packaging (no retail data), updates & rollback, comprehensive QA.
 | 2026-11-30 | Bible §5 "optional ray tracing" | Not planned unless a sound method appears | PS1 primitive stream has no scene geometry, materials or lights; maintainer: skip if no good way. |
 | 2026-11-30 | Bible §5 "DLSS, FSR or other upscaling" | FSR 1 (spatial) only | Temporal upscalers need motion vectors; DLSS needs NVIDIA's proprietary SDK. Maintainer accepted. |
 | 2026-12-01 | Bible §5 "enhanced character models and environmental assets" (original plan: user-supplied models) | Assets are extracted from the player's own disc and modernised locally (automated pipeline), with community packs as an option | Maintainer has no artists or asset budget; derived assets stay local, like texture packs. |
+| 2026-12-02 | Feasibility plan R6c "install Ghidra" | Not installed; the decoding used our own read-only tools (`mips_scan.py --dis`, RAM dumps and write traces through the debug server, frame-exact comparisons) | Every format was resolved with them, and each result was checked against the running game, which a static decompiler alone would not give. Ghidra stays an option for larger decompilation in R6g/R6h. |
 | 2026-12-01 | Rule "no upstream edits" for the renderer | Tier B of the feasibility report needs one configure-time patched hook in the GL renderer (scene surface + depth before post) | The framework has no mid-frame hook; patched copy is anchor-checked like the Smooth-motion fix (to be confirmed at R6d). |
 | 2026-12-01 | Bible §5 "water" | Water reflections not planned for now (R5b no-go); HD water textures through R4 instead | Water is ordinary textured polygons; post passes cannot tell it apart without per-texture material tags, which the pinned framework lacks. Revisit if upstream adds them. |
 | 2026-12-01 | Bible §5 "dynamic lighting" | Screen-space lighting only (R5d) | The games light by baked vertex colours; no light or normal data exists beyond what the depth buffer gives. |
