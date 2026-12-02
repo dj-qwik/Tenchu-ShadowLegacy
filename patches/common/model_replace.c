@@ -68,7 +68,7 @@ typedef struct {
     MrList all;                       /* SLM3 */
     char name[64];
 } MrModel;
-#define MR_MAX_MODELS 256      /* Tenchu 2's generated packs hold 112 characters */
+#define MR_MAX_MODELS 1024     /* Tenchu 2's generated packs hold 267 models (characters, weapons, items) */
 static MrModel s_models[MR_MAX_MODELS];
 static int s_nmodels = 0, s_on = 0;
 
@@ -165,7 +165,7 @@ static void mr_load_pack(const char* dir) {
 
 /* ---- character recognition (fingerprint = per-part mesh vertex counts) ---- */
 typedef struct { uint32_t obj, check; int model; } MrObj;
-#define MR_OBJS 128
+#define MR_OBJS 512
 static MrObj s_objs[MR_OBJS];
 static int s_nobjs = 0, s_obj_next = 0;
 
@@ -320,8 +320,9 @@ static int mr_t2_xform(struct CPUState* cpu) {
 }
 
 static int mr_t2_model_for(uint32_t obj, uint32_t mdl) {
+    (void)obj;                                        /* recognition depends on the loaded model only */
     const uint32_t magic = psx_mod_read_word(mdl);
-    const int c = mr_cached(obj, mdl ^ magic);
+    const int c = mr_cached(mdl, magic);
     if (c != -2) return c;
     int found = -1;
     /* The first word differs per model; the half-word at +4 is 0 on the disc and the game sets
@@ -337,11 +338,19 @@ static int mr_t2_model_for(uint32_t obj, uint32_t mdl) {
             int same = 1;
             for (uint32_t k = 0; k < n && same; k++)
                 same = psx_mod_read_word(mdl + 0x10u + 16u * k + 8u) == md->fp[k];
-            if (same && md->uvhash) {         /* costume variants share vertex counts: UV layout decides */
-                if (!have_hash) {
+            if (same && md->uvhash) {   /* variants / left-right pieces share vertex counts: the shape decides */
+                if (!have_hash) {       /* UV layout, then every vertex position (as gltf_to_slm.t2_original) */
                     uint32_t hh = 2166136261u;
                     for (uint32_t i = 0; i < npolys; i++)
                         for (uint32_t w = 4; w <= 8; w += 4) { hh ^= psx_mod_read_word(poff + 28u * i + w); hh *= 16777619u; }
+                    for (uint32_t k = 0; k < n; k++) {
+                        const uint32_t cnt = psx_mod_read_word(mdl + 0x10u + 16u * k + 8u);
+                        const uint32_t vp = psx_mod_read_word(mdl + 0x10u + 16u * k + 12u);
+                        for (uint32_t i = 0; i < cnt && i < 4096u; i++) {
+                            hh ^= psx_mod_read_word(vp + 8u * i); hh *= 16777619u;
+                            hh ^= psx_mod_read_word(vp + 8u * i + 4u) & 0xFFFFu; hh *= 16777619u;
+                        }
+                    }
                     uvhash = hh; have_hash = 1;
                 }
                 same = uvhash == md->uvhash;
@@ -349,7 +358,7 @@ static int mr_t2_model_for(uint32_t obj, uint32_t mdl) {
             if (same) found = m;
         }
     }
-    return mr_cache(obj, mdl ^ magic, found);
+    return mr_cache(mdl, magic, found);
 }
 
 static int mr_t2_draw(struct CPUState* cpu) {

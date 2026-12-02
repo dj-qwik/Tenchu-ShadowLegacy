@@ -58,6 +58,13 @@ def games(m: dict) -> dict:
     return {m.get("game", "tenchu1"): m.get("models", [])}
 
 
+def slm_name(game: str, target: str) -> str:
+    """Built file name: Tenchu 1 by file stem (rikimaru.slm); Tenchu 2 with its folder, since
+    actor, weapon and item folders reuse names (actor_rikimaru.slm, weapon_boron.slm)."""
+    t = Path(target)
+    return (f"{t.parent.name.lower()}_{t.stem.lower()}.slm" if game == "tenchu2" else f"{t.stem.lower()}.slm")
+
+
 def listing() -> list[dict]:
     out = []
     for d in sorted(PACKS.glob("*/pack.json")) if PACKS.is_dir() else []:
@@ -88,7 +95,7 @@ def build(pid: str, only: str | None = None) -> dict:
         for e in models:
             src = PACKS / pid / e["file"]
             orig = CDIMAGE[game] / e["target"]
-            dst = out / (Path(e["target"]).stem.lower() + ".slm")
+            dst = out / slm_name(game, e["target"])
             try:
                 st = (gltf_to_slm.convert_v3(src, dst, gltf_to_slm.fingerprint_t2(orig), gltf_to_slm.t2_original(orig))
                       if game == "tenchu2"
@@ -125,8 +132,9 @@ def write_generated(pid: str, name: str, game: str, shareable: bool, models: lis
     entries = []
     for target, glb in models:
         if glb.is_file():
-            shutil.copyfile(glb, src / glb.name)
-            entries.append({"target": target, "file": f"models-{game}/{glb.name}"})
+            name = Path(slm_name(game, target)).with_suffix(".glb").name    # unique across folders
+            shutil.copyfile(glb, src / name)
+            entries.append({"target": target, "file": f"models-{game}/{name}"})
     sections[game] = entries
     (d / "pack.json").write_text(json.dumps({"format": 2, "id": pid, "name": name, "author": "Shadow Legacy generator",
                                              "licence": note, "shareable": shareable, "games": sections}, indent=1),

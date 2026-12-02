@@ -2,6 +2,16 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.4-dev] — 2026-12-01 — Phase 6 R6c (part 4): Tenchu 2 weapons and items
+### Added
+- Tenchu 2 weapons (127) and items (26) exported with their shared texture archives and
+  included in the generated packs (267 models each); weapons replace in game (sword sheathed
+  and in hand).
+### Changed
+- Tenchu 2 recognition hashes vertex positions as well as the UV layout (left / right pieces);
+  recognition cache keyed by the loaded model (512 entries); loader holds up to 1,024 models.
+- Tenchu 2 pack files are named `<folder>_<name>.slm` / `.glb` (folders reuse names).
+
 ## [0.7.3-dev] — 2026-12-01 — Phase 6 R6c (part 3): Tenchu 2 character models in game
 ### Added
 - Remastered → Character models now works in Tenchu 2: `model_replace.c` serves both games

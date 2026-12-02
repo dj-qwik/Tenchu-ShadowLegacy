@@ -102,18 +102,28 @@ DEFAULT_SHADE = 96     # Tenchu 2 lighting-table index for vertices with no colo
 
 def t2_original(mdl: Path) -> dict:
     """What the Tenchu 2 hook needs from the original model besides the fingerprint: its
-    polygon count, a hash of its UV layout (tells costume variants with equal vertex counts
-    apart) and, per texture page / palette pair, the first polygon using it (the hook reads
-    that polygon's live pair from RAM, so relocated textures and palette swaps stay right)."""
+    polygon count, a shape hash (UV layout, then every vertex position: tells costume variants
+    and left / right pieces with equal vertex counts apart) and, per texture page / palette pair,
+    the first polygon using it (the hook reads that polygon's live pair from RAM, so relocated
+    textures and palette swaps stay right). RAM holds the same bytes as the file (checked)."""
     d = mdl.read_bytes()
+    nparts = struct.unpack_from("<H", d, 6)[0]
     npolys, poff = struct.unpack_from("<HI", d, 10)
+
+    def mix(h, w):
+        return ((h ^ w) * 16777619) & 0xFFFFFFFF
     h, first = 2166136261, {}
     for i in range(npolys):
         o = poff + 28 * i
         for w in struct.unpack_from("<2I", d, o + 4):
-            h = ((h ^ w) * 16777619) & 0xFFFFFFFF
+            h = mix(h, w)
         cba, tsb = struct.unpack_from("<HH", d, o)
         first.setdefault((tsb, cba), i)
+    for k in range(nparts):
+        cnt, voff = struct.unpack_from("<2I", d, 0x10 + 16 * k + 8)
+        for i in range(cnt):
+            w0, w1 = struct.unpack_from("<2I", d, voff + 8 * i)
+            h = mix(mix(h, w0), w1 & 0xFFFF)
     return {"npolys": npolys, "uvhash": h, "materials": first}
 
 

@@ -75,6 +75,16 @@ that (one skinned mesh, each vertex weighted to its part).
   `t2_batch.py` (114 actor models with 8+ parts; 25 named, the rest by key; parents may follow
   their children), packs `original`, `enhanced-auto` (Blender, whole-mesh mode for continuous
   meshes so the joints stay closed) and `mannequin-test` (Rikimaru, Ayame). About 3 minutes.
+- **Weapons and items (part 4).** The 129 WEAPON (127 exported; two have archive-style names)
+  and 26 ITEM models are single-part MDLs drawn
+  by the same routine (verified for the sword: sheathed on the back and in hand during attacks),
+  so the same hook replaces them. `t2_batch.py` exports them with the shared archives
+  (WEAPON.ARC + NINJA.ARC, ITEM.ARC); packs now hold 267 models, built as `<folder>_<name>.slm`
+  (folders reuse names, e.g. BORON is an actor and a weapon). Recognition hashes the UV layout
+  *and every vertex position* (left / right pieces such as TSUME_L / TSUME_R share counts and
+  UVs); RAM holds the same vertex and polygon bytes as the disc (checked). The recognition
+  cache is keyed by the loaded model (not the draw object) and holds 512 entries; the loader
+  holds up to 1,024 models.
 - **Developer switch.** `SHADOW_MODEL_DEBUG=1` records without swapping, `2` drops without
   drawing; TCP `{"cmd":"mod_cmd","name":"shadow.models"}` lists recent ranges and odd drops.
 - Limits: KNOWN_ISSUES KI-028.
@@ -92,7 +102,7 @@ Limits: only motions the replay shows are captured; a full set needs the `.MOT` 
 1. Decode `.MOT` at `0x8001B4D4` / `0x8002EC0C` (Ghidra is a candidate for this routine) → every
    clip, verified against captured poses.
 2. `.CAB` unpacking (same key scheme) and better name recovery from it.
-3. ~~Guest-invisible swap for Tenchu 2~~ done (above); weapons, items and stage objects
-   (single-part models drawn by the same routine) next.
-4. ~~Batch export of all actors; Generate step and packs~~ done; weapons and textures for
+3. ~~Guest-invisible swap for Tenchu 2~~ done (above), ~~weapons and items~~ done; stage
+   objects (single-part models in the MAP folders, drawn by the same routine) next.
+4. ~~Batch export of actors, weapons, items; Generate step and packs~~ done; textures for
    actors known only by key (from the stage bundles) next.

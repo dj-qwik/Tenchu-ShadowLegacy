@@ -97,19 +97,23 @@ def export(name: str, out: Path, captures: list[Path] = ()) -> dict:
     return export_file(ACTOR / f"{name}.MDL", ACTOR / f"{name}.ARC", out, captures)
 
 
-def export_file(mdl: Path, arc: Path | None, out: Path, captures: list[Path] = ()) -> dict:
-    """Any MDL (named or by key) with its texture archive when known; without one the
-    materials keep the game's texture page / palette names over blank images (enough for
-    in-game replacement, which draws with the game's own VRAM)."""
+def export_file(mdl: Path, arc, out: Path, captures: list[Path] = ()) -> dict:
+    """Any MDL (named or by key) with its texture archive(s) when known (a path or a list,
+    uploaded in order); without one the materials keep the game's texture page / palette names
+    over blank images (enough for in-game replacement, which draws with the game's own VRAM)."""
     name = mdl.stem.upper()
     d = mdl.read_bytes()
     parts, verts, owner, polys, nverts = read_mdl(d)
     vram = bytearray(1024 * 512 * 2)
     ntim = 0
-    if arc is not None and arc.is_file():
-        a = arc.read_bytes()
+    for arc_path in ([arc] if isinstance(arc, Path) else list(arc or [])):
+        if not arc_path.is_file():
+            continue
+        a = arc_path.read_bytes()
         n = struct.unpack_from("<I", a, 0)[0]
-        for k in range(n):
+        for k in range(min(n, 4096)):
+            if 8 + 4 * k > len(a):
+                break
             at = 4 + struct.unpack_from("<I", a, 4 + 4 * k)[0]      # offsets count from byte 4
             if at + 8 <= len(a) and struct.unpack_from("<I", a, at)[0] == 0x10:
                 F.tim_blit(vram, a, at)

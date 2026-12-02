@@ -618,7 +618,8 @@ void App::page_game(ImVec2 a, ImVec2 b) {
             if (ImGui::Button(ch ? "Regenerate" : "Generate", ImVec2(165, 0)) && !busy)
                 start_task("Generating " + g["title"].s() + " 3D assets", "assets generate " + game_id_);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Extracts characters (Tenchu 1: also weapons and animations) from your disc to glTF, and builds\n"
+                ImGui::SetTooltip("Extracts characters and weapons (Tenchu 1: also animations; Tenchu 2: also items) from your disc\n"
+                                  "to glTF, and builds\n"
                                   "the Remastered character model packs (Settings -> Character models).\n"
                                   "Everything stays on this PC.");
         }

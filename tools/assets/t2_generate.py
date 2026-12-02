@@ -7,9 +7,10 @@
   python tools/assets/t2_generate.py [--skip-enhance]
 
 1. Extract \\TENCHU2\\VOLUME.DAT (read-only on the dump) to local/assets/tenchu2/vol.
-2. Export every character model (rigged GLB): local/assets/tenchu2/models (t2_batch.py).
+2. Export every character (rigged GLB), weapon and item: local/assets/tenchu2/models
+   (t2_batch.py).
 3. Pack "original" (round-trip of the extracted models: a check that replacement is exact).
-4. Pack "enhanced-auto": every character through Blender's automated enhancement (weld,
+4. Pack "enhanced-auto": every model through Blender's automated enhancement (weld,
    creases, subdivision), when Blender is installed (local/tools/blender-*).
 5. Pack "mannequin-test": procedural mannequins (no game data) for Rikimaru and Ayame.
 Each pack gets a Tenchu 2 section next to Tenchu 1's (SLM3). Prints @@progress lines for the
@@ -44,22 +45,26 @@ def main() -> int:
     progress("export", 20)
     print(run([PY, "-I", str(tools / "t2_batch.py")]).strip().splitlines()[-1])
     report = json.loads((MODELS / "report.json").read_text(encoding="utf-8"))
-    chars = report["characters"]           # name -> {"file": "GAME/ACTOR/...", ...}
+    chars = report["characters"]           # name -> {"file": "GAME/ACTOR/...", "glb": "...", ...}
+    # characters, weapons and items: (target, glb relative to models/)
+    models = [(c["file"], c["glb"]) for kind in ("characters", "weapons", "items") for c in report.get(kind, {}).values()]
     note = "Derived from your disc: do not share"
     progress("pack original", 45)
     res = {"original": packs.write_generated("original", "Original (round-trip check)", GAME, False,
-                                             [(c["file"], MODELS / f"{n.lower()}.glb") for n, c in chars.items()], note)}
+                                             [(t, MODELS / g) for t, g in models], note)}
     b = blender()
     if b and not a.skip_enhance:
         progress("enhance (Blender)", 55)
         enh = MODELS / "enhanced"
         enh.mkdir(exist_ok=True)
-        jobs = [[str(MODELS / f"{n.lower()}.glb"), str(enh / f"{n.lower()}.glb")] for n in chars]
+        jobs = [[str(MODELS / g), str(enh / g)] for _t, g in models]
+        for _s, o in jobs:
+            Path(o).parent.mkdir(parents=True, exist_ok=True)
         (enh / "jobs.json").write_text(json.dumps(jobs), encoding="utf-8")
         run([str(b), "-b", "--factory-startup", "-P", str(tools / "blender_enhance.py"), "--", str(enh / "jobs.json"), "1"])
         progress("pack enhanced", 85)
         res["enhanced-auto"] = packs.write_generated("enhanced-auto", "Enhanced (automatic)", GAME, False,
-                                                     [(c["file"], enh / f"{n.lower()}.glb") for n, c in chars.items()], note)
+                                                     [(t, enh / g) for t, g in models], note)
         progress("mannequin", 92)
         man = MODELS / "mannequin"
         man.mkdir(exist_ok=True)
