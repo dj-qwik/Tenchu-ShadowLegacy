@@ -25,6 +25,11 @@ t = ((f - f0) << 5) / (f1 - f0) (0..32) picks a row of the game's cubic Hermite 
 Catmull-Rom tangents T0 = (k1 - kprev) * dt/(f1 - fprev), T1 = (knext - k0) * dt/(fnext - f0) in
 the game's integer arithmetic. Reproduced bit for bit here.
 
+Blend-in (0x8001A768 clip start, 0x8001ACC4 per tick): starting a clip wraps the current part
+angles into -2048..2048 and sets the clip frame to -blend; while it is negative, every tick moves
+each value towards the clip's first key by (key0 - value) / remaining ticks (truncated), so the
+last blend tick lands on key0 exactly (`blend_frames`).
+
 Reads the volume files extracted by t2_vol.py and the Hermite table from GAME.EXE on the
 player's disc. Output is game-derived: it stays under local/ (ignored), never committed.
 """
@@ -180,6 +185,35 @@ def evaluate(ks: list, last: int, f: int):
     return out
 
 
+def wrap_angle(a: int) -> int:
+    """0x8001A964: the current pose's angles at a clip start, folded into -2048..2048."""
+    if abs(a) > 2048:
+        a = a - 4096 if a >= 0 else a + 4096
+    q = (a + 4095 if a < 0 else a) >> 12
+    return s16(a - (q << 12))
+
+
+def blend_frames(prev_rot: list, clip: dict, prev_root=None, hip: int = 0) -> list:
+    """The poses the game shows while blending into `clip` from the pose `prev_rot` (one
+    [x, y, z] per part), one per clip frame -blend .. -1. prev_root: part 0's translation as
+    the draw object holds it (x, scaled y, z), blended towards the first root key when given
+    (hip = part 0's rest height, the y scale)."""
+    rot = [[wrap_angle(v) for v in r] for r in prev_rot]
+    root = list(prev_root) if prev_root is not None else None
+    n = min(len(rot), len(clip["tracks"]))
+    out = []
+    for left in range(clip["blend"], 0, -1):
+        for k in range(n):
+            k0 = clip["tracks"][k][0]
+            rot[k] = [s16(rot[k][c] + tdiv(k0[c] - rot[k][c], left)) for c in range(3)]
+        if root is not None:
+            r0 = clip["root"][0]
+            want = [r0[0], (r0[1] * hip) >> 12, r0[2]]
+            root = [root[c] + tdiv(want[c] - root[c], left) for c in range(3)]
+        out.append({"rot": [list(r) for r in rot], "root_t": list(root) if root else None})
+    return out
+
+
 def clip_frames(clip: dict) -> list:
     """Per frame 0..last: {"rot": [[x, y, z] per part], "root": [x, y, z]}."""
     return [{"rot": [evaluate(t, clip["last"], f) for t in clip["tracks"]],
@@ -223,24 +257,70 @@ def cmd_verify(a) -> int:
             if None in rot:
                 continue
             table.setdefault(json.dumps(rot), []).append((c["stages"][0], cid, f))
-    hits, miss, seq = 0, [], []
-    for fr in cap["frames"]:
-        key = json.dumps([p["rot"] for p in fr["pose"]])
-        m = table.get(key)
-        if m:
-            hits += 1
-            seq.append((fr["frame"], m[0][1], m[0][2]))
-        else:
-            miss.append(fr["frame"])
+    frames = cap["frames"]
+    match = []                                  # per captured frame: (clip id, clip frame) or None
+    for fr in frames:
+        m = table.get(json.dumps([p["rot"] for p in fr["pose"]]))
+        match.append((m[0][1], m[0][2]) if m else None)
+    hits = sum(1 for m in match if m)
+    # Frames between clips: the blend-in from the last shown pose into the next clip's first key.
+    clips = all_clips(char)
+    hip = 0
+    try:
+        from t2_character import ACTOR, read_mdl
+        hip = read_mdl((ACTOR / f"{CHARS[char]}.MDL").read_bytes())[0][0]["offset"][1]
+    except (OSError, KeyError, IndexError):
+        pass
+    blend_ok, blend_bad, root_bad, miss = 0, [], 0, []
+    i = 0
+    while i < len(frames):
+        if match[i]:
+            i += 1
+            continue
+        j = i
+        while j < len(frames) and not match[j]:
+            j += 1
+        if i == 0 or j == len(frames) or match[j][1] != 0:
+            miss += [frames[k]["frame"] for k in range(i, j)]
+            i = j
+            continue
+        nxt = clips[match[j][0]]
+        poses, at = [], 0
+        for k in range(i, j):
+            pose = frames[k]["pose"]
+            rot = [p["rot"] for p in pose]
+            while at < len(poses) and poses[at]["rot"][:nparts] != rot:
+                at += 1
+            if at >= len(poses):
+                # A blend starts on this tick from the pose shown before it: into the clip that
+                # follows, or into a clip the game replaced again before it got anywhere.
+                base = frames[k - 1]["pose"]
+                for c in [nxt] + list(clips.values()):
+                    if c["blend"] > 0 and len(c["tracks"]) >= nparts:
+                        cand = blend_frames([p["rot"] for p in base], c, base[0]["t"], hip)
+                        if cand[0]["rot"][:nparts] == rot:
+                            poses, at = cand, 0
+                            break
+            if at < len(poses):
+                blend_ok += 1
+                root_bad += poses[at]["root_t"] != pose[0]["t"]
+            else:
+                blend_bad.append(frames[k]["frame"])
+                poses, at = [], 0
+        i = j
     runs = []
-    for g, cid, f in seq:
+    for fr, m in zip(frames, match):
+        if not m:
+            continue
+        g, (cid, f) = fr["frame"], m
         if runs and runs[-1]["clip"] == cid and g - runs[-1]["to_game"] <= 2:
             runs[-1]["to_game"], runs[-1]["to_frame"] = g, f
         else:
             runs.append({"clip": cid, "from_game": g, "to_game": g, "from_frame": f, "to_frame": f})
-    print(json.dumps({"frames": len(cap["frames"]), "exact": hits, "missed": len(miss),
-                      "missed_first": miss[:20], "clip_runs": runs[:40]}, indent=1))
-    return 0 if hits else 1
+    print(json.dumps({"frames": len(frames), "exact": hits, "blend_exact": blend_ok,
+                      "blend_root_differs": root_bad, "blend_missed": blend_bad[:20],
+                      "unexplained": len(miss), "unexplained_first": miss[:20], "clip_runs": runs[:40]}, indent=1))
+    return 0 if hits and not blend_bad and not miss else 1
 
 
 def cmd_export(a) -> int:

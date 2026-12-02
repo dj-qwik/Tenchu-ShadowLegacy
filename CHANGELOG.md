@@ -2,6 +2,15 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.9-dev] — 2026-12-02 — Tenchu 2 motion blend-in
+### Added
+- `t2_motion.py`: the blend-in between clips (`blend_frames`: the game folds the current angles
+  into half a turn, then moves them by (first key - value) / remaining ticks each tick).
+  `verify` now accounts for every captured frame: 2,145 of 2,145 exact (2,095 inside clips,
+  50 blend frames, root translation included).
+- `tools/test_t2_motion.py`: 7 unit tests on synthetic data (key hits, wrap, blend, MOT and
+  bundle parsing).
+
 ## [0.7.8-dev] — 2026-12-02 — Tenchu 2 motions decoded
 ### Added
 - `tools/assets/t2_motion.py`: Tenchu 2's `.MOT` motions decoded and evaluated exactly as the game
