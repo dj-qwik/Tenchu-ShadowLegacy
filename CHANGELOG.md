@@ -2,6 +2,17 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.1-dev] — 2026-12-01 — Phase 6 R6c (part 1): Tenchu 2 discovery
+### Added
+- `tools/assets/t2_vol.py`: reads Tenchu 2's VOLUME.DAT (layout and the game's name hash
+  worked out from GAME.EXE), extracts all 4,756 files read-only, recovers 622 file and 40
+  directory names from the executables' strings.
+- `tools/assets/t2_character.py`: actor `.MDL` + `.ARC` to a rigged, textured GLB (continuous
+  skinned mesh). Rikimaru and Tatsumaru verified in Blender.
+- `docs/phase6/R6C_TENCHU2_DISCOVERY.md`: formats, findings, next steps.
+### Not done yet
+- Motions, level bundles, stages, runtime draw path (no in-game replacement for Tenchu 2 yet).
+
 ## [0.7.0-dev] — 2026-12-01 — Phase 6 R6b: Tenchu 1 asset pipeline v1 and replacement models
 ### Added
 - Game page → **3D assets → Generate** (`shadow.py assets generate tenchu1`): extracts the disc,

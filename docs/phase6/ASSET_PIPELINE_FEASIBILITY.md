@@ -146,7 +146,7 @@ guest RAM is written (tier A links into the game's ordering table; tier B/C will
 | # | Milestone | Both games? | Effort | Acceptance |
 |---|---|---|---|---|
 | R6b (**done 2026-12-01**, [R6B_ASSET_PIPELINE.md](R6B_ASSET_PIPELINE.md); replacement made guest-invisible instead of OT links) | Asset pipeline v1 (T1): batch extraction of all characters, weapons and animations to GLB; rig + retarget map; community pack format; launcher "Generate assets" step; tier A replacement as an opt-in Remastered option with OT writes kept out of replays where possible | T1 | M | Every T1 character exports and re-imports round-trip identical in game; replays exact with the option off |
-| R6c | T2 discovery: install Ghidra; `VOLUME.DAT` hash + extractor; locate T2 character/world draw paths and formats | T2 | L | T2 Rikimaru exported to GLB with animation |
+| R6c (**in progress**: container, models, textures done 2026-12-01, [R6C_TENCHU2_DISCOVERY.md](R6C_TENCHU2_DISCOVERY.md)) | T2 discovery: install Ghidra; `VOLUME.DAT` hash + extractor; locate T2 character/world draw paths and formats | T2 | L | T2 Rikimaru exported to GLB with animation |
 | R6d | Tier B host scene layer: renderer hook patch (anchor-checked), GL host renderer for replacement meshes with PBR, normal maps, moon/torch shadow maps, depth test against the game | both | L | A PBR replacement character lit and shadowed correctly in game; frame budget met |
 | R6e | Material generation: PBR maps from textures (normal/roughness/metallic heuristics) + per-asset overrides | both | M | Generated maps visible under tier B |
 | R6f | T1 stage extraction: terrain + props + placements + collision to GLB/Blender scenes | T1 | M | Mission 1 opens in Blender at correct scale with collision overlay |

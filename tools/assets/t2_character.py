@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Monkey Business Software
+"""Export a Tenchu 2 actor (GAME\\ACTOR\\<NAME>.MDL + <NAME>.ARC) to a rigged GLB.
+
+  python tools/assets/t2_character.py RIKIMARU [--out file.glb]
+
+Formats (worked out 2026-12-01 from the player's disc; our own reader, see
+docs/phase6/R6C_TENCHU2_DISCOVERY.md):
+- .MDL: u32 magic 0xA051xxxx (low half varies), u16 0, u16 parts, u16 vertices, u16 polygons, u32 polygon offset;
+  per part (16 bytes from 0x10): s16 x, y, z rest offset, s16 parent (-1 root), u32 vertex count,
+  u32 vertex offset (8-byte vertices x, y, z, pad, in the part's space). Polygons (28 bytes):
+  u16 palette (CBA), u16 texture page (TSB), 4 x (u8 u, u8 v), 4 x u16 shade, 4 x u16 vertex
+  byte offset from the first vertex block (0xFFFF = triangle). A polygon may join vertices of
+  different parts: the mesh is continuous and each vertex follows its own part.
+- .ARC: u32 count, u32 offsets[count] (from byte 4) -> TIM images (uploaded to their own VRAM rectangles).
+Output: one skinned mesh (each vertex 100% on its part's joint), joints part00.. with the rest
+offsets, textures decoded per page + palette. Units mm, axes PS1 -> glTF (x, -y, -z). The result
+comes from the player's disc: it stays under local/.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import t1_formats as F  # noqa: E402  (TIM upload helper)
+from tmd_extract import SCALE, Glb, texture_png  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+ACTOR = ROOT / "local" / "assets" / "tenchu2" / "vol" / "GAME" / "ACTOR"
+
+
+def read_mdl(d: bytes):
+    magic, _z, nparts, nverts, npolys, poff = struct.unpack_from("<IHHHHI", d, 0)
+    if magic >> 16 != 0xA051:            # low half varies per file (0x0650, 0x1351, ...)
+        raise ValueError(f"not a Tenchu 2 MDL (magic 0x{magic:08X})")
+    parts, vbase = [], None
+    for k in range(nparts):
+        x, y, z, par, cnt, off = struct.unpack_from("<4h2I", d, 0x10 + 16 * k)
+        parts.append({"offset": (x, y, z), "parent": par, "count": cnt, "at": off})
+        vbase = off if vbase is None else min(vbase, off)
+    owner = {}
+    verts = {}
+    for k, p in enumerate(parts):
+        for i in range(p["count"]):
+            o = p["at"] + 8 * i
+            verts[o - vbase] = struct.unpack_from("<3h", d, o)
+            owner[o - vbase] = k
+    polys = []
+    for i in range(npolys):
+        o = poff + 28 * i
+        cba, tsb = struct.unpack_from("<HH", d, o)
+        uv = [(d[o + 4 + 2 * j], d[o + 5 + 2 * j]) for j in range(4)]
+        shade = struct.unpack_from("<4H", d, o + 12)
+        vi = struct.unpack_from("<4H", d, o + 20)
+        polys.append({"cba": cba, "tsb": tsb, "uv": uv, "shade": shade, "v": vi})
+    return parts, verts, owner, polys, nverts
+
+
+def export(name: str, out: Path) -> dict:
+    d = (ACTOR / f"{name}.MDL").read_bytes()
+    parts, verts, owner, polys, nverts = read_mdl(d)
+    vram = bytearray(1024 * 512 * 2)
+    arc = ACTOR / f"{name}.ARC"
+    ntim = 0
+    if arc.is_file():
+        a = arc.read_bytes()
+        n = struct.unpack_from("<I", a, 0)[0]
+        for k in range(n):
+            at = 4 + struct.unpack_from("<I", a, 4 + 4 * k)[0]      # offsets count from byte 4
+            if at + 8 <= len(a) and struct.unpack_from("<I", a, at)[0] == 0x10:
+                F.tim_blit(vram, a, at)
+                ntim += 1
+    glob = []
+    for k, p in enumerate(parts):
+        o = list(p["offset"])
+        if p["parent"] >= 0:
+            o = [o[j] + glob[p["parent"]][j] for j in range(3)]
+        glob.append(o)
+    g, mats, groups = Glb(), {}, {}
+    bad = 0
+    for p in polys:
+        n = 3 if p["v"][3] == 0xFFFF else 4
+        if any(p["v"][j] not in verts for j in range(n)):
+            bad += 1
+            continue
+        key = (p["tsb"], p["cba"])
+        if key not in mats:
+            img = len(g.j["images"])
+            g.j["images"].append({"bufferView": g.view(texture_png(bytes(vram), *key)), "mimeType": "image/png",
+                                  "name": f"tsb{key[0]:04X}_cba{key[1]:04X}"})
+            g.j["textures"].append({"source": img, "sampler": 0})
+            g.j["materials"].append({"name": f"tex_{key[0]:04X}_{key[1]:04X}", "doubleSided": True,
+                                     "alphaMode": "MASK", "alphaCutoff": 0.5,
+                                     "pbrMetallicRoughness": {"baseColorTexture": {"index": img},
+                                                              "metallicFactor": 0.0, "roughnessFactor": 1.0}})
+            mats[key] = len(g.j["materials"]) - 1
+        grp = groups.setdefault(mats[key], {"pos": [], "uv": [], "col": [], "j": [], "w": []})
+        for tri in [(0, 1, 2)] + ([(1, 3, 2)] if n == 4 else []):
+            for t in tri:
+                off = p["v"][t]
+                k = owner[off]
+                x, y, z = verts[off]
+                grp["pos"] += [(x + glob[k][0]) * SCALE, -(y + glob[k][1]) * SCALE, -(z + glob[k][2]) * SCALE]
+                u, v = p["uv"][t]
+                grp["uv"] += [(u + 0.5) / 256.0, (v + 0.5) / 256.0]
+                s = min(1.0, (p["shade"][t] & 0xFF) / 128.0) if p["shade"][t] else 1.0
+                grp["col"] += [s, s, s, 1.0]
+                grp["j"] += [k, 0, 0, 0]
+                grp["w"] += [1.0, 0.0, 0.0, 0.0]
+    prims = []
+    for mi, grp in groups.items():
+        nv = len(grp["pos"]) // 3
+        prims.append({"attributes": {"POSITION": g.accessor(grp["pos"], 3, minmax=True),
+                                     "TEXCOORD_0": g.accessor(grp["uv"], 2), "COLOR_0": g.accessor(grp["col"], 4),
+                                     "JOINTS_0": g.accessor(grp["j"], 4, 5123), "WEIGHTS_0": g.accessor(grp["w"], 4)},
+                      "indices": g.accessor(list(range(nv)), 1, 5125), "material": mi})
+    jb = len(g.j["nodes"])
+    for k, p in enumerate(parts):
+        x, y, z = p["offset"]
+        g.j["nodes"].append({"name": f"part{k:02d}", "translation": [x * SCALE, -y * SCALE, -z * SCALE]})
+    for k, p in enumerate(parts):
+        if p["parent"] >= 0:
+            g.j["nodes"][jb + p["parent"]].setdefault("children", []).append(jb + k)
+    ibm = []
+    for k in range(len(parts)):
+        t = glob[k]
+        ibm += [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -t[0] * SCALE, t[1] * SCALE, t[2] * SCALE, 1]
+    roots = [jb + k for k, p in enumerate(parts) if p["parent"] < 0]
+    g.j["skins"] = [{"joints": [jb + k for k in range(len(parts))], "skeleton": roots[0],
+                     "inverseBindMatrices": g.accessor(ibm, 16)}]
+    g.j["meshes"].append({"name": name.lower(), "primitives": prims})
+    mesh_node = len(g.j["nodes"])
+    g.j["nodes"].append({"name": f"{name.lower()}_mesh", "mesh": 0, "skin": 0})
+    root = len(g.j["nodes"])
+    g.j["nodes"].append({"name": name.lower(), "children": roots + [mesh_node]})
+    g.j["scenes"][0]["nodes"] = [root]
+    g.write(out)
+    return {"name": name, "parts": len(parts), "vertices": nverts, "polygons": len(polys), "bad_polygons": bad,
+            "materials": len(g.j["materials"]), "tims": ntim}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("name")
+    ap.add_argument("--out", type=Path)
+    a = ap.parse_args()
+    out = a.out or (ROOT / "local" / "assets" / "tenchu2" / "models" / f"{a.name.lower()}.glb")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    print(json.dumps({"out": str(out), **export(a.name.upper(), out)}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
