@@ -2,6 +2,19 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.2-dev] — 2026-12-01 — Phase 6 R6c (part 2): Tenchu 2 draw path and motion capture
+### Added
+- `tools/assets/t2_motion_capture.py`: records a character's per-frame pose from a replayed run
+  (RAM-write trace, every frame exact) — interim animation source until `.MOT` is decoded.
+- `t2_character.py --anim`: adds captured motions to the GLB as glTF animations (verified in
+  Blender: Rikimaru, 379 frames).
+### Found
+- Tenchu 2 character draw path (`0x80018DB0`, hot loop copied into low RAM), per-part pose
+  records (draw object +0x5C, 0x58 bytes, Y·X·Z angles at +0x50) and the `.MOT` decoder location
+  (`0x8001B4D4` → `0x8002EC0C`). Details in `docs/phase6/R6C_TENCHU2_DISCOVERY.md`.
+### Not done yet
+- `.MOT` decoding, `.CAB`, stages, in-game replacement for Tenchu 2.
+
 ## [0.7.1-dev] — 2026-12-01 — Phase 6 R6c (part 1): Tenchu 2 discovery
 ### Added
 - `tools/assets/t2_vol.py`: reads Tenchu 2's VOLUME.DAT (layout and the game's name hash

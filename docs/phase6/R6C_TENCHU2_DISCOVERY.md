@@ -13,9 +13,11 @@ tools (no community material exists for Tenchu 2; nothing copied). Outputs stay 
 | Character models `.MDL` | **Decoded**; Rikimaru (15 parts, 233 vertices, 348 polygons) and Tatsumaru (16 parts) export as rigged, textured GLB and render correctly in Blender | `tools/assets/t2_character.py`; `local/assets/tenchu2/models/t2_pair.png` |
 | Texture archives `.ARC` | **Decoded** (count + offsets from byte 4 → TIMs) | 21 TIMs for Rikimaru |
 | Level bundles `.CAB` | Structure seen: an entry count, then records reusing the volume's (directory key, file key, offset) scheme | not unpacked yet |
-| Motions `.MOT` | Located by name pattern (`%s%c_%02d.mot`); format not decoded yet | — |
+| Motions `.MOT` | Container read (count + offsets from byte 4); clips are bit-packed and **not decoded yet**. The decoder is located: the per-frame pose writer (angle blend) at `0x8002EC0C`, called from `0x8001B4D4` | write trace on the pose angles |
+| Motion capture (interim) | **Working**: the replayed game's decoded poses are recorded per frame from the RAM-write trace (379 of 379 frames, 0 missed) and exported as a glTF animation; renders as a coherent pose in Blender | `tools/assets/t2_motion_capture.py`, `t2_character.py --anim`; `local/assets/tenchu2/models/rikimaru_captured.png` |
 | Stages `.MCD` / `.LAY` | Located (`MAP<n>\MAP.MCD`, `MAP2.MCD`, `MAP3.MCD`, layouts `SEQ<nnn>.LAY`); not decoded yet | — |
-| Runtime character draw path | Not located yet: no Tenchu 1 patterns; the 28-byte polygon records are not read directly by any routine (probably converted at load); the full-matrix loaders found are a point-visibility test (`0x8004E35C`) and one other (`0x8004A748`, 1 caller) | `local/reports/r6c/` |
+| Runtime character draw path | **Located**: polygons drawn by `0x80018DB0(mdl)` (called from `0x8001851C`), whose hot loop is copied into low RAM at run time (the trace's `func` reads 0xF40; use the exact `pc`); per part `0x80072EB0` (local-screen matrix, like GsGetLs), `0x80071580` (set GTE matrix), `0x800185CC` (vertex transform). Packets land at `0x80096AEC..0x800AF8C0` (Training Course) | `local/reports/r6c/` |
+| Actor pose in RAM | **Mapped**: draw object +0 → loaded MDL; per-part coordinate records (0x58 bytes) from +0x5C: matrix +4, translation +0x18, parent +0x48, rotation angles +0x50 (s16 x, y, z; Y·X·Z order, 4096 per turn — checked exactly against the matrices the game builds) | Training Course: Rikimaru's MDL `0x8018F93C`, draw object `0x8013F178` |
 
 ## Formats
 **VOLUME.DAT** (code: GAME.EXE 0x80015600 open + lookup, 0x800154C4 hash):
@@ -40,14 +42,25 @@ that (one skinned mesh, each vertex weighted to its part).
 ## What this means for the roadmap
 - Asset extraction for Tenchu 2 is feasible on the same footing as Tenchu 1 (container, models,
   textures done; motions, bundles and stages next).
-- In-game replacement for Tenchu 2 needs its draw path. Next step: a runtime trace like Tenchu 1's
-  (record GTE matrix loads and their callers while a known character is on screen, then follow
-  the matrices to the vertex transform), possibly with Ghidra for the larger routines.
+- In-game replacement for Tenchu 2 now has its hook points: wrap `0x80018DB0` (one call per
+  character, the model pointer as argument) and read the per-part matrices from the draw object,
+  the same pattern as `model_replace.c` (record the packet range, skip the original triangles,
+  draw the replacement in their place).
 - The continuous meshes are good news for quality: replacements can be real skinned meshes
   rather than rigid parts.
 
+## Motion capture (interim until `.MOT` is decoded)
+`t2_motion_capture.py NAME REPLAY FROM TO` runs a recorded replay (deterministic), finds the
+character's draw object (its loaded MDL by magic and counts, then the pointer to it, checked by
+part 1's parent link), reads the starting pose, and watches the pose angles (and part 0's
+translation) with the RAM-write trace; every write carries its frame, so the pose of every frame
+is rebuilt exactly (TCP polling missed frames). `t2_character.py NAME --anim capture.json` adds it
+as a glTF animation (one key per game frame at 60 Hz, step interpolation, root kept in place).
+Limits: only motions the replay shows are captured; a full set needs the `.MOT` decoder.
+
 ## Next steps (R6c continued)
-1. Motion format (`.MOT`) → glTF animations, verified against a running pose (as for Tenchu 1).
+1. Decode `.MOT` at `0x8001B4D4` / `0x8002EC0C` (Ghidra is a candidate for this routine) → every
+   clip, verified against captured poses.
 2. `.CAB` unpacking (same key scheme) and better name recovery from it.
-3. Runtime draw path and a guest-invisible swap like `model_replace.c`.
+3. Guest-invisible swap for Tenchu 2 (wrap `0x80018DB0`), like `model_replace.c`.
 4. Batch export of all actors and weapons; Generate step and packs for Tenchu 2.

@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Monkey Business Software
 """Export a Tenchu 2 actor (GAME\\ACTOR\\<NAME>.MDL + <NAME>.ARC) to a rigged GLB.
 
-  python tools/assets/t2_character.py RIKIMARU [--out file.glb]
+  python tools/assets/t2_character.py RIKIMARU [--out file.glb] [--anim capture.json ...]
 
 Formats (worked out 2026-12-01 from the player's disc; our own reader, see
 docs/phase6/R6C_TENCHU2_DISCOVERY.md):
@@ -61,7 +61,31 @@ def read_mdl(d: bytes):
     return parts, verts, owner, polys, nverts
 
 
-def export(name: str, out: Path) -> dict:
+def add_captured_animation(g: Glb, jb: int, nparts: int, cap: dict) -> str:
+    """A glTF animation from t2_motion_capture.py output (one pose per game frame, 60 Hz)."""
+    import t1_character as C
+    frames = cap["frames"]
+    f0 = frames[0]["frame"]
+    times = g.accessor([(f["frame"] - f0) / 60.0 for f in frames], 1, minmax=True)
+    samplers, channels = [], []
+    for k in range(nparts):
+        q = []
+        for f in frames:
+            q += C.quat(C.to_gl_rot(F.euler_matrix(*f["pose"][k]["rot"])))
+        samplers.append({"input": times, "output": g.accessor(q, 4), "interpolation": "STEP"})
+        channels.append({"sampler": len(samplers) - 1, "target": {"node": jb + k, "path": "rotation"}})
+    tr = []
+    for f in frames:
+        y = f["pose"][0]["t"][1]
+        tr += [0.0, -y * SCALE, 0.0]          # height only (body bob); the game moves the character itself
+    samplers.append({"input": times, "output": g.accessor(tr, 3), "interpolation": "STEP"})
+    channels.append({"sampler": len(samplers) - 1, "target": {"node": jb, "path": "translation"}})
+    name = f"captured_{cap['replay']}_{frames[0]['frame']}-{frames[-1]['frame']}"
+    g.j.setdefault("animations", []).append({"name": name, "samplers": samplers, "channels": channels})
+    return name
+
+
+def export(name: str, out: Path, captures: list[Path] = ()) -> dict:
     d = (ACTOR / f"{name}.MDL").read_bytes()
     parts, verts, owner, polys, nverts = read_mdl(d)
     vram = bytearray(1024 * 512 * 2)
@@ -139,19 +163,22 @@ def export(name: str, out: Path) -> dict:
     root = len(g.j["nodes"])
     g.j["nodes"].append({"name": name.lower(), "children": roots + [mesh_node]})
     g.j["scenes"][0]["nodes"] = [root]
+    anims = [add_captured_animation(g, jb, len(parts), json.loads(c.read_text(encoding="utf-8"))) for c in captures]
     g.write(out)
     return {"name": name, "parts": len(parts), "vertices": nverts, "polygons": len(polys), "bad_polygons": bad,
-            "materials": len(g.j["materials"]), "tims": ntim}
+            "materials": len(g.j["materials"]), "tims": ntim, "animations": anims}
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("name")
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--anim", type=Path, action="append", default=[],
+                    help="motion captured with t2_motion_capture.py (repeatable)")
     a = ap.parse_args()
     out = a.out or (ROOT / "local" / "assets" / "tenchu2" / "models" / f"{a.name.lower()}.glb")
     out.parent.mkdir(parents=True, exist_ok=True)
-    print(json.dumps({"out": str(out), **export(a.name.upper(), out)}))
+    print(json.dumps({"out": str(out), **export(a.name.upper(), out, a.anim)}))
     return 0
 
 
