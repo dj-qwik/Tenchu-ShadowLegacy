@@ -7,6 +7,9 @@ Format: Keep a Changelog. Versions are project checkpoints, not playable release
 - Settings -> Video -> Dithering: Off (default for Enhanced / Remastered), Fine, Original. The PS1's
   4x4 dither on shaded polygons, enlarged by the internal resolution and sharpened, showed as a
   grid of lines on characters and the HUD (user report). Classic keeps the original pattern.
+### Known
+- Moonlight lighting draws horizontal lines at non-integer window sizes (KI-030); turned off in
+  the user's settings, which they confirmed looks right.
 
 ## [0.7.6-dev] — 2026-12-02 — Play-test fixes 2: HD texture text in both games, full-detail models
 ### Fixed
