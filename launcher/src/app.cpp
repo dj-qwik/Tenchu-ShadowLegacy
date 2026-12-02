@@ -139,10 +139,10 @@ bool App::run_action(const std::string& action) {
         cap_dev_ = id.substr(0, d);
         cap_btn_ = id.substr(d + 1);
         page_ = Page::Settings;
-        scroll_controls_ = true;
+        scroll_controls_ = true; settings_tab_req_ = 3;
         return cap_dev_ == "pad" || cap_dev_ == "keys";
     }
-    if (verb == "show" && id == "controls") { page_ = Page::Settings; scroll_controls_ = true; return true; }
+    if (verb == "show" && id == "controls") { page_ = Page::Settings; scroll_controls_ = true; settings_tab_req_ = 3; return true; }
     if (game(id).type != JVal::Obj) return false;
     if (verb == "play") { action_play(id); return true; }
     if (verb == "build") { start_task("Building " + game(id)["title"].s(), "build " + id); return true; }
@@ -671,114 +671,159 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
         run_capture(env_, "config set " + k + " " + quote(v), out, code);
         refresh();
     };
-    ImGui::PushFont(f_.serif_b, 26.0f);
-    ImGui::Text("Presentation");
-    ImGui::PopFont();
-    std::string mode = cfg["graphics_mode"].s("enhanced");
-    if (ImGui::RadioButton("Classic", mode == "classic")) set("graphics_mode", "classic");
-    ImGui::SameLine(200);
-    ImGui::TextDisabled("Original resolution and presentation \xE2\x80\x94 the fidelity baseline.");
-    if (ImGui::RadioButton("Enhanced", mode == "enhanced")) set("graphics_mode", "enhanced");
-    ImGui::SameLine(200);
-    ImGui::TextDisabled("Higher internal resolution, anti-aliasing and smooth textures.");
-    if (ImGui::RadioButton("Remastered", mode == "remastered")) set("graphics_mode", "remastered");
-    ImGui::SameLine(200);
-    ImGui::TextDisabled("Enhanced plus modern post effects (Phase 6, growing; more to come).");
-    ImGui::BeginDisabled(mode == "classic");
-    const char* res[] = {"2x", "3x", "4x", "720p", "1080p", "1440p", "4k", "5k", "8k"};
-    std::string cur = cfg["internal_resolution"].s("2x");
-    ImGui::SetNextItemWidth(160);
-    if (ImGui::BeginCombo("Internal resolution", cur.c_str())) {
-        for (const char* r : res)
-            if (ImGui::Selectable(r, cur == r)) set("internal_resolution", r);
-        ImGui::EndCombo();
-    }
     auto choice = [&](const char* label, const char* key, const char* def, std::initializer_list<std::pair<const char*, const char*>> opts) {
         std::string cur_v = cfg[key].s(def);
         const char* shown = cur_v.c_str();
         for (auto& o : opts) if (cur_v == o.first) shown = o.second;
-        ImGui::SetNextItemWidth(160);
+        ImGui::SetNextItemWidth(250);
         if (ImGui::BeginCombo(label, shown)) {
             for (auto& o : opts)
                 if (ImGui::Selectable(o.second, cur_v == o.first)) set(key, o.first);
             ImGui::EndCombo();
         }
     };
-    choice("Anti-aliasing", "antialiasing", "fxaa", {{"off", "Off"}, {"fxaa", "FXAA"}, {"fxaa_hq", "FXAA (high quality)"}});
-    choice("Texture filtering", "texture_filtering", "bilinear", {{"nearest", "Nearest (original)"}, {"bilinear", "Bilinear (smooth)"}});
-    choice("Distant textures", "texture_lod", "off", {{"off", "Original"}, {"mipmap", "Mipmaps"}, {"4x", "Mipmaps + 4x anisotropic"}, {"8x", "Mipmaps + 8x anisotropic"}, {"16x", "Mipmaps + 16x anisotropic"}});
-    choice("Aspect ratio", "aspect_ratio", "4:3", {{"4:3", "4:3 (original)"}, {"16:9", "16:9 widescreen (experimental)"}, {"21:9", "21:9 ultrawide (experimental)"}});
-    choice("Anti-wobble (PGXP)", "pgxp", "off", {{"off", "Off (original)"}, {"on", "On (experimental)"}});
-    choice("Smooth motion (60+ FPS)", "smooth_motion", "off", {{"off", "Off (original 30 FPS)"}, {"on", "On (experimental)"}});
-    choice("Display sync", "display_sync", "fixed", {{"fixed", "Match display refresh"}, {"vrr", "Variable refresh (G-Sync/FreeSync only)"}});
-    choice("Draw distance", "draw_distance", "off", {{"off", "Original"}, {"on", "Far (experimental)"}});
-    ImGui::EndDisabled();
-    ImGui::BeginDisabled(mode != "remastered");
-    ImGui::TextDisabled("Remastered effects");
-    choice("Bloom", "bloom", "medium", {{"off", "Off"}, {"low", "Low"}, {"medium", "Medium"}, {"high", "High"}});
-    choice("Ambient occlusion", "ambient_occlusion", "on", {{"off", "Off"}, {"on", "On"}});
-    choice("Depth fog", "depth_fog", "off", {{"off", "Off"}, {"on", "Night mist"}});
-    choice("Tone mapping", "tone_mapping", "on", {{"off", "Off"}, {"on", "Filmic"}});
-    choice("Sharpening", "sharpening", "low", {{"off", "Off"}, {"low", "Low"}, {"high", "High"}});
-    choice("Upscaling", "upscaling", "off",
-           {{"off", "Off"}, {"quality", "FSR Quality"}, {"performance", "FSR Performance"}});
-    choice("Lighting", "lighting", "off", {{"off", "Off (original)"}, {"moonlight", "Moonlight"}});
-    choice("Weather", "weather", "off", {{"off", "Off (original)"}, {"rain", "Rain"}, {"snow", "Snow"}});
-    choice("Character models", "model_pack", "off",
-           {{"off", "Original (game)"}, {"enhanced-auto", "Enhanced (generated)"}, {"mannequin-test", "Mannequin (test)"}});
-    choice("HD textures", "hd_textures", "off", {{"off", "Off"}, {"on", "On (your local pack)"}});
-    choice("Collect textures", "texture_dump", "off", {{"off", "Off"}, {"on", "On (while playing)"}});
-    ImGui::TextDisabled("Ambient occlusion, depth fog, lighting and weather turn on anti-wobble (PGXP) and its depth buffer.");
-    ImGui::TextDisabled("Character models: made per game on its page (3D assets -> Generate).");
-    ImGui::TextDisabled("FSR draws below your screen resolution (Quality 1/1.5, Performance 1/2) and\n"
-                        "upscales: less GPU load. It replaces the Internal resolution setting.");
-    ImGui::EndDisabled();
-    choice("Display", "fullscreen", "on", {{"on", "Full screen"}, {"off", "Window"}});
-    {   // Master volume: 0..100 in steps of 10; written when the slider is released.
-        static int vol = -1;
-        if (!ImGui::IsAnyItemActive() || vol < 0) vol = std::atoi(cfg["volume"].s("100").c_str());
-        ImGui::SetNextItemWidth(160);
-        if (ImGui::SliderInt("Master volume", &vol, 0, 100, "%d%%")) vol = (vol + 5) / 10 * 10;
-        if (ImGui::IsItemDeactivatedAfterEdit()) set("volume", std::to_string(vol));
-    }
-    choice("Right stick", "right_stick_look", "on", {{"on", "Look around (no L1 needed)"}, {"orbit", "Orbit camera (Enhanced, experimental)"}, {"off", "Original (hold L1 to look)"}});
-    ImGui::TextDisabled("Widescreen widens the 3D view during missions; menus and movies stay 4:3.");
-    ImGui::TextDisabled("Anti-wobble stops 3D polygons jittering and textures warping; it needs 2x or higher.");
-    ImGui::TextDisabled("Smooth motion draws in-between frames up to your screen's refresh rate (138 FPS measured on a 165 Hz laptop); game speed is unchanged.");
-    ImGui::TextDisabled("Variable refresh is only for G-Sync/FreeSync displays; on others it can tear.");
-    ImGui::TextDisabled("Distant textures: mipmaps stop far floors and walls shimmering; anisotropic keeps them sharp at an angle.");
-    ImGui::TextDisabled("2x is recommended on laptop GPUs: above it, menus can drop below full speed and audio may crackle. 5K/8K are far more demanding still.");
-    ImGui::Separator();
+    auto heading = [&](const char* text) {
+        ImGui::Dummy(ImVec2(0, 4));
+        ImGui::PushFont(f_.serif_b, 22.0f);
+        ImGui::Text("%s", text);
+        ImGui::PopFont();
+    };
     ImGui::PushFont(f_.serif_b, 26.0f);
-    ImGui::Text("Profiles");
+    ImGui::Text("Settings");
     ImGui::PopFont();
-    ImGui::TextDisabled("Each profile keeps its own memory cards for each game.");
-    const JVal& profs = cfg["profiles"];
-    std::string active = cfg["profile"].s();
-    for (size_t i = 0; i < profs.size(); ++i) {
-        std::string p = profs[i].s();
-        if (ImGui::RadioButton(p.c_str(), p == active)) {
-            run_capture(env_, "profile use " + quote(p), out, code);
-            refresh();
+    const std::string mode = cfg["graphics_mode"].s("enhanced");
+    // Sub-menus (2026-12-01: one long page had grown hard to scan). ImGui keeps the open tab;
+    // settings_tab_req_ selects one (--page settings:<name> for screenshots).
+    auto tab = [&](const char* name, int idx) {
+        const ImGuiTabItemFlags fl = settings_tab_req_ == idx ? ImGuiTabItemFlags_SetSelected : 0;
+        return ImGui::BeginTabItem(name, nullptr, fl);
+    };
+    if (ImGui::BeginTabBar("settings_tabs")) {
+        if (tab("Video", 0)) {
+            heading("Graphics mode");
+            if (ImGui::RadioButton("Classic", mode == "classic")) set("graphics_mode", "classic");
+            ImGui::SameLine(200);
+            ImGui::TextDisabled("Original resolution and presentation \xE2\x80\x94 the fidelity baseline.");
+            if (ImGui::RadioButton("Enhanced", mode == "enhanced")) set("graphics_mode", "enhanced");
+            ImGui::SameLine(200);
+            ImGui::TextDisabled("Higher internal resolution, anti-aliasing and smooth textures.");
+            if (ImGui::RadioButton("Remastered", mode == "remastered")) set("graphics_mode", "remastered");
+            ImGui::SameLine(200);
+            ImGui::TextDisabled("Enhanced plus modern effects and models (see the Remastered tab).");
+            heading("Display");
+            choice("Display", "fullscreen", "on", {{"on", "Full screen"}, {"off", "Window"}});
+            choice("Display sync", "display_sync", "fixed", {{"fixed", "Match display refresh"}, {"vrr", "Variable refresh (G-Sync/FreeSync only)"}});
+            ImGui::BeginDisabled(mode == "classic");
+            choice("Aspect ratio", "aspect_ratio", "4:3", {{"4:3", "4:3 (original)"}, {"16:9", "16:9 widescreen (experimental)"}, {"21:9", "21:9 ultrawide (experimental)"}});
+            heading("Image quality");
+            const char* res[] = {"2x", "3x", "4x", "720p", "1080p", "1440p", "4k", "5k", "8k"};
+            std::string cur = cfg["internal_resolution"].s("2x");
+            ImGui::SetNextItemWidth(250);
+            if (ImGui::BeginCombo("Internal resolution", cur.c_str())) {
+                for (const char* r : res)
+                    if (ImGui::Selectable(r, cur == r)) set("internal_resolution", r);
+                ImGui::EndCombo();
+            }
+            choice("Anti-aliasing", "antialiasing", "fxaa", {{"off", "Off"}, {"fxaa", "FXAA"}, {"fxaa_hq", "FXAA (high quality)"}});
+            choice("Texture filtering", "texture_filtering", "bilinear", {{"nearest", "Nearest (original)"}, {"bilinear", "Bilinear (smooth)"}});
+            choice("Distant textures", "texture_lod", "off", {{"off", "Original"}, {"mipmap", "Mipmaps"}, {"4x", "Mipmaps + 4x anisotropic"}, {"8x", "Mipmaps + 8x anisotropic"}, {"16x", "Mipmaps + 16x anisotropic"}});
+            heading("Motion and geometry");
+            choice("Anti-wobble (PGXP)", "pgxp", "off", {{"off", "Off (original)"}, {"on", "On (experimental)"}});
+            choice("Smooth motion (60+ FPS)", "smooth_motion", "off", {{"off", "Off (original 30 FPS)"}, {"on", "On (experimental)"}});
+            choice("Draw distance", "draw_distance", "off", {{"off", "Original"}, {"on", "Far (experimental)"}});
+            ImGui::EndDisabled();
+            ImGui::Dummy(ImVec2(0, 6));
+            ImGui::TextDisabled("Widescreen widens the 3D view during missions; menus and movies stay 4:3.");
+            ImGui::TextDisabled("2x is recommended on laptop GPUs: above it, menus can drop below full speed and audio may crackle.");
+            ImGui::TextDisabled("Distant textures: mipmaps stop far floors and walls shimmering; anisotropic keeps them sharp at an angle.");
+            ImGui::TextDisabled("Anti-wobble stops 3D polygons jittering and textures warping; it needs 2x or higher.");
+            ImGui::TextDisabled("Smooth motion draws in-between frames up to your screen's refresh rate; game speed is unchanged.");
+            ImGui::TextDisabled("Variable refresh is only for G-Sync/FreeSync displays; on others it can tear.");
+            ImGui::EndTabItem();
         }
-        if (i + 1 < profs.size()) ImGui::SameLine();
-    }
-    ImGui::SetNextItemWidth(220);
-    ImGui::InputTextWithHint("##newprof", "New profile name", new_profile_, sizeof(new_profile_));
-    ImGui::SameLine();
-    if (ImGui::Button("Add Profile") && new_profile_[0]) {
-        run_capture(env_, "profile add " + quote(new_profile_), out, code);
-        JVal r;
-        size_t at = out.find("@@result ");
-        if (at != std::string::npos && json_parse(out.substr(at + 9), r) && !r["ok"].truthy()) {
-            message_ = r["errors"][(size_t)0].s();
-            message_error_ = true;
+        if (tab("Remastered", 1)) {
+            if (mode != "remastered") {
+                ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.35f, 1.0f), "These apply in Remastered mode.");
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Switch to Remastered")) set("graphics_mode", "remastered");
+            }
+            ImGui::BeginDisabled(mode != "remastered");
+            heading("Image");
+            choice("Upscaling", "upscaling", "off", {{"off", "Off"}, {"quality", "FSR Quality"}, {"performance", "FSR Performance"}});
+            choice("Sharpening", "sharpening", "low", {{"off", "Off"}, {"low", "Low"}, {"high", "High"}});
+            choice("Tone mapping", "tone_mapping", "on", {{"off", "Off"}, {"on", "Filmic"}});
+            choice("Bloom", "bloom", "medium", {{"off", "Off"}, {"low", "Low"}, {"medium", "Medium"}, {"high", "High"}});
+            heading("Atmosphere");
+            choice("Lighting", "lighting", "off", {{"off", "Off (original)"}, {"moonlight", "Moonlight"}});
+            choice("Weather", "weather", "off", {{"off", "Off (original)"}, {"rain", "Rain"}, {"snow", "Snow"}});
+            choice("Ambient occlusion", "ambient_occlusion", "on", {{"off", "Off"}, {"on", "On"}});
+            choice("Depth fog", "depth_fog", "off", {{"off", "Off"}, {"on", "Night mist"}});
+            heading("Assets");
+            choice("Character models", "model_pack", "off",
+                   {{"off", "Original (game)"}, {"enhanced-auto", "Enhanced (generated)"}, {"mannequin-test", "Mannequin (test)"}});
+            choice("HD textures", "hd_textures", "off", {{"off", "Off"}, {"on", "On (your local pack)"}});
+            choice("Collect textures", "texture_dump", "off", {{"off", "Off"}, {"on", "On (while playing)"}});
+            ImGui::EndDisabled();
+            ImGui::Dummy(ImVec2(0, 6));
+            ImGui::TextDisabled("FSR draws below your screen resolution (Quality 1/1.5, Performance 1/2) and upscales:");
+            ImGui::TextDisabled("less GPU load. It replaces the Internal resolution setting.");
+            ImGui::TextDisabled("Ambient occlusion, depth fog, lighting, weather and character models turn on anti-wobble");
+            ImGui::TextDisabled("(PGXP) and its depth buffer.");
+            ImGui::TextDisabled("Character models and HD textures are made per game on its page (3D assets / HD textures).");
+            ImGui::EndTabItem();
         }
-        new_profile_[0] = 0;
-        refresh();
+        if (tab("Audio", 2)) {
+            heading("Volume");
+            static int vol = -1;   // 0..100 in steps of 10; written when the slider is released
+            if (!ImGui::IsAnyItemActive() || vol < 0) vol = std::atoi(cfg["volume"].s("100").c_str());
+            ImGui::SetNextItemWidth(250);
+            if (ImGui::SliderInt("Master volume", &vol, 0, 100, "%d%%")) vol = (vol + 5) / 10 * 10;
+            if (ImGui::IsItemDeactivatedAfterEdit()) set("volume", std::to_string(vol));
+            ImGui::Dummy(ImVec2(0, 6));
+            ImGui::TextDisabled("Applies to both games. Music and effect levels are set in each game's own options.");
+            ImGui::TextDisabled("Crackle means the game is running below full speed: lower the internal resolution");
+            ImGui::TextDisabled("(Video tab) or turn off Collect textures (Remastered tab).");
+            ImGui::EndTabItem();
+        }
+        if (tab("Controls", 3)) {
+            heading("Camera");
+            choice("Right stick", "right_stick_look", "on", {{"on", "Look around (no L1 needed)"}, {"orbit", "Orbit camera (Enhanced, experimental)"}, {"off", "Original (hold L1 to look)"}});
+            ImGui::Separator();
+            controls_section();
+            ImGui::EndTabItem();
+        }
+        if (tab("Profiles", 4)) {
+            heading("Profiles");
+            ImGui::TextDisabled("Each profile keeps its own memory cards for each game.");
+            const JVal& profs = cfg["profiles"];
+            std::string active = cfg["profile"].s();
+            for (size_t i = 0; i < profs.size(); ++i) {
+                std::string p = profs[i].s();
+                if (ImGui::RadioButton(p.c_str(), p == active)) {
+                    run_capture(env_, "profile use " + quote(p), out, code);
+                    refresh();
+                }
+                if (i + 1 < profs.size()) ImGui::SameLine();
+            }
+            ImGui::SetNextItemWidth(220);
+            ImGui::InputTextWithHint("##newprof", "New profile name", new_profile_, sizeof(new_profile_));
+            ImGui::SameLine();
+            if (ImGui::Button("Add Profile") && new_profile_[0]) {
+                run_capture(env_, "profile add " + quote(new_profile_), out, code);
+                JVal r;
+                size_t at = out.find("@@result ");
+                if (at != std::string::npos && json_parse(out.substr(at + 9), r) && !r["ok"].truthy()) {
+                    message_ = r["errors"][(size_t)0].s();
+                    message_error_ = true;
+                }
+                new_profile_[0] = 0;
+                refresh();
+            }
+            ImGui::EndTabItem();
+        }
+        settings_tab_req_ = -1;
+        ImGui::EndTabBar();
     }
-    ImGui::Separator();
-    controls_section();
     ImGui::EndChild();
 }
 
@@ -874,8 +919,8 @@ void App::controls_section() {
         ImGui::SetScrollHereY(0.0f);
         scroll_controls_ = false;
     }
-    ImGui::PushFont(f_.serif_b, 26.0f);
-    ImGui::Text("Controls");
+    ImGui::PushFont(f_.serif_b, 22.0f);
+    ImGui::Text("Buttons and sticks");
     ImGui::PopFont();
     // Stick dead zone and vibration strength (shadow.py: settings.toml / SHADOW_RUMBLE at launch).
     const JVal& cfg = status_["config"];

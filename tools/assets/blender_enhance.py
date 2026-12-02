@@ -11,6 +11,9 @@ then Catmull-Clark subdivision (default 1 level) with UVs kept on their seams. P
 rigid (100% to their bone), so the result can replace the original per part in the game.
 Continuous meshes (Tenchu 2: faces bridge the parts at the joints) are enhanced whole instead,
 so the joints stay closed; each new vertex then follows its strongest joint.
+The result is then decimated to at most --budget=N x the original's triangles (default 2):
+the renderer and Smooth motion's frame generation pay per triangle (measured 2026-12-01: a 6x
+Tenchu 2 Rikimaru took presented frames from ~157/s to ~100/s; at 2x ~132/s).
 Materials (named tex_<TSB>_<CBA> by the extractor) and their images are kept, so the game's own
 textures still apply. Prints a JSON line with triangle counts before/after.
 """
@@ -35,6 +38,26 @@ def continuous(mesh):
     return bridging > 0.05 * max(1, len(mesh.data.polygons))
 
 
+BUDGET = float(next((a.split("=", 1)[1] for a in argv if a.startswith("--budget=")), "2.0"))
+
+
+def budget_decimate(ob, tris_before):
+    """Keep the result within BUDGET x the original's triangles (Smooth motion's frame
+    generation and the renderer pay per triangle: a 6x character cost more than the whole
+    rest of a Tenchu 2 scene). Collapse decimation keeps the subdivided silhouette, UV seams
+    and the skin weights."""
+    tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+    target = BUDGET * tris_before
+    if BUDGET <= 0 or tris <= target:
+        return
+    dec = ob.modifiers.new("budget", "DECIMATE")
+    dec.decimate_type = "COLLAPSE"
+    dec.ratio = target / tris
+    dec.use_collapse_triangulate = True
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.modifier_apply(modifier=dec.name)
+
+
 def enhance_continuous(mesh, arm, out, levels, tris_before):
     """Whole mesh: weld, sharp creases, smooth shading, subdivision; the skin weights are
     interpolated by the subdivision (the converter then follows each vertex's strongest joint,
@@ -54,6 +77,7 @@ def enhance_continuous(mesh, arm, out, levels, tris_before):
     sub.uv_smooth = "PRESERVE_BOUNDARIES"
     bpy.context.view_layer.objects.active = mesh
     bpy.ops.object.modifier_apply(modifier=sub.name)
+    budget_decimate(mesh, tris_before)
     mesh.name = "enhanced"
     tris_after = sum(len(p.vertices) - 2 for p in mesh.data.polygons)
     bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_skins=True, export_animations=False,
@@ -96,6 +120,7 @@ def enhance(src, out, levels):
             f.smooth = True
         bm.to_mesh(dup.data)
         bm.free()
+        part_tris = sum(len(p.vertices) - 2 for p in dup.data.polygons)
         sub = dup.modifiers.new("subd", "SUBSURF")
         sub.levels = sub.render_levels = levels
         sub.uv_smooth = "PRESERVE_BOUNDARIES"
@@ -103,6 +128,7 @@ def enhance(src, out, levels):
         for m in list(dup.modifiers):
             if m.type != "ARMATURE":
                 bpy.ops.object.modifier_apply(modifier=m.name)
+        budget_decimate(dup, part_tris)
         parts.append(dup)
 
     bpy.data.objects.remove(mesh)
@@ -124,13 +150,14 @@ def enhance(src, out, levels):
                                          "triangles_after": tris_after, "levels": levels}))
 
 
-if argv[0].lower().endswith('.json'):            # batch: [[in, out], ...]
-    jobs = json.loads(open(argv[0], encoding='utf-8').read())
-    lv = int(argv[1]) if len(argv) > 1 else 1
+pos = [a for a in argv if not a.startswith("--")]
+if pos[0].lower().endswith('.json'):            # batch: [[in, out], ...]
+    jobs = json.loads(open(pos[0], encoding='utf-8').read())
+    lv = int(pos[1]) if len(pos) > 1 else 1
     for s, o in jobs:
         try:
             enhance(s, o, lv)
         except Exception as e:  # keep going; the caller checks which outputs exist
             print('ENHANCE_FAILED ' + json.dumps({'in': s, 'error': str(e)}))
 else:
-    enhance(argv[0], argv[1], int(argv[2]) if len(argv) > 2 else 1)
+    enhance(pos[0], pos[1], int(pos[2]) if len(pos) > 2 else 1)

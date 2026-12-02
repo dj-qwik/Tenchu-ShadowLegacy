@@ -222,15 +222,53 @@ def asset_status(game: str) -> dict:
     return st
 
 
+_TEXUPLOAD = re.compile(r"texupload-(\w+)-([0-9A-Fa-f]{16})-[0-9A-Fa-f]{16}-\d+x\d+-(\d+)-(\d+)-(\d+x\d+)-")
+
+
+def dynamic_textures(dumps: Path) -> set:
+    """Collected textures the game writes into VRAM piece by piece (the same upload seen with
+    different sub-rectangles: Tenchu 2's story and briefing text appear letter by letter, menus
+    and HUD parts are patched). An HD replacement of one stage goes stale when the game writes the
+    next, so the screen shows old HD content mixed with new pixels (garbled text, 2026-12-01).
+    These are never upscaled; returns their paths relative to dumps/."""
+    groups: dict = {}
+    for p in dumps.rglob("*.png") if dumps.is_dir() else []:
+        m = _TEXUPLOAD.match(p.name)
+        if m:
+            groups.setdefault((m.group(1), m.group(2).upper()), []).append((p, m.group(3, 4, 5)))
+    out = set()
+    for items in groups.values():
+        if len({rect for _p, rect in items}) > 1:
+            out.update(p.relative_to(dumps) for p, _r in items)
+    return out
+
+
+def prune_dynamic_textures(game: str) -> int:
+    """Move replacements of dynamic textures (above) out of the active pack into
+    replacements-dynamic/ (kept, not deleted). Returns how many moved."""
+    pack = texture_pack_dir(game)
+    repl, aside = pack / "replacements", pack / "replacements-dynamic"
+    moved = 0
+    for rel in dynamic_textures(pack / "dumps"):
+        src = repl / rel
+        if src.is_file():
+            dst = aside / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(src, dst)
+            moved += 1
+    return moved
+
+
 def texture_status(game: str) -> dict:
     """Counts for the launcher: collected originals, installed replacements, how many collected
-    ones have no replacement yet, and whether the local upscaler is present."""
+    ones have no replacement yet (dynamic ones never get one), and whether the upscaler is present."""
     pack = texture_pack_dir(game)
     dumps = {p.relative_to(pack / "dumps") for p in (pack / "dumps").rglob("*.png")} if (pack / "dumps").is_dir() else set()
     repl = {p.relative_to(pack / "replacements") for p in (pack / "replacements").rglob("*")
             if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")} if (pack / "replacements").is_dir() else set()
+    dyn = dynamic_textures(pack / "dumps")
     return {"pack": winpath(pack), "dumps": len(dumps), "replacements": len(repl),
-            "new": len(dumps - repl), "upscaler": REALESRGAN.is_file()}
+            "new": len(dumps - repl - dyn), "dynamic": len(dyn), "upscaler": REALESRGAN.is_file()}
 
 
 def _toml_scalar(v) -> str:
@@ -246,6 +284,11 @@ def apply_hd_textures(exe_dir: Path, game: str, cfg: dict) -> None:
     every other entry (the in-game Mods menu writes the same file)."""
     import tomllib
     repl, dump = hd_texture_mode(cfg)
+    if repl:
+        try:
+            prune_dynamic_textures(game)      # replacements made before the dynamic-texture rule
+        except OSError:
+            pass
     path = exe_dir / "mods" / "state.toml"
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}

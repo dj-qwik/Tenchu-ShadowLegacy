@@ -22,3 +22,16 @@ default_enabled = true
 [[plugin]]
 feature = "editor-widescreen"
 id = "shadow.ws_editor"
+
+# patches/common/menu_budget.c (MIT): while the intro / menus (MENU.EXE, interpreted) run,
+# suspend PGXP tracking and present 4:3 so they hold full speed (audio). Presentation only.
+[[feature]]
+id = "menu-speed"
+name = "Full-Speed Intro and Menus"
+description = "Keeps the intro movies and menus at full speed (no audio crackle) with Enhanced settings; leave enabled."
+group = "Visual"
+default_enabled = true
+
+[[plugin]]
+feature = "menu-speed"
+id = "shadow.menu_budget"

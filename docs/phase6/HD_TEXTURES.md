@@ -67,3 +67,14 @@ with the grain restore (taste; raise `--keep` for grainier results).
   play are unaffected).
 - Only textures seen while collecting are replaced; each level must be visited once with
   Collect on. Movies are never replaced.
+- **Dynamic textures are never replaced (2026-12-01).** Some textures are written into VRAM piece
+  by piece: Tenchu 2's story kanji and briefing text appear letter by letter, and some menu and
+  HUD parts are patched in place. They are collected as several files sharing one upload hash
+  with different sub-rectangles. An HD copy of one stage goes stale as soon as the game writes
+  the next, which garbled the text (user report). `shadow.dynamic_textures()` finds these groups;
+  the upscaler skips them, the launcher does not count them as new, and replacements made
+  earlier are moved to `replacements-dynamic/` at launch (kept, not deleted). Measured on this
+  PC: 151 of Tenchu 2's 378 collected files are dynamic (68 of 175 replacements moved); Tenchu 1
+  42. These draw at native resolution.
+- With HD textures on, the system checks every movie frame upload against the pack; in one heavy
+  Tenchu 2 intro movie that costs ~2 fps (KI-029).

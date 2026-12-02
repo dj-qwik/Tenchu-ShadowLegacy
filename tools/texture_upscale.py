@@ -18,7 +18,10 @@ so PS1 textures survive the AI upscale:
     cut-out edges do not pick up dark halos from the (black) transparent area;
   * alpha: transparency is scaled separately (bilinear, then cut at 50%), keeping the PS1's
     on/off transparency crisp. Fully opaque textures stay fully opaque.
-Existing replacements are kept unless --force. Nothing here is ever committed (local/ is ignored).
+Existing replacements are kept unless --force. Textures the game writes piece by piece (the same
+upload collected with different sub-rectangles, e.g. Tenchu 2's letter-by-letter text) are
+skipped and their old replacements moved to replacements-dynamic/: an HD copy of one stage goes
+stale when the game writes the next (garbled text). Nothing here is ever committed (local/ is ignored).
 """
 from __future__ import annotations
 
@@ -145,7 +148,12 @@ def main() -> int:
         return 2
     pack = shadow.texture_pack_dir(a.game)
     dumps, repl = pack / "dumps", a.out or (pack / "replacements")
-    todo = [p for p in sorted(dumps.rglob("*.png")) if a.only in p.name
+    dyn = shadow.dynamic_textures(dumps)     # written piece by piece: an HD copy would go stale
+    if not a.out:
+        moved = shadow.prune_dynamic_textures(a.game)
+        if moved:
+            print(f"{moved} replacements of dynamic textures moved to replacements-dynamic/")
+    todo = [p for p in sorted(dumps.rglob("*.png")) if a.only in p.name and p.relative_to(dumps) not in dyn
             and (a.force or not (repl / p.relative_to(dumps)).is_file())]
     if a.limit:
         todo = todo[: a.limit]

@@ -493,13 +493,21 @@ void __wrap_gr_set_texture_window(uint32_t raw) {
     __real_gr_set_texture_window(raw);
 }
 
-typedef struct { float sx[3], sy[3], z[3], depth; const MrTri* t; } MrOut;
+typedef struct { float sx[3], sy[3], z[3], depth; const MrTri* t; uint32_t key; } MrOut;
 static MrOut* s_out = NULL;
 static uint32_t s_out_cap = 0;
+/* Draw order. With the PGXP depth buffer (the launcher always arms it with packs) opaque
+ * triangles are depth-tested, so they are grouped by material: the renderer starts a new batch
+ * whenever the texture page / palette (or its HD replacement) changes, and strict back-to-front
+ * order switched material on nearly every triangle (one draw call each; Enhanced Tenchu 2
+ * characters halved the frame rate). Semi-transparent triangles follow, back to front. Without
+ * the depth buffer everything stays back to front. */
+static int s_depth_on = 0;
 
 static int mr_cmp(const void* a, const void* b) {
-    const float da = ((const MrOut*)a)->depth, db = ((const MrOut*)b)->depth;
-    return da < db ? 1 : da > db ? -1 : 0;                 /* far first */
+    const MrOut *x = (const MrOut*)a, *y = (const MrOut*)b;
+    if (x->key != y->key) return x->key < y->key ? -1 : 1;
+    return x->depth < y->depth ? 1 : x->depth > y->depth ? -1 : 0;   /* far first */
 }
 
 static uint16_t bgr15(uint32_t c) {
@@ -556,6 +564,14 @@ static void mr_emit(MrRange* r, int offx, int offy) {
         if (!ok) continue;
         o->depth = o->z[0] + o->z[1] + o->z[2];
         o->t = t;
+        if (!s_depth_on) o->key = 0;
+        else if (t->flags & 2u) o->key = 0x80000000u;                       /* semi-transparent: last */
+        else if (!(t->flags & 1u)) o->key = 0;                              /* untextured */
+        else {
+            const int live = r->part < 0 && t->mat < md->nmat;
+            const uint32_t tsb = live ? r->live_tsb[t->mat] : t->tsb, cba = live ? r->live_cba[t->mat] : t->cba;
+            o->key = 1u + (((tsb & 0x1FFu) << 16 | cba) & 0x7FFFFFFEu);
+        }
         n++;
     }
     qsort(s_out, n, sizeof(MrOut), mr_cmp);
@@ -658,6 +674,8 @@ PSX_MOD_CONSTRUCTOR(shadow_legacy_register_model_replace) {
     s_on = 1;
     const char* dbg = getenv("SHADOW_MODEL_DEBUG");
     s_debug = dbg ? atoi(dbg) : 0;   /* its command is registered on the first draw (registry not up yet) */
+    const char* dep = getenv("PSX_PGXP_DEPTH");
+    s_depth_on = dep && dep[0] == '1';
 #if defined(SHADOW_LEGACY_GAME_tenchu1)
     static const uint32_t g_part[4] = {0x27BDFFF0u, 0xAFBF0008u, 0xAFB0000Cu, 0x8C840008u};
     mr_hook("shadow.models:part_draw", 0x8005B3A0u, mr_part_draw, g_part);

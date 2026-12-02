@@ -302,6 +302,31 @@ class Controls(unittest.TestCase):
         _, env, _ = shadow.launch_args(dict(base, lighting="moonlight", graphics_mode="enhanced"), "tenchu1")
         self.assertEqual(env["SHADOW_LIGHTING"], "0")                     # Remastered only
 
+    def test_dynamic_textures(self):
+        """Textures collected with different sub-rectangles of one upload (text written letter by
+        letter) are dynamic: never upscaled, old replacements moved aside, not counted as new."""
+        old = shadow.TEXTURE_PACKS
+        tmp = Path(tempfile.mkdtemp())
+        shadow.TEXTURE_PACKS = tmp
+        try:
+            pack = shadow.texture_pack_dir("tenchu2")
+            (pack / "dumps").mkdir(parents=True); (pack / "replacements").mkdir()
+            names = ["texupload-STP4-2644437F081CD43D-398622E402DB1A86-64x200-0-0-256x200-P0-15.png",
+                     "texupload-STP4-2644437F081CD43D-398622E402DB1A86-64x200-16-0-240x200-P0-15.png",
+                     "texupload-P4-003ECE16FB82B830-A01E3BEA0A2DB1A3-4x16-0-0-16x16-P0-15.png"]
+            for n in names:
+                (pack / "dumps" / n).write_bytes(b"x")
+            (pack / "replacements" / names[0]).write_bytes(b"y")
+            self.assertEqual({p.name for p in shadow.dynamic_textures(pack / "dumps")}, set(names[:2]))
+            st = shadow.texture_status("tenchu2")
+            self.assertEqual((st["dynamic"], st["new"]), (2, 1))           # only the static one is new
+            self.assertEqual(shadow.prune_dynamic_textures("tenchu2"), 1)
+            self.assertFalse((pack / "replacements" / names[0]).exists())
+            self.assertTrue((pack / "replacements-dynamic" / names[0]).is_file())   # kept, not deleted
+        finally:
+            shadow.TEXTURE_PACKS = old
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_hd_textures_state(self):
         import tomllib
         exe_dir = Path(tempfile.mkdtemp())

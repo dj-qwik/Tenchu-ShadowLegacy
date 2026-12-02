@@ -16,6 +16,8 @@ public:
     App(const Env& env, theme::Fonts fonts, Art art);
     void frame(float t);                         // draw one UI frame
     void set_page(Page p, const std::string& game = "");
+    // Settings sub-menu to open next (0 Video, 1 Remastered, 2 Audio, 3 Controls, 4 Profiles).
+    void set_settings_tab(int tab) { settings_tab_req_ = tab; }
     void refresh();                              // reload status from shadow.py
     bool wants_low_power() const { return !task_.running(); }
     bool quit_requested() const { return quit_; }
@@ -68,6 +70,7 @@ private:
     std::string message_;
     bool message_error_ = false;
     char new_profile_[32] = {};
+    int settings_tab_req_ = -1;
     bool diag_loaded_ = false;
     bool task_done_ = false;
     bool play_task_ = false;   // the running/last task is a game launch (log hidden unless it fails)

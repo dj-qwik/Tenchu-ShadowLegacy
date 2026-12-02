@@ -223,7 +223,9 @@ static int sl_world_scene(void) { return sl_hud_recent(); }
  * and its HUD is not being drawn (briefing text, the fly-over panels, loading screens) the frame
  * is presented 4:3. GAME's state-word gate could not separate the fly-overs from gameplay and
  * flickered (its word is a stack slot, rewritten within a frame). Reads two code words. */
+int menu_budget_active(void);   /* menu_budget.c: MENU.EXE (intro, menus) is running */
 static int sl_native_scene(void) {
+    if (menu_budget_active()) return 1;   /* 4:3 art; skips the widescreen work on those screens */
     const SlHudTitle* g = &k_titles[0];
     if (psx_mod_read_word(g->func) != g->guard[0] || psx_mod_read_word(g->func + 4u) != g->guard[1])
         return 0;   /* not GAME.EXE: defer */

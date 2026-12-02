@@ -58,6 +58,10 @@ function(shadow_legacy_apply_patches)
       PROPERTIES COMPILE_DEFINITIONS "SHADOW_LEGACY_GAME_${_sl_game}=1")
     message(STATUS "shadow-legacy: + hud_anchor.c (${_sl_game} widescreen HUD corners)")
     if(_sl_game STREQUAL "tenchu2")   # Mission Editor widescreen gate (activation + VBlank clock)
+      # Intro / menu speed (menu_budget.c, same package): PGXP suspended + 4:3 while MENU.EXE runs.
+      target_sources(psx-runtime PRIVATE "${SHADOW_LEGACY_PATCH_DIR}/menu_budget.c")
+      set_source_files_properties("${SHADOW_LEGACY_PATCH_DIR}/menu_budget.c" TARGET_DIRECTORY psx-runtime
+        PROPERTIES COMPILE_DEFINITIONS "SHADOW_LEGACY_GAME_${_sl_game}=1")
       add_custom_command(TARGET psx-runtime POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
                 "${SHADOW_LEGACY_PATCH_DIR}/mods/shadow.widescreen"

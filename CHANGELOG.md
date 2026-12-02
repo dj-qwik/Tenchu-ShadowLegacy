@@ -2,6 +2,22 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.7.5-dev] — 2026-12-02 — Play-test fixes: Tenchu 2 text, intro audio, model cost; Settings tabs
+### Fixed
+- Tenchu 2 garbled story / briefing text with HD textures on: textures the game writes into VRAM
+  piece by piece are "dynamic" and never get an HD copy (`shadow.dynamic_textures`); existing
+  ones are moved to `replacements-dynamic/` at launch (kept). Applies to both games.
+- Tenchu 2 intro / menu audio crackle in Enhanced and Remastered (KI-029): new `menu_budget.c`
+  suspends PGXP tracking and presents 4:3 while MENU.EXE (interpreted) runs; intro and menus
+  now hold 60 fps with no underruns (one ~8 s stretch dips to ~58 fps with HD textures on).
+### Changed
+- Launcher Settings split into sub-menus: Video, Remastered, Audio, Controls, Profiles
+  (`--page settings:<tab>` for screenshots).
+- Replacement models: opaque triangles drawn grouped by material when the PGXP depth buffer is
+  on (fewer renderer batches); Blender enhancement capped at 2x the original's triangles
+  (`--budget`), packs regenerated (Enhanced Tenchu 2 Rikimaru 2,604 -> 888 triangles; presented
+  frames with Smooth motion ~100 -> ~132/s on this PC).
+
 ## [0.7.4-dev] — 2026-12-01 — Phase 6 R6c (part 4): Tenchu 2 weapons and items
 ### Added
 - Tenchu 2 weapons (127) and items (26) exported with their shared texture archives and

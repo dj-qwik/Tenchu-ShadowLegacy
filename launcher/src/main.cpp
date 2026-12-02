@@ -3,7 +3,7 @@
 //
 // TENCHU: SHADOW LEGACY launcher.
 //   ShadowLegacy.exe                         interactive launcher
-//   ShadowLegacy.exe --screenshot out.png [--page games|game:<id>|settings|saves|diagnostics|about]
+//   ShadowLegacy.exe --screenshot out.png [--page games|game:<id>|settings[:video|remastered|audio|controls|profiles]|saves|diagnostics|about]
 //                    [--frames N] [--size WxH]  render N frames, save a PNG, exit (automated tests)
 #include <SDL.h>
 #include <SDL_opengl.h>
@@ -143,7 +143,12 @@ int main(int argc, char** argv) {
     App app(env, fonts, load_art(env.root));
     if (shot.empty() && !exit_after_task) audio::init(env.root, 100);   // menu music + clicks (silent in tests)
     if (page.rfind("game:", 0) == 0) app.set_page(Page::Game, page.substr(5));
-    else if (page == "settings") app.set_page(Page::Settings);
+    else if (page.rfind("settings", 0) == 0) {          // settings or settings:<sub-menu>
+        app.set_page(Page::Settings);
+        static const char* tabs[] = {"video", "remastered", "audio", "controls", "profiles"};
+        for (int i = 0; i < 5; ++i)
+            if (page == std::string("settings:") + tabs[i]) app.set_settings_tab(i);
+    }
     else if (page == "saves") app.set_page(Page::Saves);
     else if (page == "diagnostics") app.set_page(Page::Diagnostics);
     else if (page == "about") app.set_page(Page::About);
