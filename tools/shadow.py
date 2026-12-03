@@ -444,6 +444,7 @@ DEFAULT_CONFIG = {
     "texture_dump": "off",           # Enhanced/Remastered: off | on (collect originals while playing)
     "model_pack": "off",             # Remastered, Tenchu 1: off | enhanced-auto | mannequin-test | original
     "character_lighting": "off",     # Remastered with a model pack: off | on (R6d host scene layer; both games)
+    "character_materials": "on",     # with Character lighting: on | off (R6e generated surface maps of the pack)
     "fullscreen": "on",              # on (borderless full screen, this run only) | off (window)
     "right_stick_look": "on",        # on: right stick = hold L1 + direction (look) | off: original map
     "deadzone": "10",                # stick dead zone, percent of travel (runtime default ~10%)
@@ -868,6 +869,9 @@ def launch_args(cfg: dict, game: str) -> tuple[list[str], dict, Path]:
     # drawn by our own renderer with per-pixel moonlight. Needs a model pack (and its depth).
     env["SHADOW_HOST_SCENE"] = "1" if (mode == "remastered" and packdir is not None
                                        and cfg.get("character_lighting", "off") == "on") else "0"
+    # Generated materials (R6e, docs/phase6/R6E_MATERIALS.md): the pack's .slmat surface maps
+    # (normal detail, roughness, metalness) on the lit characters. Inert without the lighting.
+    env["SHADOW_HOST_MATERIALS"] = "0" if cfg.get("character_materials", "on") == "off" else "1,1,1"
     repl, dump = hd_texture_mode(cfg)   # applied via mods/state.toml (apply_hd_textures)
     env["SHADOW_HD_TEXTURES"] = ",".join(x for x, on in (("replace", repl), ("dump", dump)) if on) or "off"
     # Smooth motion (docs/phase5/SMOOTH_MOTION.md): the games run their logic at 30 fps; the
@@ -1080,7 +1084,7 @@ def cmd_config(a) -> int:
                "smooth_motion": {"off", "on"}, "draw_distance": {"off", "on"},
                "fullscreen": {"off", "on"}, "right_stick_look": set(RIGHT_STICK), "analog_move": {"off", "on"},
                "hd_textures": {"off", "on"}, "texture_dump": {"off", "on"}, "model_pack": set(MODEL_PACKS),
-               "character_lighting": {"off", "on"},
+               "character_lighting": {"off", "on"}, "character_materials": {"off", "on"},
                "deadzone": set(DEADZONES), "rumble": set(RUMBLE_LEVELS),
                "texture_lod": set(TEXTURE_LODS), "stick_sensitivity": set(STICK_SENS),
                "volume": set(VOLUMES), "bloom": set(BLOOM_LEVELS),

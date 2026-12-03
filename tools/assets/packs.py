@@ -26,7 +26,9 @@ models for both games:
 - shareable: false for packs generated from the disc (they contain the game's own textures
   and shapes); only packs made entirely of original content may be shared.
 Build writes local/packs/<id>/<game>/<name>.slm (SLM2 for Tenchu 1, SLM3 for Tenchu 2), which
-the game loads when the launcher option points at the pack (SHADOW_MODEL_PACK).
+the game loads when the launcher option points at the pack (SHADOW_MODEL_PACK), and beside it
+<name>.slmat, the model's generated material maps (R6e, materials.py; per-asset overrides in
+the pack's materials.json).
 """
 from __future__ import annotations
 
@@ -37,6 +39,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gltf_to_slm  # noqa: E402
+import materials  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "local" / "packs"
@@ -90,8 +93,9 @@ def build(pid: str, only: str | None = None) -> dict:
             raise SystemExit(f"{game}: extract the disc first (shadow.py assets generate {game})")
         out = PACKS / pid / game
         out.mkdir(parents=True, exist_ok=True)
-        for old in out.glob("*.slm"):
+        for old in [*out.glob("*.slm"), *out.glob("*.slmat")]:
             old.unlink()
+        ovr = materials.load_overrides(PACKS / pid)
         for e in models:
             src = PACKS / pid / e["file"]
             orig = CDIMAGE[game] / e["target"]
@@ -100,7 +104,10 @@ def build(pid: str, only: str | None = None) -> dict:
                 st = (gltf_to_slm.convert_v3(src, dst, gltf_to_slm.fingerprint_t2(orig), gltf_to_slm.t2_original(orig))
                       if game == "tenchu2"
                       else gltf_to_slm.convert(src, dst, gltf_to_slm.fingerprint(orig)))
-                res["models"].append({"game": game, "target": e["target"], "triangles": st["triangles"]})
+                # R6e: its generated material maps (<name>.slmat), from the model's own textures
+                ms = materials.build_model(src, dst, game, e["target"], PACKS / pid, ovr)
+                res["models"].append({"game": game, "target": e["target"], "triangles": st["triangles"],
+                                      "material_maps": ms["maps"]})
                 res["built"] += 1
             except BaseException as ex:  # noqa: BLE001 - SystemExit from part-count mismatches too
                 res["failed"][f"{game}:{e['target']}"] = str(ex)

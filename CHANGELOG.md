@@ -2,6 +2,19 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.9-dev] — 2026-12-02 — R6e: generated materials
+### Added
+- Generated materials for lit characters (Remastered, with Character lighting): building a model
+  pack now also makes, for each textured material, a map of surface detail (height slopes),
+  roughness and metalness from the model's own texture (`tools/assets/materials.py`, `.slmat`
+  beside each `.slm`; per-asset overrides in the pack's `materials.json`). The host shader bends
+  its normals with them (cotangent frame, no stored tangents) and takes roughness and metalness
+  per pixel. Launcher option Settings → Remastered → Character materials (Generated / Plain);
+  `SHADOW_HOST_MATERIALS`, `SHADOW_HOST_MATDEBUG` (tests); `frame_gen` `sl_host[7]`.
+- `tools/test_materials.py` (generator, overrides, file layout; synthetic images).
+### Changed
+- Host shader: screen derivatives are taken before any discard (were taken after).
+
 ## [0.8.8-dev] — 2026-12-02 — R6d: torch shadows in Tenchu 2
 ### Added
 - Character lighting's torch light and shadows now work in Tenchu 2 too: its bonfire flames are

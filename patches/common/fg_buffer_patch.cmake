@@ -195,16 +195,16 @@ ${_anchor}")
 ")
     _sl_fg_replace()
     # frame_gen stats: host draws, skipped, in-between draws posed / unmatched, textured ranges /
-    # with an HD image, torch shadow tiles rendered
+    # with an HD image, torch shadow tiles rendered, textured ranges with a material map (R6e)
     set(_anchor "\\\"sl_seed\\\":[%llu,%llu,%llu]\",")
-    set(_fix "\\\"sl_seed\\\":[%llu,%llu,%llu],\\\"sl_host\\\":[%llu,%llu,%llu,%llu,%llu,%llu,%llu]\",")
+    set(_fix "\\\"sl_seed\\\":[%llu,%llu,%llu],\\\"sl_host\\\":[%llu,%llu,%llu,%llu,%llu,%llu,%llu,%llu]\",")
     _sl_fg_replace()
     set(_anchor "        (unsigned long long)s_sl_seed_exposed);")
     set(_fix "        (unsigned long long)s_sl_seed_exposed,
         (unsigned long long)s_slh_draws, (unsigned long long)s_slh_skipped,
         (unsigned long long)s_hs_fg_interp, (unsigned long long)s_hs_fg_miss,
         (unsigned long long)s_slh_hd_ranges, (unsigned long long)s_slh_hd_applied,
-        (unsigned long long)s_slsh_ttiles);")
+        (unsigned long long)s_slsh_ttiles, (unsigned long long)s_slh_mat_ranges);")
     _sl_fg_replace()
     # 4b. Character shadows: the post executor counts real presents and hands the shadow atlas
     #     to passes that declare it (postfx/slshadow.glsl). gl_postfx.inc is included by the

@@ -12,7 +12,7 @@
 
 #define SL_HS_MAXP 32
 #define SL_HS_MAXMAT 32
-#define SL_HS_MAGIC 0x33484C53u            /* "SLH3" */
+#define SL_HS_MAGIC 0x34484C53u            /* "SLH4" */
 #define SL_HS_SHADOW_TILES 16              /* moon: 4 x 4 tiles of 512 in the atlas' upper half */
 #define SL_HS_TILE_SET 8                   /* per set: real frames use tiles 0..7, Smooth motion's
                                             * in-between frames 8..15 (shadows per game frame);
@@ -28,11 +28,17 @@ typedef struct {
 } SlHsVertex;
 
 /* A run of a mesh's vertices that share one material (meshes are sorted by material), with
- * that material's UV bounds (inclusive texels; the HD texture lookup's footprint). */
+ * that material's UV bounds (inclusive texels; the HD texture lookup's footprint) and its
+ * generated material map, if the pack has one (R6e, tools/assets/materials.py): RGBA8, R/G
+ * slope along u/v (128 flat, +-127 = +-2), B roughness, A metalness, over map_rect. */
 typedef struct {
     int32_t mat;       /* -1 untextured */
     uint32_t first, count;
     int32_t lim[4];    /* u0, v0, u1, v1 */
+    const uint8_t* map;        /* NULL: none */
+    uint32_t map_w, map_h;
+    float map_rect[4];         /* covered page texels: x0, y0, width, height */
+    float map_par[4];          /* normal strength, roughness scale, metalness scale, 0 (per material) */
 } SlHsRange;
 
 /* A host mesh: built once by model_replace.c, uploaded to GL lazily by the renderer. The
@@ -43,6 +49,7 @@ typedef struct {
     uint32_t nrange;
     SlHsRange range[SL_HS_MAXMAT + 1];
     uint32_t gl_vao, gl_vbo, gl_ready;
+    uint32_t gl_map[SL_HS_MAXMAT + 1];       /* the ranges' material maps (0 none) */
 } SlHsMesh;
 
 /* One character draw, recorded into the render-thread command stream. */
@@ -60,6 +67,7 @@ typedef struct {
     float pbr[4];                            /* roughness, specular, rim, diffuse */
     float torch[4];                          /* nearest torch / lantern (view space), w = weight (0 none) */
     float torchp[4];                         /* its range, shadow strength, light strength, 0 */
+    float matcfg[4];                         /* material maps (R6e): on, normal, roughness, metalness scales */
     float part[SL_HS_MAXP][12];              /* rows of R (/4096 applied) with translation in [3], [7], [11] */
     int32_t mat[SL_HS_MAXMAT][2];            /* texture page word (tsb), palette word (cba) */
     uint32_t lut[256];                       /* the game's lighting table (0x00BBGGRR) */

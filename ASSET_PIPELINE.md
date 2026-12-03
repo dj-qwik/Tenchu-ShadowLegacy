@@ -29,10 +29,12 @@ Launcher → game page → **3D assets → Generate**, then Settings → Remaste
 | T2 | `t2_collision.py` | collision: the game's floor query, coloured-surface export, variants |
 | T2 | `t2_layout.py` | mission layouts: start, named actors, routes, stage of each mission |
 | both | `gltf_to_slm.py`, `packs.py`, `blender_enhance.py`, `blender_mannequin.py`, `blender_preview.py` | replacement packs and previews |
+| both | `materials.py` | generated material maps (surface detail, roughness, metalness) for each pack model, with overrides (R6e, docs/phase6/R6E_MATERIALS.md) |
 | both | `tools/texture_upscale.py` | HD texture packs |
 
 Formats: Tenchu 1 in docs/phase6/R6B_ASSET_PIPELINE.md, Tenchu 2 in
 docs/phase6/R6C_TENCHU2_DISCOVERY.md.
 
 ## Next
-R6d (host scene layer: PBR materials, normal maps, shadow maps) and R6f (Tenchu 1 stages).
+R6d (host scene layer) is in progress with lit, shadowed characters; R6e (generated materials,
+docs/phase6/R6E_MATERIALS.md) done 2026-12-02. Next: R6f (Tenchu 1 stages).

@@ -52,7 +52,7 @@ from screen derivatives for older packs without it.
 | Moon shadows of the characters (shadow-map atlas + post pass) | **done** (2026-12-02) |
 | Torch / lantern light and shadows | **done** (2026-12-02; Tenchu 1 bonfires and lanterns, Tenchu 2 bonfires) |
 | HD texture replacements on host-drawn characters | **done** (2026-12-02) |
-| Normal maps / generated materials | R6e |
+| Normal maps / generated materials | **done** in R6e (2026-12-02, [R6E_MATERIALS.md](R6E_MATERIALS.md)) |
 | Tenchu 1 (per-part draws gathered per character) | **done** (2026-12-02) |
 
 ## Results (2026-12-02)

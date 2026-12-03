@@ -397,6 +397,10 @@ class Controls(unittest.TestCase):
             self.assertEqual(env["SHADOW_HOST_SCENE"], "0")                 # character lighting: opt-in
             _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto", character_lighting="on"), "tenchu2")
             self.assertEqual(env["SHADOW_HOST_SCENE"], "1")
+            self.assertEqual(env["SHADOW_HOST_MATERIALS"], "1,1,1")          # generated materials: on (R6e)
+            _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto", character_lighting="on",
+                                                character_materials="off"), "tenchu2")
+            self.assertEqual(env["SHADOW_HOST_MATERIALS"], "0")
             _, env, _ = shadow.launch_args(dict(base, model_pack="off", character_lighting="on"), "tenchu2")
             self.assertEqual(env["SHADOW_HOST_SCENE"], "0")                 # needs a model pack
             _, env, _ = shadow.launch_args(dict(base, model_pack="enhanced-auto", graphics_mode="enhanced"), "tenchu1")

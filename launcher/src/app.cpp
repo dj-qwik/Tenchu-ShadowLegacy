@@ -765,6 +765,8 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
                    {{"off", "Original (game)"}, {"enhanced-auto", "Enhanced (generated)"}, {"mannequin-test", "Mannequin (test)"}});
             choice("Character lighting", "character_lighting", "off",
                    {{"off", "Off (game's own)"}, {"on", "Moonlit (experimental)"}});
+            choice("Character materials", "character_materials", "on",
+                   {{"on", "Generated (surface detail)"}, {"off", "Plain"}});
             choice("HD textures", "hd_textures", "off", {{"off", "Off"}, {"on", "On (your local pack)"}});
             choice("Collect textures", "texture_dump", "off", {{"off", "Off"}, {"on", "On (while playing)"}});
             ImGui::EndDisabled();
@@ -775,6 +777,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
             ImGui::TextDisabled("(PGXP) and its depth buffer.");
             ImGui::TextDisabled("Character models and HD textures are made per game on its page (3D assets / HD textures).");
             ImGui::TextDisabled("Character lighting draws the character models with per-pixel moonlight and moon shadows, plus light and shadows from nearby fires (needs a model pack).");
+            ImGui::TextDisabled("Character materials adds surface detail, smoothness and shine made from the models' textures (with Character lighting).");
             ImGui::EndTabItem();
         }
         if (tab("Audio", 2)) {

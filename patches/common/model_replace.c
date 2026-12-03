@@ -72,6 +72,8 @@ typedef struct {
     int hs_failed;
     uint16_t hs_tsb[SL_HS_MAXMAT], hs_cba[SL_HS_MAXMAT];   /* its materials: SLM ones first, then static */
     uint32_t hs_nmat;
+    uint8_t* slmat;                   /* R6e: its .slmat file (material maps, PNGs decoded on use) */
+    uint32_t slmat_n;
 } MrModel;
 #define MR_MAX_MODELS 1024     /* Tenchu 2's generated packs hold 267 models (characters, weapons, items) */
 static MrModel s_models[MR_MAX_MODELS];
@@ -116,6 +118,29 @@ static int mr_read_tris(FILE* f, MrList* l, int v3, uint32_t nparts) {
     return 1;
 }
 
+/* R6e: the model's generated material maps, <name>.slmat beside <name>.slm (tools/assets/
+ * materials.py), kept encoded until its host mesh is built. */
+static void mr_load_slmat(MrModel* m, const char* slm_path) {
+    char p[1200];
+    const size_t n = strlen(slm_path);
+    if (n < 4 || n + 3 >= sizeof p) return;
+    memcpy(p, slm_path, n - 4);
+    memcpy(p + n - 4, ".slmat", 7);
+    FILE* f = fopen(p, "rb");
+    if (!f) return;
+    fseek(f, 0, SEEK_END);
+    const long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (sz > 12 && sz < (64L << 20)) {
+        m->slmat = (uint8_t*)malloc((size_t)sz);
+        if (m->slmat && fread(m->slmat, 1, (size_t)sz, f) == (size_t)sz && !memcmp(m->slmat, "SLMT", 4)) {
+            m->slmat_n = (uint32_t)sz;
+            psx_mod_counter_add("shadow.host.material_files", 1);
+        } else { free(m->slmat); m->slmat = NULL; }
+    }
+    fclose(f);
+}
+
 static int mr_load_file(const char* path, const char* name) {
     if (s_nmodels >= MR_MAX_MODELS) return 0;
     FILE* f = fopen(path, "rb");
@@ -158,6 +183,7 @@ static int mr_load_file(const char* path, const char* name) {
     m->nparts = parts;
     m->version = v3 ? 3u : 2u;
     snprintf(m->name, sizeof m->name, "%s", name);
+    mr_load_slmat(m, path);
     s_nmodels++;
     return 1;
 }
@@ -171,6 +197,8 @@ static void mr_load_pack(const char* dir) {
     if (h == INVALID_HANDLE_VALUE) return;
     do {
         char path[1200];
+        const size_t nl = strlen(fd.cFileName);   /* "*.slm" also matches .slmat via 8.3 names */
+        if (nl < 4 || _stricmp(fd.cFileName + nl - 4, ".slm") != 0) continue;
         snprintf(path, sizeof path, "%s\\%s", dir, fd.cFileName);
         if (mr_load_file(path, fd.cFileName)) psx_mod_counter_add("shadow.models.loaded", 1);
         else psx_mod_counter_add("shadow.models.load_failed", 1);
@@ -822,6 +850,36 @@ static void mr_smooth_normals(SlHsVertex* v, uint32_t nv) {
     free(key); free(head); free(next); free(acc);
 }
 
+/* stb_image (linked into the runtime, memory decoding only) */
+extern unsigned char* stbi_load_from_memory(const unsigned char* buf, int len, int* x, int* y, int* comp, int req);
+extern void stbi_image_free(void* p);
+static float s_host_mat[4] = {1.0f, 1.0f, 1.0f, 1.0f};    /* on, normal, roughness, metalness scales */
+
+/* R6e: the generated map of one mesh range (its material's page / palette as stored in the
+ * pack), decoded from the model's .slmat. */
+static void mr_range_map(const MrModel* md, SlHsRange* rg, int tsb, int cba) {
+    if (!md->slmat || tsb < 0) return;
+    const uint8_t* b = md->slmat;
+    uint32_t n = 0, ver = 0, off = 12;
+    memcpy(&ver, b + 4, 4); memcpy(&n, b + 8, 4);
+    if (ver != 1u) return;
+    for (uint32_t i = 0; i < n && off + 32 <= md->slmat_n; i++) {
+        uint16_t h[6]; float par[4]; uint32_t len = 0;
+        memcpy(h, b + off, 12); memcpy(par, b + off + 12, 16); memcpy(&len, b + off + 28, 4);
+        const uint32_t data = off + 32;
+        if (len > md->slmat_n - data) return;
+        off = data + len;
+        if (h[0] != (uint16_t)tsb || h[1] != (uint16_t)cba || !h[4] || !h[5]) continue;
+        int w = 0, hh = 0, c = 0;
+        unsigned char* px = stbi_load_from_memory(b + data, (int)len, &w, &hh, &c, 4);
+        if (!px) { psx_mod_counter_add("shadow.host.material_bad", 1); return; }
+        rg->map = px; rg->map_w = (uint32_t)w; rg->map_h = (uint32_t)hh;
+        for (int k = 0; k < 4; k++) { rg->map_rect[k] = (float)h[2 + k]; rg->map_par[k] = par[k]; }
+        psx_mod_counter_add("shadow.host.material_maps", 1);
+        return;
+    }
+}
+
 static SlHsMesh* mr_host_mesh(MrModel* md) {
     if (md->hs || md->hs_failed) return md->hs;
     md->hs_failed = 1;
@@ -859,11 +917,14 @@ static SlHsMesh* mr_host_mesh(MrModel* md) {
     uint32_t o = 0;
     for (int mat = -1; mat < (int)md->hs_nmat; mat++) {
       SlHsRange* rg = &m->range[m->nrange];
+      memset(rg, 0, sizeof *rg);
       rg->mat = mat; rg->first = o;
+      int key_tsb = -1, key_cba = -1;             /* the pack's own page / palette (map lookup) */
       rg->lim[0] = 255; rg->lim[1] = 255; rg->lim[2] = 0; rg->lim[3] = 0;
       for (uint32_t i = 0; i < p->n; i++) {
         if (tmat[i] != mat) continue;
         const MrTri* t = &p->t[i];
+        if (key_tsb < 0) { key_tsb = t->tsb; key_cba = t->cba; }
         for (int k = 0; k < 3; k++) {
             if (t->uv[k][0] < rg->lim[0]) rg->lim[0] = t->uv[k][0];
             if (t->uv[k][1] < rg->lim[1]) rg->lim[1] = t->uv[k][1];
@@ -883,6 +944,7 @@ static SlHsMesh* mr_host_mesh(MrModel* md) {
         }
       }
       rg->count = o - rg->first;
+      if (rg->count && mat >= 0) mr_range_map(md, rg, key_tsb, key_cba);
       if (rg->count) m->nrange++;
     }
     free(tmat);
@@ -963,6 +1025,7 @@ static int mr_host_draw(MrRange* r, float ofx, float ofy) {
     }
     d.light[3] = s_host_strength;
     memcpy(d.pbr, s_host_pbr, sizeof d.pbr);
+    memcpy(d.matcfg, s_host_mat, sizeof d.matcfg);
     /* screen bounds of the mesh (for the renderer's dirty tracking), and its view-space bounds
      * (the shadow tile is fitted to them) */
     float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
@@ -1236,6 +1299,14 @@ PSX_MOD_CONSTRUCTOR(shadow_legacy_register_model_replace) {
         if ((e = getenv("SHADOW_HOST_SHADOWS")) && *e)    /* 0 off, or "strength,bias,softness" */
             if (e[0] == '0' && !e[1]) s_host_shadow[0] = 0.0f;
             else sscanf(e, "%f,%f,%f", &s_host_shadow[1], &s_host_shadow[2], &s_host_shadow[3]);
+        /* Material maps (R6e): on when the pack has them; SHADOW_HOST_MATERIALS = 0 off, or
+         * "normal,roughness,metalness" scales (tests). */
+        if ((e = getenv("SHADOW_HOST_MATERIALS")) && *e) {
+            if (e[0] == '0' && !e[1]) s_host_mat[0] = 0.0f;
+            else sscanf(e, "%f,%f,%f", &s_host_mat[1], &s_host_mat[2], &s_host_mat[3]);
+        }
+        if ((e = getenv("SHADOW_HOST_MATDEBUG")) && *e && s_host_mat[0] > 0.0f)   /* 1 normal, 2 roughness, 3 metalness */
+            s_host_mat[0] = 1.0f + (float)atoi(e);
         /* Torch and lantern light: on with the shadows; SHADOW_HOST_TORCH = 0 off, or
          * "shadow strength,range,light strength,flame height" (tests). */
         s_torch_on = s_host_shadow[0] > 0.0f;
