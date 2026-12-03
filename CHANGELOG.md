@@ -2,6 +2,14 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.10-dev] — 2026-12-03 — Tenchu 1 enhanced models keep their shape
+### Fixed
+- Tenchu 1's Enhanced character models no longer shrink: subdivision of each separate body part
+  pulled it towards its middle (thin necks with the head on a sliver, balloon thighs, gaps at the
+  joints, the inside of the face showing through the head's opening). `blender_enhance.py` now
+  fits each part so the smooth surface passes through the original vertices (`--fit=N`, default 6
+  rounds); the Tenchu 1 section of the Enhanced pack was regenerated.
+
 ## [0.8.9-dev] — 2026-12-02 — R6e: generated materials
 ### Added
 - Generated materials for lit characters (Remastered, with Character lighting): building a model

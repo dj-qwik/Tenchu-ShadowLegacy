@@ -74,6 +74,9 @@ _Last updated: 2026-12-02. Phase 6 (Remastered): R0–R6c done, R6d (host scene 
     Character materials "Generated" (the default) vs "Plain": clothes should show their folds and
     seams under moonlight and firelight, skin should look smoother than cloth, and nothing should
     sparkle, crawl or look like plastic. Tell us about anything that looks wrongly shiny.
+25. Tenchu 1 enhanced bodies (2026-12-03, your report): with Character models "Enhanced", heads should
+    now sit on a full neck, arms and legs join the body without gaps, and faces look the right way
+    round from every side. Proportions are the game's own (rounded), not remodelled.
 21. Play-test fixes 2 (2026-12-02): with HD textures on, check text in both games (Tenchu 1 title
     copyright, character select, items screen; Tenchu 2 title menu, memory card screen — not
     captured here —, kanji, briefing), the loading orbs (rounded HD again), and the enhanced

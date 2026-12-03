@@ -17,7 +17,7 @@ committed or shared.
 | Extract `\TENCHU\DATA.VOL` (read-only) | `t1_vol.py` | 516 files |
 | Export characters and weapons | `t1_batch.py` → `t1_character.py` | 57 characters (55 rigged and animated with a skin; 2 single-part), 59 weapons/items, 0 failures; per-character texture sources chosen by VRAM coverage (most 100%; a few animals/items lower, listed in `report.json`) |
 | Pack `original` | `packs.py` | 55 models, round-trip check |
-| Pack `enhanced-auto` | `blender_enhance.py` (batch) | 55 models: per-part weld, creases, one Catmull-Clark level |
+| Pack `enhanced-auto` | `blender_enhance.py` (batch) | 55 models: per-part weld, creases, one Catmull-Clark level, fitted so the smooth surface passes through the original vertices (since 2026-12-03, see below) |
 | Pack `mannequin-test` | `blender_mannequin.py` | Rikimaru and Ayame, procedural (no game geometry) |
 
 ## How replacement works in game (`patches/common/model_replace.c`)
@@ -72,3 +72,21 @@ for the game:
 - Weapons, props and scenery are exported but not replaceable in game yet (they use other draw
   paths).
 - Animation in-betweens in the exported GLBs are linear (the game uses a Hermite spline).
+
+## Enhanced pack: no more shrunken parts (2026-12-03)
+User report (Tenchu 1, Character lighting): heads "barely attached by a tiny triangle", bodies that
+do not look right, and Rikimaru's face seemingly on backwards. Cause: Tenchu 1 characters are
+separate rigid parts, and Catmull-Clark subdivision of a closed part shrinks it towards its middle
+(mean 54 mm per vertex over the 55 characters; Rikimaru 37 mm): thin necks, balloon thighs, gaps at
+every joint, ears floating off the head, and the head's open underside (14 boundary edges) pulled
+wide, so the inside of the face showed through. `blender_enhance.py` now fits each part first: the
+control points are moved, over 6 rounds, by the remaining offset between each original vertex and
+its subdivided position, until the smooth surface passes through the original vertices again
+(mean 3 mm left; `--fit=0` gives the old result). Volume, joints and the head's opening match the
+game's own model; the surfaces stay rounded.
+
+Results (A): all 55 characters re-enhanced in 15 s, none failed; Blender turnarounds of Rikimaru
+(original / old / fitted) and the in-game mission 2 quick start (old / fitted) show the full neck,
+closed shoulders, elbows and knees, and the original proportions. Shots:
+`local/reports/r6e/t1_fit_cmp.png`. Not checked in play (M).
+

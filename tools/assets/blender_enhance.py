@@ -7,7 +7,11 @@
 
 For each bone's part (vertex group): weld the PS1 triangles (they arrive unwelded, one vertex per
 corner), mark the original creases as sharp where faces meet at > 50 degrees, smooth shading,
-then Catmull-Clark subdivision (default 1 level) with UVs kept on their seams. Parts stay
+then Catmull-Clark subdivision (default 1 level) with UVs kept on their seams. Subdivision alone
+shrinks every closed part towards its middle (thin necks with the head on a sliver, balloon
+thighs, gaps at the joints; user report 2026-12-03), so the control points are first moved,
+over a few rounds, until the subdivided surface passes through the original vertices again
+(--fit=N rounds, default 6; 0 = plain subdivision). Parts stay
 rigid (100% to their bone), so the result can replace the original per part in the game.
 Continuous meshes (Tenchu 2: faces bridge the parts at the joints) are enhanced whole instead,
 so the joints stay closed; each new vertex then follows its strongest joint.
@@ -40,6 +44,40 @@ def continuous(mesh):
 
 
 BUDGET = float(next((a.split("=", 1)[1] for a in argv if a.startswith("--budget=")), "0"))
+FIT = int(next((a.split("=", 1)[1] for a in argv if a.startswith("--fit=")), "6"))
+
+
+def fit_subdivision(ob, sub):
+    """Move the control vertices so the subdivided surface goes through the original vertex
+    positions (Blender's subdivision result lists the original vertices first): each round adds
+    the remaining offset of every original vertex. Returns [mean error before, after] (model units)."""
+    me = ob.data
+    n = len(me.vertices)
+    orig = [v.co.copy() for v in me.vertices]
+    ctrl = [c.copy() for c in orig]
+    errs = []
+    for it in range(FIT + 1):
+        for v, c in zip(me.vertices, ctrl):
+            v.co = c
+        me.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        ev = ob.evaluated_get(dg)
+        em = ev.to_mesh()
+        if len(em.vertices) < n:
+            ev.to_mesh_clear()
+            break
+        d = [orig[i] - em.vertices[i].co for i in range(n)]
+        ev.to_mesh_clear()
+        errs.append(sum(x.length for x in d) / max(1, n))
+        if it == FIT:
+            break
+        for i in range(n):
+            ctrl[i] += d[i]
+    if len(errs) > 1 and errs[-1] > errs[0]:      # did not converge: plain subdivision
+        for v, c in zip(me.vertices, orig):
+            v.co = c
+        me.update()
+    return [errs[0], errs[-1]] if errs else [0.0, 0.0]
 
 
 def budget_decimate(ob, tris_before):
@@ -99,6 +137,7 @@ def enhance(src, out, levels):
         return enhance_continuous(mesh, arm, out, levels, tris_before)
 
     parts = []
+    fits = []
     for vg in mesh.vertex_groups:
         dup = mesh.copy()
         dup.data = mesh.data.copy()
@@ -126,6 +165,13 @@ def enhance(src, out, levels):
         sub.levels = sub.render_levels = levels
         sub.uv_smooth = "PRESERVE_BOUNDARIES"
         bpy.context.view_layer.objects.active = dup
+        if FIT > 0:
+            for m in dup.modifiers:                 # rest pose: the fit works in the part's own shape
+                if m.type == "ARMATURE":
+                    m.show_viewport = False
+            fits.append(fit_subdivision(dup, sub))
+            for m in dup.modifiers:
+                m.show_viewport = True
         for m in list(dup.modifiers):
             if m.type != "ARMATURE":
                 bpy.ops.object.modifier_apply(modifier=m.name)
@@ -148,7 +194,9 @@ def enhance(src, out, levels):
     bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_skins=True, export_animations=False,
                               export_apply=False)
     print("ENHANCE_STATS " + json.dumps({"parts": len(parts), "triangles_before": tris_before,
-                                         "triangles_after": tris_after, "levels": levels}))
+                                         "triangles_after": tris_after, "levels": levels,
+                                         "fit_error_mm": [round(1000 * sum(f[0] for f in fits) / max(1, len(fits)), 2),
+                                                          round(1000 * sum(f[1] for f in fits) / max(1, len(fits)), 2)]}))
 
 
 pos = [a for a in argv if not a.startswith("--")]
