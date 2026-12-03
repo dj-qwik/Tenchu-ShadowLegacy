@@ -2,6 +2,14 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.11-dev] — 2026-12-03 — Material map uploads keep the GL unpack state
+### Fixed
+- Material-map uploads now set and restore the GL unpack state (row length, skips, alignment)
+  instead of assuming the defaults.
+### Known
+- KI-034: heap corruption with Character lighting and the render thread, seen only while taking
+  automated screenshots during Tenchu 1's intro; not seen in play or replays yet.
+
 ## [0.8.10-dev] — 2026-12-03 — Enhanced models keep their shape (both games)
 ### Fixed
 - Tenchu 1's Enhanced character models no longer shrink: subdivision of each separate body part

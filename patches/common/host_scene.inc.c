@@ -475,11 +475,24 @@ static int sl_hs_mesh(SlHsMesh* m) {
         m->gl_map[i] = 0;
         if (!rg->map || !rg->map_w || !rg->map_h) continue;
         GLuint t = 0;
+        GLint align = 4, row = 0, skr = 0, skp = 0;
+        /* Tightly packed rows: the renderer's own uploads leave other unpack state (its VRAM
+         * row length of 1024 would read far past this buffer). */
+        glGetIntegerv(GL_UNPACK_ALIGNMENT, &align);
+        glGetIntegerv(PSXGL_UNPACK_ROW_LENGTH, &row);
+        glGetIntegerv(0x0CF3 /* GL_UNPACK_SKIP_ROWS */, &skr);
+        glGetIntegerv(0x0CF4 /* GL_UNPACK_SKIP_PIXELS */, &skp);
         glGenTextures(1, &t);
         glBindTexture(GL_TEXTURE_2D, t);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glPixelStorei(PSXGL_UNPACK_ROW_LENGTH, 0);
+        glPixelStorei(0x0CF3, 0);
+        glPixelStorei(0x0CF4, 0);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)rg->map_w, (GLsizei)rg->map_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rg->map);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, align);
+        glPixelStorei(PSXGL_UNPACK_ROW_LENGTH, row);
+        glPixelStorei(0x0CF3, skr);
+        glPixelStorei(0x0CF4, skp);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
