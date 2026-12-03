@@ -50,7 +50,7 @@ from screen derivatives for older packs without it.
 | Launcher option (Remastered → Assets → Character lighting) | **done** (off by default) |
 | Character motion interpolated in Smooth motion's in-between frames | **done** (2026-12-02) |
 | Moon shadows of the characters (shadow-map atlas + post pass) | **done** (2026-12-02) |
-| Torch / lantern light and shadows | **done for Tenchu 1** (2026-12-02); Tenchu 2: light positions not found yet |
+| Torch / lantern light and shadows | **done** (2026-12-02; Tenchu 1 bonfires and lanterns, Tenchu 2 bonfires) |
 | HD texture replacements on host-drawn characters | **done** (2026-12-02) |
 | Normal maps / generated materials | R6e |
 | Tenchu 1 (per-part draws gathered per character) | **done** (2026-12-02) |
@@ -225,14 +225,45 @@ texture pack), Tenchu 2 17,400 / 17,400, RAM identical; Tenchu 2 draws unchanged
 tiles). `m4t` is a local start point (ignored, like all states), saved from `m4` after scripted
 walking (its `point.json` lists the inputs). Shots: `local/reports/r6d/torch/`.
 
-Tenchu 2: its stages place bonfire baskets as map objects (`KAGARIBI`, 28 on stage 2), but the
-basket model holds no flame and the Training Course (the only Tenchu 2 start point) has no fire;
-the library sprite sort there (`0x800703B0`) sees only the HUD. Its fire path is still to be
-found (needs a mission with fires).
+## Torch shadows in Tenchu 2 (2026-12-02)
+Its stages place bonfire baskets as map objects (`KAGARIBI`, 28 on stage 2), but the basket
+model holds no flame, and the Training Course has no fire. So a new start point first:
+- **`toda`** (`tools/quickstart.py make tenchu2 toda`, inputs `tests/inputs/tenchu2_mission_toda.json`):
+  the story route to the mission screen, then the US version's own all-missions code there
+  (hold Select + Square + Circle, then Right x3, Up, Left, Down, R2; from public cheat lists,
+  verified 2026-12-02: every mission listed), Down x3 to Lord Toda's War Camp (mission word
+  `0x8008CDF8` = 28), through the story text, fly-over, briefing and items screen (held Start
+  begins), about 240 s. Rain, bonfires on stands. Nothing in the game's memory is written.
+- `todat`: a local point saved from `toda` after scripted walking next to a bonfire.
+
+What the probe showed there: the flame is a semi-transparent sprite (texture page `0x1A`, palette
+688,399) sorted through the library sprite sort (`0x800703B0`) by the game's sprite wrapper
+`0x80017888` (return `0x800178A0`), and the sort is entered with the flame's view-space position
+in the GTE (MAC1..3; it projects to the drawn flame). Unlike Tenchu 1, these calls reach the hook
+every frame. The wrapper also draws the HUD, so the wrapper's own caller (its return address,
+saved at sp + 16) tells the flames apart: `0x8004EB24` and `0x8004E928`, the two calls in the
+flame routines of the stage code loaded at `0x8004E7xx` / `0x8004E944` (code loaded at run time,
+not in the generated C; read from RAM), which draw a flame at an object's position raised by its
+size. The call instruction before that return address (`jal 0x80017888`) is checked too. Tenchu 2
+characters are about a third of Tenchu 1's size in view units (bounding radius about 300 against
+900), so its range is 4,500.
+
+Shadow pass: Tenchu 2 draws the floor nearest the camera without PGXP depth; torch tiles now use
+the ground plane under their character there, as the moon shadows do (without it no torch shadow
+reached that floor). A third debug view (`u_debug` 3: red = inside a torch tile, blue = torch
+shadow) showed it.
+
+Results (A, Tenchu 2, `todat`, Rikimaru about 1,270 units from a bonfire): his torch shadow
+streaks across the floor away from the fire (debug view), in 4:3, 16:9 and Smooth motion;
+every host draw lit by a flame there. Frame rate the same (3 alternating runs, 16:9,
+3x: 149.9 vs 150.0 fps). Replays in sync with it on: Tenchu 2 17,400 / 17,400, Tenchu 1
+15,000 / 15,000, RAM identical (the story replay passes HUD sprites through the hook; it has no
+fire). Not checked: Tenchu 2 lanterns, other Tenchu 2 stages with fire. Shots:
+`local/reports/r6d/torch/` (`todat_*`).
 
 Limits (v1, KNOWN_ISSUES KI-031): real frames carry up to 8
 shadow-casting characters; shadows are
 cast by host-drawn characters only (not by the world or by original-path objects), from the
-moon and (Tenchu 1) the nearest bonfire or lantern within range (one light per character); windowed high-resolution mode (8K on 16K-limit GPUs) not supported; Smooth
+moon and the nearest bonfire (both games) or lantern glow (Tenchu 1) within range (one light per character); windowed high-resolution mode (8K on 16K-limit GPUs) not supported; Smooth
 motion's reprojection mode does not redraw host meshes; bloom does not take host meshes as
 sources; semi-transparent triangles of a replacement still take the PS1 path.

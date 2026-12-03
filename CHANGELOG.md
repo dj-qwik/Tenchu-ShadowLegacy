@@ -2,6 +2,17 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.8-dev] — 2026-12-02 — R6d: torch shadows in Tenchu 2
+### Added
+- Character lighting's torch light and shadows now work in Tenchu 2 too: its bonfire flames are
+  taken from the game's sprite sort (the flame routines' calls, checked by return address and
+  call instruction), range 4,500 (Tenchu 2's characters are about a third of Tenchu 1's size).
+- Quick start point `tenchu2 toda` (Lord Toda's War Camp, rain and bonfires), reached through the
+  US version's own all-missions code on the mission screen.
+### Fixed
+- Torch shadows on Tenchu 2's depthless near floor: torch tiles use the ground plane under the
+  character there, as the moon shadows do.
+
 ## [0.8.7-dev] — 2026-12-02 — R6d: torch and lantern shadows (Tenchu 1)
 ### Added
 - Character lighting (Remastered) in Tenchu 1 now also lights characters from the nearest bonfire

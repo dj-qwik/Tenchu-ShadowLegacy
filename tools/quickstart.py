@@ -13,7 +13,8 @@ Points
            the Select Stage screen the US version's stage-unlock code (hold R2, then Left,
            Left, Down, Down, Square, Square, Triangle, Square; verified 2026-12-01) opens every
            stage, then Down picks the mission. Nothing in the game's memory is written.
-  tenchu2: training (story, Training Course), editor (Mission Editor, Shiunsai's First Test).
+  tenchu2: training (story, Training Course), editor (Mission Editor, Shiunsai's First Test),
+           toda (story, Lord Toda's War Camp, via the game's own all-missions code).
 
 A point is a copy of a session folder: memory cards + the runtime's save state (slot 1). It
 holds the game's RAM, so it is retail-derived and stays under local/states/ (ignored, never
@@ -57,7 +58,10 @@ def points(game: str) -> dict:
         # Gameplay times from the replay/ws timelines (docs/phase5/WIDESCREEN_TENCHU.md): the
         # briefing fly-overs also use the camera, so readiness is the known gameplay time.
         return {"training": {"inputs": "tenchu2_story_start.json", "stop_at": 250, "ready_at": 264},
-                "editor": {"inputs": "tenchu2_mission_editor.json", "stop_at_frame": 12860, "ready_frame": 13400}}
+                "editor": {"inputs": "tenchu2_mission_editor.json", "stop_at_frame": 12860, "ready_frame": 13400},
+                # Story mission 3 through the US all-missions code on the mission screen (hold
+                # Select + Square + Circle, then Right x3, Up, Left, Down, R2): rain, bonfires.
+                "toda": {"inputs": "tenchu2_mission_toda.json", "stop_at": 236, "ready_at": 246}}
     raise SystemExit(f"unknown game {game}")
 
 

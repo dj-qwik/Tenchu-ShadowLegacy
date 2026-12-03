@@ -11,11 +11,12 @@
 // (so unmarked) but with depth, and the lit characters clear their own marks (they receive their
 // shadows here too). The sky and 2D screens have no depth; the HUD over a shadow can darken
 // (rare: shadows fall near the characters, the HUD sits in the corners).
-// Torch and lantern shadows (Tenchu 1): a character near a flame also has a tile seen from that
+// Torch and lantern shadows: a character near a flame also has a tile seen from that
 // flame (a perspective view, u_sltl); a pixel behind the character as seen from the flame darkens
 // by the shadow strength times the flame's falloff (1 - distance / range), on surfaces that face
 // the flame (normal from neighbouring depth texels: the depth can be coarser than the screen, so
-// screen derivatives would be zero in some pixel columns).
+// screen derivatives would be zero in some pixel columns). Pixels without depth (Tenchu 2's
+// nearest floor) use the ground plane under the tile's character, as the moon shadows do.
 // Inputs: u_src, u_depth, u_mask (debug view only).
 uniform sampler2D u_slshadow;
 uniform vec4 u_slsh_n;            // tiles, strength, bias (x radius), softness (texels)
@@ -23,7 +24,10 @@ uniform vec4 u_slsh[80];          // per tile: centre + radius, light x, y, z ax
 uniform vec4 u_sltl_n;            // torch tiles, shadow strength
 uniform vec4 u_sltl[40];          // per torch tile: light + tan(half angle), x axis + atlas tile,
                                   // y axis + range (0 = unused), z axis + character radius, ground
-uniform float u_debug;            // 1: red = no tiles, green = inside a tile's footprint, blue = shadowed
+uniform float u_debug;            // 1: red = no tiles, green = inside a tile's footprint, blue = shadowed,
+                                  // red (with tiles) = torch-shadowed; 3: torch tiles only: red = inside
+                                  // a torch tile's footprint (within range), blue = torch-shadowed
+float s_tin = 0.0;                // debug: inside a torch footprint
 vec3 vpos(vec2 uv) {
     float z = texture(u_depth, uv).r;
     return vec3((uv.x - u_proj.y) * u_proj.w * u_proj.x * z, (uv.y - u_proj.z) * u_proj.x * z, z);
@@ -71,6 +75,7 @@ float torch_lit(int k, vec3 vp, vec3 n) {
     if (dz <= 1.0) return 1.0;
     vec2 l = vec2(dot(p, u_sltl[5 * k + 1].xyz), dot(p, u_sltl[5 * k + 2].xyz)) / (dz * L.w);
     if (abs(l.x) >= 1.0 || abs(l.y) >= 1.0) return 1.0;
+    s_tin = 1.0;
     float facing = dot(n, n) > 0.5 ? clamp(dot(n, -p / dist) * 4.0, 0.0, 1.0) : 1.0;   // turned away: no light to lose
     if (facing <= 0.0) return 1.0;
     float rad = u_sltl[5 * k + 3].w, bias = u_slsh_n.z * rad;
@@ -109,14 +114,23 @@ void main() {
     }
     float tlit = 1.0;
     int tn = int(u_sltl_n.x + 0.5);
-    if (tn > 0 && z > 0.0) {
+    if (tn > 0) {
         vec3 vp = ray * z;
-        vec3 nn = tnormal(v_uv, vp);
+        vec3 nn = z > 0.0 ? tnormal(v_uv, vp) : vec3(0.0);
         for (int k = 0; k < 8; k++) {
             if (k >= tn) break;
-            tlit = min(tlit, torch_lit(k, vp, nn));
+            vec3 tp = vp, tnn = nn;
+            if (z <= 0.0) {                                    // depthless floor (Tenchu 2): the
+                vec4 g = u_sltl[5 * k + 4];                    // ground plane under that character
+                float dd = dot(ray, g.xyz);
+                if (dd <= 1e-4 || g.w <= 0.0) continue;
+                tp = ray * (g.w / dd);
+                tnn = -g.xyz;                                  // up
+            }
+            tlit = min(tlit, torch_lit(k, tp, tnn));
         }
     }
+    if (u_debug > 2.5) { o = vec4(c * 0.5 + vec3(0.5 * s_tin, 0.0, 0.5 * (1.0 - tlit)), 1.0); return; }
     if (u_debug > 0.5) {
         float inside = 0.0;
         vec3 vp = ray * max(z, 0.0);

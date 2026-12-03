@@ -589,7 +589,7 @@ static int lp_cmd(const char* args, char* reply, int cap) {
 }
 /* Sprite sort calls (the library's sprite sort: Tenchu 1 0x80062508, Tenchu 2 0x800703B0;
  * a0 = sprite, a2 = priority): caller, sprite fields and the GTE registers the caller left. */
-typedef struct { uint32_t ra, pri, attr; int16_t x, y, cx, cy; uint16_t tp; uint32_t sz3, sxy2, mac[3], tr[3], ir[3]; int nseen_min, nseen_max; } LpSpr;
+typedef struct { uint32_t ra, ra2, pri, attr; int16_t x, y, cx, cy; uint16_t tp; uint32_t sz3, sxy2, mac[3], tr[3], ir[3]; int nseen_min, nseen_max; } LpSpr;
 static LpSpr s_lps[64]; static uint32_t s_nlps = 0, s_aggn[64]; static int s_nagg = 0;
 static int lp_sprite_sort(struct CPUState* cpu) {
     if (s_lp_on > 0) {
@@ -599,11 +599,12 @@ static int lp_sprite_sort(struct CPUState* cpu) {
         LpSpr* q = NULL;
         const uint32_t ra = cpu->gpr[31]; const uint16_t tp = psx_mod_read_half(sp + 12);
         const int16_t cx = (int16_t)psx_mod_read_half(sp + 16), cy = (int16_t)psx_mod_read_half(sp + 18);
-        for (int i = 0; i < s_nagg; i++) if (s_lps[i].ra == ra && s_lps[i].tp == tp && s_lps[i].cx == cx && s_lps[i].cy == cy) { q = &s_lps[i]; break; }
+        const uint32_t ra2 = psx_mod_read_word(cpu->gpr[29] + 16u);   /* a wrapper's caller (Tenchu 2) */
+        for (int i = 0; i < s_nagg; i++) if (s_lps[i].ra == ra && s_lps[i].ra2 == ra2 && s_lps[i].tp == tp && s_lps[i].cx == cx && s_lps[i].cy == cy) { q = &s_lps[i]; break; }
         if (!q) { if (s_nagg >= 64) return 0; q = &s_lps[s_nagg++]; s_aggn[q - s_lps] = 0; q->nseen_min = 999; q->nseen_max = -1; }
         if (s_nseen < q->nseen_min) q->nseen_min = s_nseen; if (s_nseen > q->nseen_max) q->nseen_max = s_nseen;
         s_aggn[q - s_lps]++;
-        q->ra = cpu->gpr[31]; q->pri = cpu->gpr[6]; q->attr = psx_mod_read_word(sp);
+        q->ra = cpu->gpr[31]; q->ra2 = ra2; q->pri = cpu->gpr[6]; q->attr = psx_mod_read_word(sp);
         q->x = (int16_t)psx_mod_read_half(sp + 4); q->y = (int16_t)psx_mod_read_half(sp + 6);
         q->tp = psx_mod_read_half(sp + 12); q->cx = (int16_t)psx_mod_read_half(sp + 16); q->cy = (int16_t)psx_mod_read_half(sp + 18);
         q->sz3 = cpu->gte_data[19]; q->sxy2 = cpu->gte_data[14];
@@ -618,8 +619,8 @@ static int lp_cmd2(const char* args, char* reply, int cap) {
     (void)0;
     for (int k = 0; k < s_nagg && n < cap - 200; k++) {
         const LpSpr* q = &s_lps[k];
-        n += snprintf(reply + n, (size_t)(cap - n), " |n=%u ra=%08X pri=%u attr=%08X xy=%d,%d tp=%04X clut=%d,%d sz3=%u sxy=%d,%d mac=%d,%d,%d ir=%d,%d,%d tr=%d,%d,%d nseen=%d..%d",
-                      s_aggn[k], q->ra, q->pri, q->attr, q->x, q->y, q->tp, q->cx, q->cy, q->sz3, (int16_t)(q->sxy2 & 0xFFFF), (int16_t)(q->sxy2 >> 16),
+        n += snprintf(reply + n, (size_t)(cap - n), " |n=%u ra=%08X ra2=%08X pri=%u attr=%08X xy=%d,%d tp=%04X clut=%d,%d sz3=%u sxy=%d,%d mac=%d,%d,%d ir=%d,%d,%d tr=%d,%d,%d nseen=%d..%d",
+                      s_aggn[k], q->ra, q->ra2, q->pri, q->attr, q->x, q->y, q->tp, q->cx, q->cy, q->sz3, (int16_t)(q->sxy2 & 0xFFFF), (int16_t)(q->sxy2 >> 16),
                       (int)q->mac[0], (int)q->mac[1], (int)q->mac[2], (int16_t)q->ir[0], (int16_t)q->ir[1], (int16_t)q->ir[2],
                       (int)q->tr[0], (int)q->tr[1], (int)q->tr[2], q->nseen_min, q->nseen_max);
     }
@@ -659,8 +660,8 @@ static float s_host_strength = 0.8f;
 static float s_host_shadow[4] = {1.0f, 0.5f, 0.03f, 1.0f};   /* on, strength, bias (x radius), softness */
 static uint32_t s_hs_epoch = 0xFFFFFFFFu, s_hs_tile = 0;     /* shadow tiles, numbered per game frame */
 
-/* ---- Torch and lantern light (R6d, Tenchu 1; docs/phase6/R6D_HOST_SCENE.md) ----
- * Light sources in the GTE view space of the game frame being drawn:
+/* ---- Torch and lantern light (R6d; docs/phase6/R6D_HOST_SCENE.md) ----
+ * Light sources in the GTE view space of the game frame being drawn. Tenchu 1:
  *  - Bonfires: entries of the game's map-object table (0x800BE5B0, 36-byte entries, the list
  *    ends at a zero draw routine; a bonfire's draw routine is 0x8004B6DC, which draws its flame
  *    sprite at the entry's world position, +4/+8/+12). Brought into view space with the camera
@@ -669,12 +670,24 @@ static uint32_t s_hs_epoch = 0xFFFFFFFFu, s_hs_tile = 0;     /* shadow tiles, nu
  *    recorded; the light sits a flame's height above the entry.
  *  - Lantern glows: the sprites the game sorts from 0x800173B0; the sprite sort (0x80062508) is
  *    entered with the glow's view-space centre in the GTE (MAC1..3).
+ * Tenchu 2: bonfire flames, sorted through the sprite wrapper 0x80017888 (return 0x800178A0) by
+ * the flame routines of the game's stage module at 0x8004E7xx / 0x8004E944 (their calls return
+ * to 0x8004E928 / 0x8004EB24); the sort is entered with the flame's view-space position in the
+ * GTE (MAC1..3, the point the routine projected: the object's position raised by the flame's
+ * size). The call instruction before the return address is checked, so other code loaded there
+ * is never taken for a flame.
  * Each host-drawn character takes the strongest light within range (weight 1 - distance /
  * range): its shadow from that light (a perspective tile, host_scene.inc.c) and a warm light on
  * it. Read-only: guest RAM and the GTE registers are only read. */
-#if defined(SHADOW_LEGACY_GAME_tenchu1)
 static int s_torch_on = 0;
-static float s_torch[4] = {0.6f, 9000.0f, 0.6f, 450.0f};   /* shadow strength, range, light strength, flame height */
+/* shadow strength, range, light strength, flame height (Tenchu 1 only); ranges 10-15
+ * character radii (a Tenchu 1 character's bounding radius is about 900 view units, Tenchu 2's 300) */
+#if defined(SHADOW_LEGACY_GAME_tenchu1)
+static float s_torch[4] = {0.6f, 9000.0f, 0.6f, 450.0f};
+#else
+static float s_torch[4] = {0.6f, 4500.0f, 0.6f, 0.0f};
+#endif
+#if defined(SHADOW_LEGACY_GAME_tenchu1)
 typedef struct { uint32_t epoch; int32_t c[3]; int16_t R[9]; } MrCam;
 static MrCam s_cam[4];
 static void mr_cam_note(void) {
@@ -684,11 +697,19 @@ static void mr_cam_note(void) {
     for (uint32_t i = 0; i < 3u; i++) k->c[i] = (int32_t)psx_mod_read_word(0x800B5CD8u + 4u * i);
     for (uint32_t i = 0; i < 9u; i++) k->R[i] = (int16_t)psx_mod_read_half(0x800C4128u + 2u * i);
 }
+#endif
 typedef struct { uint32_t epoch; float v[3]; } MrLamp;
 static MrLamp s_lamp[32];
 static uint32_t s_nlamp = 0;
 static void mr_lamp_note(const struct CPUState* cpu) {
-    if (!s_torch_on || cpu->gpr[31] != 0x800173B0u) return;
+    if (!s_torch_on) return;
+#if defined(SHADOW_LEGACY_GAME_tenchu1)
+    if (cpu->gpr[31] != 0x800173B0u) return;
+#else
+    if (cpu->gpr[31] != 0x800178A0u) return;
+    const uint32_t by = psx_mod_read_word(cpu->gpr[29] + 16u);    /* the wrapper's caller */
+    if ((by != 0x8004EB24u && by != 0x8004E928u) || psx_mod_read_word(by - 8u) != 0x0C005E22u) return;
+#endif
     MrLamp* l = &s_lamp[s_nlamp++ % 32u];
     l->epoch = s_epoch;
     for (int k = 0; k < 3; k++) l->v[k] = (float)(int32_t)cpu->gte_data[25 + k];
@@ -701,8 +722,9 @@ static void mr_torch_try(const float* v, const float* sph, float* best, float* b
 static void mr_pick_torch(uint32_t epoch, SlHsDraw* d) {
     if (!s_torch_on) return;
     float best = 0.0f, bp[3] = {0.0f, 0.0f, 0.0f};
-    const MrCam* k = &s_cam[epoch & 3u];
     s_tdbg_n = 0; s_tdbg_c[0] = 0;
+#if defined(SHADOW_LEGACY_GAME_tenchu1)
+    const MrCam* k = &s_cam[epoch & 3u];
     if (k->epoch == epoch) {
         for (uint32_t i = 0; i < 256u; i++) {
             const uint32_t e = 0x800BE5B0u + 36u * i, fn = psx_mod_read_word(e);
@@ -724,20 +746,20 @@ static void mr_pick_torch(uint32_t epoch, SlHsDraw* d) {
             mr_torch_try(v, d->sphere, &best, bp);
         }
     }
+#endif
     for (uint32_t i = 0; i < 32u && i < s_nlamp; i++) {
         const MrLamp* l = &s_lamp[(s_nlamp - 1u - i) % 32u];
         if (l->epoch == epoch) mr_torch_try(l->v, d->sphere, &best, bp);
     }
     if (s_lp_on > 0) {                            /* developer view (shadow.sprites) */
         s_tdbg[0] = d->sphere[0]; s_tdbg[1] = d->sphere[1]; s_tdbg[2] = d->sphere[2]; s_tdbg[3] = d->sphere[3];
-        s_tdbg[4] = bp[0]; s_tdbg[5] = bp[1]; s_tdbg[6] = bp[2]; s_tdbg[7] = best; s_tdbg[8] = (float)(k->epoch == epoch);
+        s_tdbg[4] = bp[0]; s_tdbg[5] = bp[1]; s_tdbg[6] = bp[2]; s_tdbg[7] = best; s_tdbg[8] = (float)s_nlamp;
     }
     if (best <= 0.0f) return;
     d->torch[0] = bp[0]; d->torch[1] = bp[1]; d->torch[2] = bp[2]; d->torch[3] = best;
     d->torchp[0] = s_torch[1]; d->torchp[1] = s_torch[0]; d->torchp[2] = s_torch[2];
     psx_mod_counter_add("shadow.host.torch_lit", 1);
 }
-#endif
 
 /* Tenchu 1 (SLM2): one list of every part's triangles, each vertex tagged with its part, so a
  * character is one host draw with a matrix per part (built on first use; the PS1 path keeps
@@ -989,9 +1011,7 @@ static int mr_host_draw(MrRange* r, float ofx, float ofy) {
     d.tile = s_hs_tile++;
     memcpy(d.shadow, s_host_shadow, sizeof d.shadow);
     d.ground[0] = dn[0]; d.ground[1] = dn[1]; d.ground[2] = dn[2]; d.ground[3] = feet;
-#if defined(SHADOW_LEGACY_GAME_tenchu1)
     mr_pick_torch(r->epoch, &d);
-#endif
     sl_host_scene_submit(&d);
     psx_mod_counter_add("shadow.host.draws", 1);
     return 1;
@@ -1172,9 +1192,9 @@ void __wrap_gr_draw_shaded_textured_triangle(int x0, int y0, int u0, int v0, uin
                                             clut_x, clut_y, texpage, raw);
 }
 
-/* Character lighting with shadows on and SHADOW_HOST_TORCH not "0" (Tenchu 1). */
+/* Character lighting with shadows on and SHADOW_HOST_TORCH not "0". */
 static int mr_torch_wanted(void) {
-#if defined(SHADOW_LEGACY_HOST_SCENE) && defined(SHADOW_LEGACY_GAME_tenchu1)
+#if defined(SHADOW_LEGACY_HOST_SCENE)
     return s_torch_on;
 #else
     return 0;
@@ -1184,7 +1204,7 @@ static int mr_torch_wanted(void) {
 /* The game's sprite sort: the developer probe and the lantern lights (both read-only). */
 static int mr_sprite_sort(struct CPUState* cpu) {
     lp_sprite_sort(cpu);
-#if defined(SHADOW_LEGACY_HOST_SCENE) && defined(SHADOW_LEGACY_GAME_tenchu1)
+#if defined(SHADOW_LEGACY_HOST_SCENE)
     mr_lamp_note(cpu);
 #endif
     return 0;                                                          /* original runs */
@@ -1216,7 +1236,6 @@ PSX_MOD_CONSTRUCTOR(shadow_legacy_register_model_replace) {
         if ((e = getenv("SHADOW_HOST_SHADOWS")) && *e)    /* 0 off, or "strength,bias,softness" */
             if (e[0] == '0' && !e[1]) s_host_shadow[0] = 0.0f;
             else sscanf(e, "%f,%f,%f", &s_host_shadow[1], &s_host_shadow[2], &s_host_shadow[3]);
-#if defined(SHADOW_LEGACY_GAME_tenchu1)
         /* Torch and lantern light: on with the shadows; SHADOW_HOST_TORCH = 0 off, or
          * "shadow strength,range,light strength,flame height" (tests). */
         s_torch_on = s_host_shadow[0] > 0.0f;
@@ -1224,7 +1243,6 @@ PSX_MOD_CONSTRUCTOR(shadow_legacy_register_model_replace) {
             if (e[0] == '0' && !e[1]) s_torch_on = 0;
             else sscanf(e, "%f,%f,%f,%f", &s_torch[0], &s_torch[1], &s_torch[2], &s_torch[3]);
         }
-#endif
         psx_mod_counter_add("shadow.host.enabled", 1);
     }
 #else
@@ -1246,8 +1264,11 @@ PSX_MOD_CONSTRUCTOR(shadow_legacy_register_model_replace) {
     mr_hook("shadow.models:xform_b", 0x80018A78u, mr_t2_xform, g_xform);
     mr_hook("shadow.models:mesh_draw", 0x80018DB0u, mr_t2_draw, g_mesh);
     { const char* e = getenv("SHADOW_LIGHT_PROBE");
-      if (e && e[0] == '1') { static const uint32_t g_ss[4] = {0x27BDFF50u, 0xAFB00098u, 0x00808021u, 0xAFB300A4u};
-                              s_lp_on = 1; mr_hook("shadow.lights:sprite_sort", 0x800703B0u, lp_sprite_sort, g_ss); } }
+      if (e && e[0] == '1') s_lp_on = 1;
+      if (s_lp_on > 0 || mr_torch_wanted()) {
+          static const uint32_t g_ss[4] = {0x27BDFF50u, 0xAFB00098u, 0x00808021u, 0xAFB300A4u};
+          mr_hook("shadow.lights:sprite_sort", 0x800703B0u, mr_sprite_sort, g_ss);
+      } }
 #endif
     psx_mod_counter_add("shadow.models.enabled", (uint32_t)s_nmodels);
 }
