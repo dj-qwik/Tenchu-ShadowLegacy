@@ -11,10 +11,18 @@
 // (so unmarked) but with depth, and the lit characters clear their own marks (they receive their
 // shadows here too). The sky and 2D screens have no depth; the HUD over a shadow can darken
 // (rare: shadows fall near the characters, the HUD sits in the corners).
+// Torch and lantern shadows (Tenchu 1): a character near a flame also has a tile seen from that
+// flame (a perspective view, u_sltl); a pixel behind the character as seen from the flame darkens
+// by the shadow strength times the flame's falloff (1 - distance / range), on surfaces that face
+// the flame (normal from neighbouring depth texels: the depth can be coarser than the screen, so
+// screen derivatives would be zero in some pixel columns).
 // Inputs: u_src, u_depth, u_mask (debug view only).
 uniform sampler2D u_slshadow;
 uniform vec4 u_slsh_n;            // tiles, strength, bias (x radius), softness (texels)
 uniform vec4 u_slsh[80];          // per tile: centre + radius, light x, y, z axes, ground plane
+uniform vec4 u_sltl_n;            // torch tiles, shadow strength
+uniform vec4 u_sltl[40];          // per torch tile: light + tan(half angle), x axis + atlas tile,
+                                  // y axis + range (0 = unused), z axis + character radius, ground
 uniform float u_debug;            // 1: red = no tiles, green = inside a tile's footprint, blue = shadowed
 vec3 vpos(vec2 uv) {
     float z = texture(u_depth, uv).r;
@@ -35,6 +43,46 @@ float tile_lit(int k, vec3 vp) {
             lit += (dd > bias && dd < 8.0 * c.w) ? 0.0 : 1.0;   // behind the character, not too far
         }
     return lit / 9.0;
+}
+// View position at uv (GTE view space, y down), and a surface normal from the neighbouring depth
+// texels (the smaller step on each axis, so depth edges do not tilt it), facing the camera.
+vec3 tview(vec2 uv) {
+    return vec3((uv.x - u_proj.y) * u_proj.w * u_proj.x, -(uv.y - u_proj.z) * u_proj.x, 1.0) * texture(u_depth, uv).r;
+}
+vec3 tnormal(vec2 uv, vec3 p) {
+    vec2 ts = 1.0 / vec2(textureSize(u_depth, 0));
+    vec3 r = tview(uv + vec2(ts.x, 0.0)) - p, l = p - tview(uv - vec2(ts.x, 0.0));
+    vec3 u = tview(uv + vec2(0.0, ts.y)) - p, d = p - tview(uv - vec2(0.0, ts.y));
+    vec3 n = cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d);
+    if (dot(n, n) < 1e-12) return vec3(0.0);
+    n = normalize(n);
+    return dot(n, p) > 0.0 ? -n : n;
+}
+// 1 = lit by the flame of torch tile k at vp, down to 0 in the character's shadow (with falloff).
+float torch_lit(int k, vec3 vp, vec3 n) {
+    vec4 L = u_sltl[5 * k];
+    float range = u_sltl[5 * k + 2].w;
+    if (range <= 0.0) return 1.0;
+    vec3 p = vp - L.xyz;
+    float dist = length(p);
+    float fall = clamp(1.0 - dist / range, 0.0, 1.0);
+    if (fall <= 0.0) return 1.0;
+    float dz = dot(p, u_sltl[5 * k + 3].xyz);
+    if (dz <= 1.0) return 1.0;
+    vec2 l = vec2(dot(p, u_sltl[5 * k + 1].xyz), dot(p, u_sltl[5 * k + 2].xyz)) / (dz * L.w);
+    if (abs(l.x) >= 1.0 || abs(l.y) >= 1.0) return 1.0;
+    float facing = dot(n, n) > 0.5 ? clamp(dot(n, -p / dist) * 4.0, 0.0, 1.0) : 1.0;   // turned away: no light to lose
+    if (facing <= 0.0) return 1.0;
+    float rad = u_sltl[5 * k + 3].w, bias = u_slsh_n.z * rad;
+    int at = int(u_sltl[5 * k + 1].w + 0.5);
+    vec2 t = vec2(float(at % 4), float(at / 4)) * 512.0 + (l * 0.5 + 0.5) * 512.0;
+    float lit = 0.0;
+    for (int j = -1; j <= 1; j++)
+        for (int i = -1; i <= 1; i++) {
+            float dd = dz - texelFetch(u_slshadow, ivec2(t + vec2(i, j) * u_slsh_n.w), 0).r;
+            lit += (dd > bias && dd < range) ? 0.0 : 1.0;
+        }
+    return 1.0 - (1.0 - lit / 9.0) * fall * facing;
 }
 void main() {
     vec3 c = texture(u_src, v_uv).rgb;
@@ -59,6 +107,16 @@ void main() {
         }
         lit = min(lit, tile_lit(k, vp));
     }
+    float tlit = 1.0;
+    int tn = int(u_sltl_n.x + 0.5);
+    if (tn > 0 && z > 0.0) {
+        vec3 vp = ray * z;
+        vec3 nn = tnormal(v_uv, vp);
+        for (int k = 0; k < 8; k++) {
+            if (k >= tn) break;
+            tlit = min(tlit, torch_lit(k, vp, nn));
+        }
+    }
     if (u_debug > 0.5) {
         float inside = 0.0;
         vec3 vp = ray * max(z, 0.0);
@@ -68,8 +126,8 @@ void main() {
             vec2 l = vec2(dot(p, u_slsh[5 * k + 1].xyz), dot(p, u_slsh[5 * k + 2].xyz)) / u_slsh[5 * k].w;
             if (abs(l.x) < 1.0 && abs(l.y) < 1.0) inside = 1.0;
         }
-        o = vec4(c * 0.5 + vec3(0.0, 0.5 * inside, 0.5 * (1.0 - lit)), 1.0);
+        o = vec4(c * 0.5 + vec3(0.5 * (1.0 - tlit), 0.5 * inside, 0.5 * (1.0 - lit)), 1.0);
         return;
     }
-    o = vec4(c * mix(1.0 - u_slsh_n.y, 1.0, lit), 1.0);
+    o = vec4(c * mix(1.0 - u_slsh_n.y, 1.0, lit) * mix(1.0 - u_sltl_n.y, 1.0, tlit), 1.0);
 }

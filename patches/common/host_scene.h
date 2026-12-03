@@ -12,10 +12,11 @@
 
 #define SL_HS_MAXP 32
 #define SL_HS_MAXMAT 32
-#define SL_HS_MAGIC 0x32484C53u            /* "SLH2" */
-#define SL_HS_SHADOW_TILES 16              /* 4 x 4 tiles of 512 in a 2048 atlas */
+#define SL_HS_MAGIC 0x33484C53u            /* "SLH3" */
+#define SL_HS_SHADOW_TILES 16              /* moon: 4 x 4 tiles of 512 in the atlas' upper half */
 #define SL_HS_TILE_SET 8                   /* per set: real frames use tiles 0..7, Smooth motion's
-                                            * in-between frames 8..15 (shadows per game frame) */
+                                            * in-between frames 8..15 (shadows per game frame);
+                                            * torch tiles: the same numbering in the lower half */
 
 /* One vertex of a host mesh (static, built when the pack loads). */
 typedef struct {
@@ -57,6 +58,8 @@ typedef struct {
     float ground[4];                         /* the ground under it: down direction (view space), plane offset */
     float light[4];                          /* towards the moon, GTE view space (y down), w = strength */
     float pbr[4];                            /* roughness, specular, rim, diffuse */
+    float torch[4];                          /* nearest torch / lantern (view space), w = weight (0 none) */
+    float torchp[4];                         /* its range, shadow strength, light strength, 0 */
     float part[SL_HS_MAXP][12];              /* rows of R (/4096 applied) with translation in [3], [7], [11] */
     int32_t mat[SL_HS_MAXMAT][2];            /* texture page word (tsb), palette word (cba) */
     uint32_t lut[256];                       /* the game's lighting table (0x00BBGGRR) */

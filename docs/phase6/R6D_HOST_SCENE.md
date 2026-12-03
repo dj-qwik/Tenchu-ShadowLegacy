@@ -50,7 +50,7 @@ from screen derivatives for older packs without it.
 | Launcher option (Remastered → Assets → Character lighting) | **done** (off by default) |
 | Character motion interpolated in Smooth motion's in-between frames | **done** (2026-12-02) |
 | Moon shadows of the characters (shadow-map atlas + post pass) | **done** (2026-12-02) |
-| Torch / lantern shadows | later (needs the games' light positions) |
+| Torch / lantern light and shadows | **done for Tenchu 1** (2026-12-02); Tenchu 2: light positions not found yet |
 | HD texture replacements on host-drawn characters | **done** (2026-12-02) |
 | Normal maps / generated materials | R6e |
 | Tenchu 1 (per-part draws gathered per character) | **done** (2026-12-02) |
@@ -170,9 +170,69 @@ laptop's GPU clock varies): host layer 108-158 fps vs PS1 path 78-90. Replay rou
 ranges with an HD image (96%), shadow on the wall behind Rikimaru; the replay in sync 15,000 /
 15,000, RAM identical. Shots: `local/reports/r6d/t1/`.
 
+## Torch and lantern shadows (Tenchu 1, 2026-12-02)
+Tenchu 1's fires are not lights in the game: the warm pools around them are baked into the
+world's vertex colours, and the flame itself is a sprite. So the light positions come from what
+the game draws, read without changing anything:
+- **Bonfires.** The game keeps its placed map objects in one table (`0x800BE5B0`, 36-byte
+  entries; the list ends at a zero draw routine). A bonfire's draw routine is `0x8004B6DC`, which
+  picks one of four flame sprites by a global frame counter and draws it at the entry's world
+  position (+4, +8, +12) through the library's sprite path. Mission 4 has 28, mission 5 two.
+  The entry is brought into view space with the camera the game used for that frame (position
+  `0x800B5CD8`, rotation `0x800C4128`; v = R (p - c) / 4096, the same arithmetic as the game's
+  screen-position routine `0x80038D14`), saved when the frame's characters are recorded; the
+  light sits 450 units above the entry, in the flame. Checked against the drawn flame: computed
+  screen position (76, -59), flame quad centred at (73, -73) (the sprite rises above its point).
+- **Lantern glows.** The glow over a lit stone lantern is a sprite the game sorts from
+  `0x800173B0`; when the library's sprite sort (`0x80062508`) is entered from there, the GTE
+  still holds the glow's view-space centre (MAC1..3). A guarded wrap of the sort reads it (and
+  runs the original). Mission 5's lantern: screen (75, -74), on the lantern.
+- **Not used:** the fire effect drawer `0x800346E8` (short-lived effect slots, 200 at
+  `0x800BC560`; none held a flame in the scenes checked, so it is not what draws the bonfires).
+
+Each host-drawn character takes the strongest light within range (weight 1 - distance / range,
+range 9,000 units; a light inside the character is ignored). The renderer then:
+- renders the character's depth seen from that light into a second tile (a perspective view
+  fitted to its bounding sphere; atlas now 2048 x 4096, the lower half for these tiles, same
+  numbering per frame and per Smooth motion set);
+- in the shadow post pass, darkens a pixel behind the character as seen from the flame by the
+  torch shadow strength (0.6) times the flame's falloff (1 - distance / range), only on surfaces
+  that face the flame (normal from neighbouring depth texels; screen derivatives of the coarser
+  depth buffer gave striped shadows);
+- adds a warm light from that flame on the character (wrapped diffuse, quadratic falloff).
+Smooth motion's in-between frames blend the light's view position with the pose when both real
+frames chose the same light. `SHADOW_HOST_TORCH` = `0` turns it off, or "shadow strength,range,
+light strength,flame height" (tests); `frame_gen` `sl_host[6]` counts torch tiles. Developer
+probe: `SHADOW_LIGHT_PROBE=1` (TCP `shadow.lights`, `shadow.sprites`; model_replace.c).
+
+How they were found: a probe of the GPU stream (every semi-transparent textured triangle by
+texture page, palette, screen box and PGXP depth) showed the flames as additive quads at the
+fixed depth 300 (the sprite path's own projection), palettes 320,503..505; a write trace on their
+packets gave the sprite sort; its hook saw the lantern glows every frame but the bonfire flames
+only rarely (those calls mostly do not reach the dispatcher's override; why was not
+investigated), so the position is read from the object table instead; the flame sprites' address (`0x80088134`, four
+frames) led to the bonfire draw routine, and a RAM search for that routine's address to the
+object table. The JP decompilation's symbol names (read for facts only) pointed at the routine
+names; its addresses do not apply to the US disc.
+
+Results (A, Tenchu 1, quick start `m4t`: mission 4 walked to a bonfire, Rikimaru 3,000 units
+from it): his torch shadow lies on the wall away from the fire, alongside the moon shadow, in
+4:3 and 16:9 and with Smooth motion; the debug view (`u_debug`, red = torch shadow) shows his
+silhouette on the wall; every host draw there had a light in range (25 of 25). Frame rate the
+same with it on and off (3 alternating runs each, 16:9, 3x: 151.8 vs 152.1 presented fps, p95
+frame time 8.3 vs 8.2 ms). Replays in sync with it on: Tenchu 1 15,000 / 15,000 (with the R4
+texture pack), Tenchu 2 17,400 / 17,400, RAM identical; Tenchu 2 draws unchanged (no torch
+tiles). `m4t` is a local start point (ignored, like all states), saved from `m4` after scripted
+walking (its `point.json` lists the inputs). Shots: `local/reports/r6d/torch/`.
+
+Tenchu 2: its stages place bonfire baskets as map objects (`KAGARIBI`, 28 on stage 2), but the
+basket model holds no flame and the Training Course (the only Tenchu 2 start point) has no fire;
+the library sprite sort there (`0x800703B0`) sees only the HUD. Its fire path is still to be
+found (needs a mission with fires).
+
 Limits (v1, KNOWN_ISSUES KI-031): real frames carry up to 8
 shadow-casting characters; shadows are
-cast by host-drawn characters only (not by the world or by original-path objects) and only
-from the moon; windowed high-resolution mode (8K on 16K-limit GPUs) not supported; Smooth
+cast by host-drawn characters only (not by the world or by original-path objects), from the
+moon and (Tenchu 1) the nearest bonfire or lantern within range (one light per character); windowed high-resolution mode (8K on 16K-limit GPUs) not supported; Smooth
 motion's reprojection mode does not redraw host meshes; bloom does not take host meshes as
 sources; semi-transparent triangles of a replacement still take the PS1 path.

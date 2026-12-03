@@ -16,6 +16,7 @@
 static GLuint s_slh_prog = 0, s_slh_lut = 0;
 static GLint s_slh_uPart = -1, s_slh_uProj = -1, s_slh_uShift = -1, s_slh_uXoff = -1, s_slh_uXhalf = -1;
 static GLint s_slh_uVram = -1, s_slh_uPal = -1, s_slh_uLut = -1, s_slh_uLight = -1, s_slh_uPbr = -1;
+static GLint s_slh_uTorch = -1, s_slh_uTorchp = -1;
 static GLint s_slh_uMat[SL_HS_MAXMAT], s_slh_uUseLut = -1;
 static int s_slh_failed = 0;
 static uint64_t s_slh_draws = 0, s_slh_skipped = 0;
@@ -36,17 +37,26 @@ static GLint s_slh_uAtlas = -1, s_slh_uSh = -1, s_slh_uSc = -1, s_slh_uSxl = -1,
  * between two real frames (sl_hs_exec_fg), render into tiles 8..15, so the real frame's set
  * stays intact for its own present. */
 #define SLSH_ATLAS 2048
+#define SLSH_ATLAS_H 4096       /* upper half: moon tiles (atlas tiles 0..15); lower half: torch tiles (16..31) */
 #define SLSH_TILE 512
 static GLuint s_slsh_tex = 0, s_slsh_fbo = 0, s_slsh_rb = 0, s_slsh_prog = 0;
-static GLint s_slsh_uPart = -1, s_slsh_uC = -1, s_slsh_uXl = -1, s_slsh_uYl = -1, s_slsh_uZl = -1;
+static GLint s_slsh_uPart = -1, s_slsh_uC = -1, s_slsh_uXl = -1, s_slsh_uYl = -1, s_slsh_uZl = -1, s_slsh_uPp = -1;
 static int s_slsh_failed = 0, s_slsh_n[2] = {0, 0};   /* tiles used: real set, in-between set */
 static uint32_t s_slsh_epoch = 0xFFFFFFFFu;
-static uint64_t s_slsh_mark = 0, s_slsh_tiles = 0;
+static uint64_t s_slsh_mark = 0, s_slsh_tiles = 0, s_slsh_ttiles = 0;
 /* per set and tile: centre + radius, x, y, z light axes (x.w = atlas tile), ground plane */
 static float s_slsh_par[2][SL_HS_TILE_SET][20];
 static uint64_t s_hs_fg_gen = 0, s_slsh_fg_cleared = 0;   /* in-between frames begun / set 1 cleared for */
 static uint64_t s_hs_fg_interp = 0, s_hs_fg_miss = 0;     /* in-between host draws posed / not matched */
 static float s_slsh_cfg[4] = {0.0f, 0.5f, 0.03f, 1.0f};   /* on, strength, bias, softness (last draw) */
+/* Torch / lantern tiles (R6d): one per character that has a light within range, a perspective
+ * view from the light fitted to the character (atlas tiles 16 + set * 8 + tile). Per set and
+ * tile: light position + tan(half angle), x axis + atlas tile, y axis + range, z axis +
+ * character radius, ground plane; count per set (tile + 1 of the highest used, 0 = none). */
+static float s_slsh_tpar[2][SL_HS_TILE_SET][20];
+static int s_slsh_tn[2] = {0, 0};
+static uint32_t s_slsh_tmask[2] = {0, 0};
+static float s_slsh_tcfg[4] = {0.0f, 0.5f, 0.0f, 0.0f};  /* -, shadow strength (last draw) */
 
 static const char* SLSH_VS =
     "#version 330\n"
@@ -54,6 +64,7 @@ static const char* SLSH_VS =
     "layout(location=3) in vec4 a_info;\n"
     "uniform vec4 u_part[96];\n"
     "uniform vec4 u_c, u_xl, u_yl, u_zl;   /* sphere (view space), light axes */\n"
+    "uniform vec4 u_pp;   /* perspective (torch tiles): on, tan(half angle), near, far; u_c = light */\n"
     "out float v_d;\n"
     "void main(){\n"
     "  int p = int(a_info.x + 0.5) * 3;\n"
@@ -61,7 +72,11 @@ static const char* SLSH_VS =
     "  vec3 vp = vec3(dot(r0.xyz, a_pos) + r0.w, dot(r1.xyz, a_pos) + r1.w, dot(r2.xyz, a_pos) + r2.w);\n"
     "  vec3 q = vp - u_c.xyz;\n"
     "  v_d = dot(q, u_zl.xyz);\n"
-    "  gl_Position = vec4(dot(q, u_xl.xyz) / u_c.w, dot(q, u_yl.xyz) / u_c.w, clamp(v_d / (4.0 * u_c.w), -1.0, 1.0), 1.0);\n"
+    "  if (u_pp.x > 0.5) {\n"
+    "    float zn = clamp((v_d - u_pp.z) / (u_pp.w - u_pp.z), 0.0, 1.0) * 2.0 - 1.0;\n"
+    "    gl_Position = vec4(dot(q, u_xl.xyz) / u_pp.y, dot(q, u_yl.xyz) / u_pp.y, zn * v_d, v_d);\n"
+    "  } else\n"
+    "    gl_Position = vec4(dot(q, u_xl.xyz) / u_c.w, dot(q, u_yl.xyz) / u_c.w, clamp(v_d / (4.0 * u_c.w), -1.0, 1.0), 1.0);\n"
     "}\n";
 static const char* SLSH_FS =
     "#version 330\n"
@@ -79,14 +94,29 @@ static int sl_slsh_init(void) {
     s_slsh_uXl = p_glGetUniformLocation(s_slsh_prog, "u_xl");
     s_slsh_uYl = p_glGetUniformLocation(s_slsh_prog, "u_yl");
     s_slsh_uZl = p_glGetUniformLocation(s_slsh_prog, "u_zl");
-    s_slsh_tex = make_tex(0x822E /* GL_R32F */, SLSH_ATLAS, SLSH_ATLAS, 0x1903 /* GL_RED */, GL_FLOAT);
+    s_slsh_uPp = p_glGetUniformLocation(s_slsh_prog, "u_pp");
+    s_slsh_tex = make_tex(0x822E /* GL_R32F */, SLSH_ATLAS, SLSH_ATLAS_H, 0x1903 /* GL_RED */, GL_FLOAT);
     p_glGenRenderbuffers(1, &s_slsh_rb);
     p_glBindRenderbuffer(PSXGL_RENDERBUFFER, s_slsh_rb);
-    p_glRenderbufferStorage(PSXGL_RENDERBUFFER, PSXGL_DEPTH24_STENCIL8, SLSH_ATLAS, SLSH_ATLAS);
+    p_glRenderbufferStorage(PSXGL_RENDERBUFFER, PSXGL_DEPTH24_STENCIL8, SLSH_ATLAS, SLSH_ATLAS_H);
     p_glBindRenderbuffer(PSXGL_RENDERBUFFER, 0);
     if (!make_fbo(&s_slsh_fbo, s_slsh_tex, s_slsh_rb)) return 0;
     s_slsh_failed = 0;
     return 1;
+}
+
+/* Axes across a light direction: z along dir (from the light towards the scene), x and y
+ * across it (view space). */
+static void sl_slsh_basis(const float* dir, float* x, float* y, float* z) {
+    float m = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+    z[0] = 0.0f; z[1] = -1.0f; z[2] = 0.0f;
+    if (m >= 1e-6f) { z[0] = dir[0] / m; z[1] = dir[1] / m; z[2] = dir[2] / m; }
+    float up[3] = { 0.0f, 1.0f, 0.0f };
+    if (fabsf(z[1]) > 0.99f) { up[0] = 1.0f; up[1] = 0.0f; }
+    x[0] = up[1] * z[2] - up[2] * z[1]; x[1] = up[2] * z[0] - up[0] * z[2]; x[2] = up[0] * z[1] - up[1] * z[0];
+    const float xm = sqrtf(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+    for (int i = 0; i < 3; i++) x[i] /= xm;
+    y[0] = z[1] * x[2] - z[2] * x[1]; y[1] = z[2] * x[0] - z[0] * x[2]; y[2] = z[0] * x[1] - z[1] * x[0];
 }
 
 /* Light axes for a draw: z from the moon towards the scene, x and y across it (view space). */
@@ -129,12 +159,16 @@ static void sl_slsh_render(const SlHsDraw* d) {
         if (set) s_slsh_fg_cleared = s_hs_fg_gen;
         else { s_slsh_epoch = d->epoch; s_slsh_mark = s_slsh_presents; }
         s_slsh_n[set] = 0;
-        glViewport(0, 0, SLSH_ATLAS, SLSH_ATLAS);
+        s_slsh_tn[set] = 0;
+        s_slsh_tmask[set] = 0;
+        glViewport(0, 0, SLSH_ATLAS, SLSH_ATLAS_H);
         glEnable(GL_SCISSOR_TEST);
-        glScissor(0, set * (SLSH_ATLAS / 2), SLSH_ATLAS, SLSH_ATLAS / 2);
         glClearColor(1.0e9f, 1.0e9f, 1.0e9f, 1.0e9f);
         glClearDepth(1.0);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        for (int half = 0; half < 2; half++) {          /* this set's moon rows and torch rows */
+            glScissor(0, half * (SLSH_ATLAS_H / 2) + set * (SLSH_ATLAS / 2), SLSH_ATLAS, SLSH_ATLAS / 2);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        }
         glDisable(GL_SCISSOR_TEST);
     }
     glViewport((GLint)(at % 4u) * SLSH_TILE, (GLint)(at / 4u) * SLSH_TILE, SLSH_TILE, SLSH_TILE);
@@ -146,8 +180,39 @@ static void sl_slsh_render(const SlHsDraw* d) {
     p_glUniform4fv(s_slsh_uXl, 1, &P[4]);
     p_glUniform4fv(s_slsh_uYl, 1, &P[8]);
     p_glUniform4fv(s_slsh_uZl, 1, &P[12]);
+    p_glUniform4f(s_slsh_uPp, 0.0f, 1.0f, 0.0f, 1.0f);
     p_glBindVertexArray(d->mesh->gl_vao);
     glDrawArrays(GL_TRIANGLES, 0, (GLsizei)d->mesh->nv);
+    /* Torch / lantern tile: a perspective view from the light, fitted to the character. */
+    if (d->torch[3] > 0.0f && d->torchp[0] > 0.0f) {
+        const float* c = d->sphere;
+        const float dir[3] = { c[0] - d->torch[0], c[1] - d->torch[1], c[2] - d->torch[2] };
+        const float dist = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+        if (dist > c[3] * 0.6f) {
+            const uint32_t tat = 2u * SL_HS_TILE_SET + at;
+            float* T = s_slsh_tpar[set][t];
+            float x[3], y[3], z[3];
+            sl_slsh_basis(dir, x, y, z);
+            const float sn = c[3] * 1.1f / dist, th = sn < 0.95f ? sn / sqrtf(1.0f - sn * sn) : 3.0f;
+            const float nearp = dist - 1.5f * c[3] > 1.0f ? dist - 1.5f * c[3] : 1.0f, farp = dist + 1.5f * c[3];
+            const float v[20] = { d->torch[0], d->torch[1], d->torch[2], th,
+                                  x[0], x[1], x[2], (float)tat, y[0], y[1], y[2], d->torchp[0],
+                                  z[0], z[1], z[2], c[3], d->ground[0], d->ground[1], d->ground[2], d->ground[3] };
+            memcpy(T, v, sizeof v);
+            glViewport((GLint)(tat % 4u) * SLSH_TILE, (GLint)(tat / 4u) * SLSH_TILE, SLSH_TILE, SLSH_TILE);
+            p_glUniform4fv(s_slsh_uC, 1, &T[0]);
+            p_glUniform4fv(s_slsh_uXl, 1, &T[4]);
+            p_glUniform4fv(s_slsh_uYl, 1, &T[8]);
+            p_glUniform4fv(s_slsh_uZl, 1, &T[12]);
+            p_glUniform4f(s_slsh_uPp, 1.0f, th, nearp, farp);
+            glDrawArrays(GL_TRIANGLES, 0, (GLsizei)d->mesh->nv);
+            p_glUniform4f(s_slsh_uPp, 0.0f, 1.0f, 0.0f, 1.0f);
+            s_slsh_tmask[set] |= 1u << t;
+            if ((int)t + 1 > s_slsh_tn[set]) s_slsh_tn[set] = (int)t + 1;
+            s_slsh_tcfg[1] = d->torchp[1];
+            s_slsh_ttiles++;
+        }
+    }
     p_glBindVertexArray(0);
     glDisable(GL_DEPTH_TEST);
     glClearColor(cc[0], cc[1], cc[2], cc[3]);
@@ -175,6 +240,17 @@ static void sl_shadow_post_bind(GLuint prog) {
     if (ln >= 0) p_glUniform4f(ln, valid ? (float)n : 0.0f, s_slsh_cfg[1], s_slsh_cfg[2], s_slsh_cfg[3]);
     const GLint lt = p_glGetUniformLocation(prog, "u_slsh");
     if (lt >= 0 && valid) p_glUniform4fv(lt, 5 * n, &s_slsh_par[set][0][0]);
+    /* Torch tiles (u_sltl_n: tiles, shadow strength; u_sltl[5 * tile]; a tile not drawn this
+     * frame has range 0). */
+    const int tn = valid ? s_slsh_tn[set] : 0;
+    const GLint ltn = p_glGetUniformLocation(prog, "u_sltl_n");
+    if (ltn >= 0) p_glUniform4f(ltn, (float)tn, s_slsh_tcfg[1], 0.0f, 0.0f);
+    const GLint ltt = p_glGetUniformLocation(prog, "u_sltl");
+    if (ltt >= 0 && tn > 0) {
+        for (int k = 0; k < tn; k++)
+            if (!(s_slsh_tmask[set] >> k & 1u)) s_slsh_tpar[set][k][11] = 0.0f;
+        p_glUniform4fv(ltt, 5 * tn, &s_slsh_tpar[set][0][0]);
+    }
 }
 
 static const char* SLH_VS =
@@ -219,6 +295,8 @@ static const char* SLH_FS =
     "uniform ivec4 u_mat[32];        /* page x, page y, depth (0 4-bit, 1 8-bit, 2 15-bit), clut x | clut y << 16 */\n"
     "uniform vec4 u_light;           /* towards the moon, view space (y down); w strength */\n"
     "uniform vec4 u_pbr;             /* roughness, specular, rim, diffuse */\n"
+    "uniform vec4 u_torch;           /* nearest torch / lantern (view space), w = weight (0 none) */\n"
+    "uniform vec4 u_torchp;          /* range, shadow strength, light strength */\n"
     "uniform sampler2D u_atlas;      /* character shadow tiles: light-space depth */\n"
     "uniform vec4 u_sh;              /* on, strength, bias (x radius), softness (texels) */\n"
     "uniform vec4 u_sc, u_sxl, u_syl, u_szl;   /* this character's tile: sphere, light axes */\n"
@@ -299,6 +377,12 @@ static const char* SLH_FS =
     "  vec3 lit = base * (1.0 + s * (u_pbr.w * (moon * wrap * sh - 0.35)))\n"
     "           + s * moon * (u_pbr.y * spec + u_pbr.z * rim) * sh;\n"
     "  lit *= mix(1.0 - 0.5 * u_sh.y, 1.0, sh);\n"
+    "  if (u_torch.w > 0.0) {                               /* warm light from the nearest flame */\n"
+    "    vec3 Lt = u_torch.xyz - v_vpos; float dt = length(Lt);\n"
+    "    float at = clamp(1.0 - dt / u_torchp.x, 0.0, 1.0); at *= at;\n"
+    "    float tw = clamp((dot(n, Lt / max(dt, 1.0)) + 0.3) / 1.3, 0.0, 1.0);\n"
+    "    lit += base * vec3(1.0, 0.62, 0.32) * (u_torchp.z * at * tw);\n"
+    "  }\n"
     "  frag = vec4(clamp(lit, 0.0, 1.0), 0.0);\n"
     "}\n";
 
@@ -318,6 +402,8 @@ static int sl_hs_program(void) {
     s_slh_uUseLut = p_glGetUniformLocation(s_slh_prog, "u_uselut");
     s_slh_uLight = p_glGetUniformLocation(s_slh_prog, "u_light");
     s_slh_uPbr = p_glGetUniformLocation(s_slh_prog, "u_pbr");
+    s_slh_uTorch = p_glGetUniformLocation(s_slh_prog, "u_torch");
+    s_slh_uTorchp = p_glGetUniformLocation(s_slh_prog, "u_torchp");
     s_slh_uAtlas = p_glGetUniformLocation(s_slh_prog, "u_atlas");
     s_slh_uSh = p_glGetUniformLocation(s_slh_prog, "u_sh");
     s_slh_uSc = p_glGetUniformLocation(s_slh_prog, "u_sc");
@@ -453,6 +539,8 @@ static void sl_hs_exec(const void* payload, uint32_t bytes) {
     p_glUniform1f(s_slh_uXhalf, 512.0f);
     p_glUniform4f(s_slh_uLight, d->light[0], d->light[1], d->light[2], d->light[3]);
     p_glUniform4f(s_slh_uPbr, d->pbr[0], d->pbr[1], d->pbr[2], d->pbr[3]);
+    p_glUniform4f(s_slh_uTorch, d->torch[0], d->torch[1], d->torch[2], d->torch[3]);
+    p_glUniform4f(s_slh_uTorchp, d->torchp[0] > 1.0f ? d->torchp[0] : 1.0f, d->torchp[1], d->torchp[2], 0.0f);
     for (uint32_t i = 0; i < d->nmat && i < SL_HS_MAXMAT; i++) {
         const int tsb = d->mat[i][0], cba = d->mat[i][1];
         int depth = (tsb >> 7) & 3; if (depth > 2) depth = 2;
@@ -643,6 +731,12 @@ static void sl_hs_exec_fg(const void* payload, uint32_t bytes, const FgList* a, 
         s_hs_mix.sphere[c] = o->sphere[c] + (d->sphere[c] - o->sphere[c]) * w;
         s_hs_mix.ground[c] = o->ground[c] + (d->ground[c] - o->ground[c]) * w;
         s_hs_mix.light[c] = o->light[c] + (d->light[c] - o->light[c]) * w;
+    }
+    if (o->torch[3] > 0.0f && d->torch[3] > 0.0f) {      /* the same light, moving with the camera */
+        float dd = 0.0f;
+        for (int c = 0; c < 3; c++) dd += (o->torch[c] - d->torch[c]) * (o->torch[c] - d->torch[c]);
+        if (dd < 0.04f * d->torchp[0] * d->torchp[0])
+            for (int c = 0; c < 4; c++) s_hs_mix.torch[c] = o->torch[c] + (d->torch[c] - o->torch[c]) * w;
     }
     sl_norm3(s_hs_mix.ground);
     sl_norm3(s_hs_mix.light);

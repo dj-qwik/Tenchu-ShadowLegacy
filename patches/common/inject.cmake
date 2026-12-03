@@ -128,6 +128,8 @@ function(shadow_legacy_apply_patches)
     target_link_options(psx-runtime PRIVATE "-Wl,--wrap=pgxp_get_precise_vertex"
       "-Wl,--wrap=gr_set_precise_triangle" "-Wl,--wrap=gr_set_semi_transparency"
       "-Wl,--wrap=gr_set_texture_window" "-Wl,--wrap=gr_draw_flat_triangle"
+      "-Wl,--wrap=gr_set_depth_triangle" "-Wl,--wrap=gr_draw_textured_rect"
+      "-Wl,--wrap=gr_draw_textured_rect_scaled"
       "-Wl,--wrap=gr_draw_gouraud_triangle" "-Wl,--wrap=gr_draw_textured_triangle"
       "-Wl,--wrap=gr_draw_shaded_textured_triangle")
     message(STATUS "shadow-legacy: + model_replace.c (${_sl_game}, opt-in replacement models)")

@@ -2,6 +2,21 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.7-dev] — 2026-12-02 — R6d: torch and lantern shadows (Tenchu 1)
+### Added
+- Character lighting (Remastered) in Tenchu 1 now also lights characters from the nearest bonfire
+  or stone-lantern glow and casts their shadow from it: a perspective shadow tile per character
+  (atlas grown to 2048 x 4096), darkening surfaces behind the character that face the flame,
+  fading with distance, plus a warm light on the character. Light positions are read from the
+  game without changing it: bonfires from its map-object table (with the frame's camera),
+  lantern glows from its sprite sort. `SHADOW_HOST_TORCH` (0 = off, tests); `frame_gen`
+  `sl_host[6]` counts torch tiles.
+- Developer probe `SHADOW_LIGHT_PROBE` (TCP `shadow.lights`, `shadow.sprites`): the games'
+  semi-transparent draws and sprite-sort calls, used to find the fires.
+### Known
+- Tenchu 2's fires are not found yet (KI-031): no start point has fire, and its library sprite
+  sort sees only the HUD on the Training Course.
+
 ## [0.8.6-dev] — 2026-12-02 — Quit crash fixed (KI-032)
 ### Fixed
 - Quitting with the render thread on (Smooth motion and Remastered setups) could end with a
