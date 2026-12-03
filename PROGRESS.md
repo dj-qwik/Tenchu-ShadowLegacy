@@ -81,6 +81,8 @@ _Last updated: 2026-12-02. Phase 6 (Remastered): R0–R6c done, R6d (host scene 
 26. Tenchu 1 replacement lighting (2026-12-03, your Echigoya report): Echigoya's face in his cutscene
     should look like the original game's (warm, eyes and mouth visible), and all replacement characters
     should be as bright or dark as the scene around them (no more glowing at night).
+    Second fix (same day): the hole in his face in the "Get him, get him!" shot (the inside of his
+    head drawn over it) should be gone.
 21. Play-test fixes 2 (2026-12-02): with HD textures on, check text in both games (Tenchu 1 title
     copyright, character select, items screen; Tenchu 2 title menu, memory card screen — not
     captured here —, kanji, briefing), the loading orbs (rounded HD again), and the enhanced

@@ -119,3 +119,18 @@ night: the replacement as dark as the original game's model. Shots:
 Limits: one colour per part (the game's shading inside a part is not reproduced; with Character
 lighting the per-pixel moonlight adds it back). Not checked in play (M).
 
+## The hole in Echigoya's face (2026-12-03, second report)
+After the lighting fix the user still saw "a big hole" in his face in the same cut-scene (Smooth
+motion on, Character lighting off). Dense captures of the "Get him, get him!" shot showed it: the
+face triangles were drawn, then covered by the inside of the back of his head. The PS1-path
+replacement sorted each part's triangles by texture first (fewer state changes) and depth second,
+trusting the depth test to hide what lies behind; the face's palette sorts first, and wherever that
+test does not hold (Smooth motion's redrawn frames), the head's far side, drawn later, painted over
+it. Now the triangles go strictly far to near (semi-transparent ones last), which is right with or
+without the depth test. Texture switching was ruled out first: a new developer readout
+(`mod_cmd shadow.models tex`) lists, per recent part, the page / palette words in the game's own
+packets next to the replacement's: identical for his head at every moment of the scene.
+Results (A, the user's save and settings): the face is visible in the frames where the hole was;
+one frame in 30 still shows thin dark lines across it (painter order on a concave head). Shots:
+`local/reports/r6e/echi_scene/zS.png` (after), `zz.png` (the hole before).
+

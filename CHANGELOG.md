@@ -2,6 +2,15 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.13-dev] — 2026-12-03 — No more hole in Echigoya's face
+### Fixed
+- Replacement characters on the original drawing path (Character lighting off) are drawn far to
+  near: sorted by texture first, the inside of Echigoya's head could paint over his face where the
+  depth test did not hold (Smooth motion), leaving the "hole" (user report, the user's save).
+### Added
+- Developer readout `mod_cmd shadow.models tex`: texture page / palette words per recent part, game
+  vs replacement.
+
 ## [0.8.12-dev] — 2026-12-03 — Tenchu 1 replacements take the game's lighting
 ### Fixed
 - Tenchu 1 replacement characters ignored the game's per-vertex lighting and drew their textures

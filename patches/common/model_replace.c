@@ -300,6 +300,10 @@ static uint32_t mr_hash(uint32_t lo, uint32_t hi) {
 }
 
 static int mr_debug_cmd(const char* args, char* reply, int cap);
+static void mr_reg_cmd(void) {      /* "shadow.models" (developers; "tex": live vs pack textures) */
+    static int done = 0;
+    if (!done) { done = 1; psx_mod_register_command("shadow.models", mr_debug_cmd); }
+}
 static int s_debug;
 static int s_t1_light = 1;            /* SHADOW_T1_GAME_LIGHT=0: off (A/B tests) */
 
@@ -335,7 +339,7 @@ static uint32_t mr_part_light(uint32_t lo, uint32_t hi) {
 
 static void mr_store(MrRange* r, uint32_t obj, uint32_t part) {
     static int cmd_done = 0;
-    if (s_debug && !cmd_done) { cmd_done = 1; psx_mod_register_command("shadow.models", mr_debug_cmd); }
+    (void)cmd_done; mr_reg_cmd();
     if (!(r->hi > r->lo && r->hi - r->lo < 0x20000u)) return;
     r->hash = mr_hash(r->lo, r->hi);
     r->checked = 0;
@@ -458,7 +462,7 @@ static int mr_t2_draw(struct CPUState* cpu) {
     const int npend = s_npend;
     s_npend = 0;
     static int cmd_done = 0;
-    if (s_debug && !cmd_done) { cmd_done = 1; psx_mod_register_command("shadow.models", mr_debug_cmd); }
+    (void)cmd_done; mr_reg_cmd();
     if (!s_nmodels || (ra != 0x8001851Cu && ra != 0x800184D4u)) return 0;
     const uint32_t mdl = cpu->gpr[4], obj = cpu->gpr[19];
     const int model = mr_t2_model_for(obj, mdl);
@@ -533,8 +537,48 @@ typedef struct { uint32_t addr, lo, hi, epoch, now; } MrDrop;
 static MrDrop s_drops[64];
 static uint32_t s_ndrops = 0, s_hit_addr = 0, s_skip_addr = 0, s_first_addr = 0, s_skip_first = 0;
 
+/* "shadow.models tex": per recent Tenchu 1 part, the texture page / palette words in the game's
+ * own packets (live) and in the replacement (pack), to spot textures the game switches at run time. */
+static int mr_debug_tex(char* reply, int cap) {
+    int n = snprintf(reply, (size_t)cap, "epoch=%u", s_epoch);
+    for (uint32_t k = 0; k < MR_RANGES && k < s_rng_next && n < cap - 160; k++) {
+        const MrRange* r = &s_rng[(s_rng_next - 1u - k) % MR_RANGES];
+        if (r->part < 0 || r->epoch + 1u < s_epoch) continue;
+        const MrModel* md = &s_models[r->model];
+        n += snprintf(reply + n, (size_t)(cap - n), " | %s p%d live", md->name, r->part);
+        uint32_t seen[16]; int ns = 0;
+        for (uint32_t a = r->lo; a + 4u < r->hi && n < cap - 40;) {
+            const uint32_t len = psx_mod_read_word(a) >> 24;
+            if (len == 0u || len > 16u) { a += 4u; continue; }
+            const uint32_t code = psx_mod_read_word(a + 4u) >> 24;
+            int ti = -1;
+            if ((code & 0xF4u) == 0x24u) ti = 4;          /* FT3 / FT4: uv1 + tpage */
+            else if ((code & 0xF4u) == 0x34u) ti = 5;     /* GT3 / GT4 */
+            if (ti > 0 && (uint32_t)ti <= len) {
+                const uint32_t cba = psx_mod_read_word(a + 12u) >> 16;          /* uv0 + clut (both kinds) */
+                const uint32_t tsb = psx_mod_read_word(a + 4u + 4u * (uint32_t)ti) >> 16;
+                const uint32_t key = tsb << 16 | cba;
+                int dup = 0;
+                for (int i = 0; i < ns; i++) dup |= seen[i] == key;
+                if (!dup && ns < 16) { seen[ns++] = key; n += snprintf(reply + n, (size_t)(cap - n), " %04X/%04X", tsb, cba); }
+            }
+            a += 4u * (len + 1u);
+        }
+        n += snprintf(reply + n, (size_t)(cap - n), " pack");
+        ns = 0;
+        const MrList* l = &md->part[r->part];
+        for (uint32_t i = 0; i < l->n && n < cap - 40; i++) {
+            const uint32_t key = (uint32_t)l->t[i].tsb << 16 | l->t[i].cba;
+            int dup = 0;
+            for (int j = 0; j < ns; j++) dup |= seen[j] == key;
+            if (!dup && ns < 16) { seen[ns++] = key; n += snprintf(reply + n, (size_t)(cap - n), " %04X/%04X", l->t[i].tsb, l->t[i].cba); }
+        }
+    }
+    return 0;
+}
+
 static int mr_debug_cmd(const char* args, char* reply, int cap) {
-    (void)args;
+    if (args && !strncmp(args, "tex", 3)) return mr_debug_tex(reply, cap);
     int n = snprintf(reply, (size_t)cap, "epoch=%u ranges=%u drops=%u |", s_epoch, s_rng_next, s_ndrops);
     for (uint32_t k = 0; k < 8 && k < s_rng_next && n < cap - 48; k++) {
         const MrRange* r = &s_rng[(s_rng_next - 1u - k) % MR_RANGES];
@@ -1207,14 +1251,10 @@ static void mr_emit(MrRange* r, int offx, int offy) {
         if (!ok) continue;
         o->depth = o->z[0] + o->z[1] + o->z[2];
         o->t = t;
-        if (!s_depth_on) o->key = 0;
-        else if (t->flags & 2u) o->key = 0x80000000u;                       /* semi-transparent: last */
-        else if (!(t->flags & 1u)) o->key = 0;                              /* untextured */
-        else {
-            const int live = r->part < 0 && t->mat < md->nmat;
-            const uint32_t tsb = live ? r->live_tsb[t->mat] : t->tsb, cba = live ? r->live_cba[t->mat] : t->cba;
-            o->key = 1u + (((tsb & 0x1FFu) << 16 | cba) & 0x7FFFFFFEu);
-        }
+        /* Far to near (semi-transparent last). Grouping by texture first relied on the depth
+         * test to hide what lies behind, which does not always hold (Smooth motion's redraws):
+         * the inside of Echigoya's head was then painted over his face (user report 2026-12-03). */
+        o->key = (s_depth_on && (t->flags & 2u)) ? 0x80000000u : 0u;
         n++;
     }
     qsort(s_out, n, sizeof(MrOut), mr_cmp);
