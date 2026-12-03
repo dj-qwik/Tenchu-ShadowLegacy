@@ -2,6 +2,13 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.14-dev] — 2026-12-03 — Tenchu 1 faces keep their expression
+### Fixed
+- Tenchu 1 Enhanced models: heads of the 15-part humans keep the game's own shape (rounding bent
+  the flat painted faces: Hanbe's angry look turned sad and his face looked oversized); designed
+  hard edges are creased; texture coordinates are no longer smoothed, which also removed thin
+  dark crack lines across faces (`blender_enhance.py` `--crease`, `--keep-head`).
+
 ## [0.8.13-dev] — 2026-12-03 — No more hole in Echigoya's face
 ### Fixed
 - Replacement characters on the original drawing path (Character lighting off) are drawn far to

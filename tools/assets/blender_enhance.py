@@ -11,7 +11,11 @@ then Catmull-Clark subdivision (default 1 level) with UVs kept on their seams. S
 shrinks every closed part towards its middle (thin necks with the head on a sliver, balloon
 thighs, gaps at the joints; user report 2026-12-03), so the control points are first moved,
 over a few rounds, until the subdivided surface passes through the original vertices again
-(--fit=N rounds, default 6; 0 = plain subdivision). Parts stay
+(--fit=N rounds, default 6; 0 = plain subdivision). Designed hard edges (two textures meeting
+at a sharp angle, or folds over 80 degrees) are creased so they stay crisp (--crease=0: off).
+Texture coordinates are interpolated linearly (not smoothed). Tenchu 1 humans keep their head as
+the game made it (--keep-head=0: smooth it too), so painted faces keep their expression.
+Parts stay
 rigid (100% to their bone), so the result can replace the original per part in the game.
 Continuous meshes (Tenchu 2: faces bridge the parts at the joints) are enhanced whole instead,
 so the joints stay closed; each new vertex then follows its strongest joint. They are fitted the
@@ -46,6 +50,29 @@ def continuous(mesh):
 
 BUDGET = float(next((a.split("=", 1)[1] for a in argv if a.startswith("--budget=")), "0"))
 FIT = int(next((a.split("=", 1)[1] for a in argv if a.startswith("--fit=")), "6"))
+CREASE = float(next((a.split("=", 1)[1] for a in argv if a.startswith("--crease=")), "1"))
+# Tenchu 1 humans (15-part rig, part02 = head, tools/assets/t1_rig.json): the head keeps its
+# original triangles. Faces are painted on flat panels; rounding the head bent them, folding eye
+# and brow corners down (Hanbe's angry look turned sad, user report 2026-12-03), and new points
+# between texels got rounded texture coordinates. --keep-head=0: smooth heads too.
+KEEP_HEAD = next((a.split("=", 1)[1] for a in argv if a.startswith("--keep-head=")), "1") != "0"
+
+
+def mark_creases(bm):
+    """Designed hard edges stay crisp under subdivision (full crease): where two textures meet at
+    a sharp angle (> 50 degrees, e.g. a face panel against its hair; user report 2026-12-03:
+    rounded, Hanbe's flat face became a puffy, oversized one) and any fold sharper than 80 degrees.
+    Smooth runs of one texture (limbs, 6 to 8 sides, 45-60 degrees apart) are still rounded."""
+    if CREASE <= 0:
+        return
+    layer = bm.edges.layers.float.get("crease_edge") or bm.edges.layers.float.new("crease_edge")
+    for e in bm.edges:
+        if len(e.link_faces) != 2:
+            continue
+        ang = e.calc_face_angle(0.0)
+        f0, f1 = e.link_faces
+        if (ang > 0.87 and f0.material_index != f1.material_index) or ang > 1.40:
+            e[layer] = CREASE
 
 
 def fit_subdivision(ob, sub):
@@ -108,13 +135,14 @@ def enhance_continuous(mesh, arm, out, levels, tris_before):
     for e in bm.edges:
         if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > 0.87:
             e.smooth = False
+    mark_creases(bm)
     for f in bm.faces:
         f.smooth = True
     bm.to_mesh(mesh.data)
     bm.free()
     sub = mesh.modifiers.new("subd", "SUBSURF")
     sub.levels = sub.render_levels = levels
-    sub.uv_smooth = "PRESERVE_BOUNDARIES"
+    sub.uv_smooth = "NONE"   # texture follows the original layout (smoothed UVs drifted faces, 2026-12-03)
     bpy.context.view_layer.objects.active = mesh
     fit = [0.0, 0.0]
     if FIT > 0:                                     # thinner limbs otherwise (as Tenchu 1's parts)
@@ -166,14 +194,18 @@ def enhance(src, out, levels):
         for e in bm.edges:
             if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > 0.87:
                 e.smooth = False
+        mark_creases(bm)
         for f in bm.faces:
             f.smooth = True
         bm.to_mesh(dup.data)
         bm.free()
         part_tris = sum(len(p.vertices) - 2 for p in dup.data.polygons)
+        if KEEP_HEAD and len(mesh.vertex_groups) == 15 and vg.name in ("part02", "Head"):
+            parts.append(dup)                       # the head as the game made it (see KEEP_HEAD)
+            continue
         sub = dup.modifiers.new("subd", "SUBSURF")
         sub.levels = sub.render_levels = levels
-        sub.uv_smooth = "PRESERVE_BOUNDARIES"
+        sub.uv_smooth = "NONE"   # texture follows the original layout (smoothed UVs drifted faces, 2026-12-03)
         bpy.context.view_layer.objects.active = dup
         if FIT > 0:
             for m in dup.modifiers:                 # rest pose: the fit works in the part's own shape

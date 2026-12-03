@@ -134,3 +134,22 @@ Results (A, the user's save and settings): the face is visible in the frames whe
 one frame in 30 still shows thin dark lines across it (painter order on a concave head). Shots:
 `local/reports/r6e/echi_scene/zS.png` (after), `zz.png` (the hole before).
 
+## Faces keep their expression; no crack lines (2026-12-03)
+User report: Hanbe (Echigoya's bodyguard; his taunt after he kills you) had a face "too big for
+his head", the corners of his eyes and brows dragged down (an angry look turned sad), and thin
+dark lines crossed replacement faces. Compared at the same shot (`echi` point, the user's
+settings): the game's own model (pack off), the unsmoothed `original` pack, and Enhanced.
+- The unsmoothed pack keeps his determined expression, so the smoothing caused it: rounding the
+  head bent his flat, painted face panel, folding the outer eye and brow corners away and down,
+  and widened the face against its hair.
+- Turning off texture-coordinate smoothing (Blender's UV smoothing had moved points inside each
+  texture area) and creasing designed hard edges removed the crack lines (and a dotted line on his
+  chest), but not the droop.
+`blender_enhance.py` now: (1) creases edges where two textures meet at more than 50 degrees and any
+fold over 80 degrees (`--crease=0` off); (2) interpolates texture coordinates linearly; (3) keeps
+the head of Tenchu 1's 15-part humans (part02, 48 of 55 characters) as the game made it
+(`--keep-head=0` smooths it too). Results (A): Hanbe's taunt close-up matches the game's own face
+(angular panel, level brows), no crack lines; the body stays smoothed. Shots:
+`local/reports/r6e/echi_scene/hanbe_keephead_cmp.png` (original / before / now).
+Tenchu 2's Enhanced models are unchanged by this (no report there).
+
