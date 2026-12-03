@@ -30,6 +30,7 @@ Launcher → game page → **3D assets → Generate**, then Settings → Remaste
 | T2 | `t2_layout.py` | mission layouts: start, named actors, routes, stage of each mission |
 | both | `gltf_to_slm.py`, `packs.py`, `blender_enhance.py`, `blender_mannequin.py`, `blender_preview.py` | replacement packs and previews |
 | T1 | `t1_stage.py` | stages: terrain, placed props, collision overlay to GLB; `--camera` adds the game's view (R6f, docs/phase6/R6F_TENCHU1_STAGES.md) |
+| T1 | `t1_modern.py`, `blender_modern.py`, `modern_characters.json` | modern Remastered characters with MPFB, fitted to the game's skeleton, as SLM4 (R6g, docs/phase6/R6G_MODERN_CHARACTERS.md) |
 | both | `materials.py` | generated material maps (surface detail, roughness, metalness) for each pack model, with overrides (R6e, docs/phase6/R6E_MATERIALS.md) |
 | both | `tools/texture_upscale.py` | HD texture packs |
 

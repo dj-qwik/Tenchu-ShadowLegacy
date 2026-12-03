@@ -299,6 +299,103 @@ def convert(src: Path, dst: Path, fp: list[int] | None = None) -> dict:
     return {"parts": nparts, "triangles": sum(len(p) for p in tris), "per_part": [len(p) for p in tris], "bytes": len(out)}
 
 
+def _img_bytes(j, binary, tex_index):
+    if tex_index is None:
+        return b""
+    im = j["images"][j["textures"][tex_index]["source"]]
+    bv = j["bufferViews"][im["bufferView"]]
+    off = bv.get("byteOffset", 0)
+    return bytes(binary[off:off + bv["byteLength"]])
+
+
+def convert_v4(src: Path, dst: Path, fp: list[int]) -> dict:
+    """SLM4 (R6g, host renderer only): a skinned mesh with its own textures. Every vertex keeps its
+    bind-space position (PS1 axes and units) and up to 4 joint weights; each joint's inverse bind
+    matrix (PS1 space) turns the game's live part matrix into a skin matrix. Joints map to the
+    game's parts by name (partNN or the humanoid names of t1_rig.json).
+    Layout (little-endian): "SLM4", u32 parts, u16 fingerprint[parts] (padded to 4 bytes),
+    f32 inverse bind[parts][12] (rows of R with translation in [3], [7], [11]), u32 materials, per
+    material: u32 flags (bit 0 base texture, bit 1 alpha mask, bit 2 normal map, bit 3 blend),
+    f32 base colour[4], f32 roughness, f32 metalness, u32 bytes + base-colour image, u32 bytes +
+    normal-map image (tangent space, OpenGL); u32 ranges, per range: u32 material, u32 vertices,
+    then 40-byte vertices: f32 pos[3], f32 normal[3], f32 uv[2], u8 joints[4], u8 weights[4]
+    (summing to 255). Triangles are consecutive vertex triples."""
+    j, binary = load_glb(src)
+    skin = j["skins"][0]
+    jnames = [j["nodes"][n].get("name", "") for n in skin["joints"]]
+    part_of = [joint_part(nm, k) for k, nm in enumerate(jnames)]
+    ibm_gl = [m for m in acc(j, binary, skin["inverseBindMatrices"])]
+    nparts = len(fp) if fp else max(part_of) + 1
+    if max(part_of) >= nparts:
+        raise SystemExit(f"joint maps to part {max(part_of)}, the original has {nparts}")
+    C = (1.0, -1.0, -1.0)
+    inv = [[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] for _ in range(nparts)]
+    for k, pk in enumerate(part_of):
+        m = ibm_gl[k]                        # column-major glTF (metres)
+        R = [[m[0 + r + 4 * c] for c in range(3)] for r in range(3)]
+        t = [m[12 + r] for r in range(3)]
+        row = []
+        for r in range(3):
+            row += [C[r] * R[r][c] * C[c] for c in range(3)] + [C[r] * t[r] / SCALE]
+        inv[pk] = row
+    mats_out, mat_index = [], {}
+
+    def material(mi):
+        if mi in mat_index:
+            return mat_index[mi]
+        m = j["materials"][mi] if mi is not None else {}
+        pbr = m.get("pbrMetallicRoughness", {})
+        base = _img_bytes(j, binary, pbr.get("baseColorTexture", {}).get("index"))
+        nrm = _img_bytes(j, binary, m.get("normalTexture", {}).get("index"))
+        mode = m.get("alphaMode", "OPAQUE")
+        flags = (1 if base else 0) | (2 if mode == "MASK" else 0) | (4 if nrm else 0) | (8 if mode == "BLEND" else 0)
+        mats_out.append((flags, pbr.get("baseColorFactor", [1, 1, 1, 1]), pbr.get("roughnessFactor", 0.7),
+                         pbr.get("metallicFactor", 0.0), base, nrm))
+        mat_index[mi] = len(mats_out) - 1
+        return mat_index[mi]
+    ranges = {}
+    joint_map = part_of
+    for node in j["nodes"]:
+        if "mesh" not in node or node.get("skin") is None:
+            continue
+        for prim in j["meshes"][node["mesh"]]["primitives"]:
+            at = prim["attributes"]
+            pos = acc(j, binary, at["POSITION"])
+            nrm = acc(j, binary, at["NORMAL"]) if "NORMAL" in at else [(0.0, 0.0, 0.0)] * len(pos)
+            uv = acc(j, binary, at["TEXCOORD_0"]) if "TEXCOORD_0" in at else [(0.0, 0.0)] * len(pos)
+            jo = acc(j, binary, at["JOINTS_0"])
+            we = acc(j, binary, at["WEIGHTS_0"])
+            idx = [i[0] for i in acc(j, binary, prim["indices"])] if "indices" in prim else list(range(len(pos)))
+            mi = material(prim.get("material"))
+            out = ranges.setdefault(mi, bytearray())
+            for i in idx:
+                x, y, z = pos[i]
+                nx, ny, nz = nrm[i]
+                w = [max(0.0, float(v)) for v in we[i]]
+                tot = sum(w) or 1.0
+                q = [int(round(255 * v / tot)) for v in w]
+                q[q.index(max(q))] += 255 - sum(q)
+                jj = [joint_map[int(v)] if int(v) < len(joint_map) else 0 for v in jo[i]]
+                out += struct.pack("<8f4B4B", x / SCALE, -y / SCALE, -z / SCALE, nx, -ny, -nz, uv[i][0], uv[i][1], *jj, *q)
+    buf = bytearray(b"SLM4" + struct.pack("<I", nparts))
+    buf += struct.pack(f"<{nparts}H", *(fp or [0] * nparts))
+    if nparts & 1:
+        buf += b"\0\0"
+    for row in inv:
+        buf += struct.pack("<12f", *row)
+    buf += struct.pack("<I", len(mats_out))
+    for flags, col, rough, metal, base, nm in mats_out:
+        buf += struct.pack("<I4f2f", flags, *col, rough, metal) + struct.pack("<I", len(base)) + base + struct.pack("<I", len(nm)) + nm
+    buf += struct.pack("<I", len(ranges))
+    nv = 0
+    for mi, data in ranges.items():
+        buf += struct.pack("<II", mi, len(data) // 40) + data
+        nv += len(data) // 40
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_bytes(bytes(buf))
+    return {"version": 4, "parts": nparts, "materials": len(mats_out), "triangles": nv // 3, "bytes": len(buf)}
+
+
 if __name__ == "__main__":
     import argparse
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -307,8 +404,11 @@ if __name__ == "__main__":
     ap.add_argument("dst", type=Path)
     ap.add_argument("--mad", type=Path, help="original .MAD (extracted): writes SLM2 with its fingerprint")
     ap.add_argument("--mdl", type=Path, help="original Tenchu 2 .MDL (extracted): writes SLM3 with its fingerprint")
+    ap.add_argument("--skinned", action="store_true", help="SLM4: skinned mesh with its own textures (host renderer, R6g)")
     a = ap.parse_args()
-    if a.mdl:
+    if a.skinned:
+        print(json.dumps(convert_v4(a.src, a.dst, fingerprint(a.mad) if a.mad else None)))
+    elif a.mdl:
         print(json.dumps(convert_v3(a.src, a.dst, fingerprint_t2(a.mdl), t2_original(a.mdl))))
     else:
         print(json.dumps(convert(a.src, a.dst, fingerprint(a.mad) if a.mad else None)))

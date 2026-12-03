@@ -1,0 +1,14 @@
+{
+ "comment": "Modern (Remastered) characters built with MPFB by tools/assets/t1_modern.py (R6g, docs/phase6/R6G_MODERN_CHARACTERS.md). Macro values 0..1 (MPFB); asset paths inside MPFB's CC0 system pack; outfit colours linear RGB.",
+ "tenchu1": {
+  "HUMAN/RIKIMARU.MAD": {
+   "macro": {"gender": 1.0, "age": 0.55, "muscle": 0.75, "weight": 0.45, "proportions": 0.65, "height": 0.6,
+             "race": {"asian": 1.0, "caucasian": 0.0, "african": 0.0}},
+   "skin": "young_asian_male/young_asian_male.mhmat",
+   "eyebrows": "eyebrow006/eyebrow006.mhclo",
+   "hair": "short02/short02.mhclo",
+   "outfit": {"gi": [0.10, 0.10, 0.12], "pants": [0.09, 0.09, 0.11], "mail": [0.55, 0.56, 0.60],
+              "mask": [0.06, 0.06, 0.07], "tabi": [0.08, 0.08, 0.09]}
+  }
+ }
+}

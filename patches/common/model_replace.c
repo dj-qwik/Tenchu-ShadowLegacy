@@ -74,9 +74,13 @@ typedef struct {
     uint32_t hs_nmat;
     uint8_t* slmat;                   /* R6e: its .slmat file (material maps, PNGs decoded on use) */
     uint32_t slmat_n;
+    uint8_t* slm4;                    /* R6g: an SLM4 file (skinned, own images; host renderer only) */
+    uint32_t slm4_n;
+    float inv[MR_MAXP][12];           /* R6g: each joint's inverse bind (PS1 space) */
 } MrModel;
 #define MR_MAX_MODELS 1024     /* Tenchu 2's generated packs hold 267 models (characters, weapons, items) */
 static MrModel s_models[MR_MAX_MODELS];
+static int s_host_ready = 0;          /* the host scene layer draws characters (SLM4 needs it) */
 static int s_nmodels = 0, s_on = 0;
 
 static int mr_read_tris(FILE* f, MrList* l, int v3, uint32_t nparts) {
@@ -141,12 +145,46 @@ static void mr_load_slmat(MrModel* m, const char* slm_path) {
     fclose(f);
 }
 
+/* R6g: SLM4 (tools/assets/gltf_to_slm.py convert_v4): kept whole; the host mesh is built from it
+ * on first use. Header: "SLM4", parts, fingerprint, inverse binds. */
+static int mr_load_slm4(MrModel* m, FILE* f, const char* path, const char* name) {
+    fseek(f, 0, SEEK_END);
+    const long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (sz < 16 || sz > (256L << 20)) return 0;
+    uint8_t* b = (uint8_t*)malloc((size_t)sz);
+    if (!b || fread(b, 1, (size_t)sz, f) != (size_t)sz) { free(b); return 0; }
+    uint32_t parts = 0;
+    memcpy(&parts, b + 4, 4);
+    uint32_t off = 8u + 2u * parts + ((parts & 1u) ? 2u : 0u);
+    if (parts < 1 || parts > MR_MAXP || off + 48u * parts > (uint32_t)sz) { free(b); return 0; }
+    memcpy(m->fp, b + 8, 2u * parts);
+    memcpy(m->inv, b + off, 48u * parts);
+    m->nparts = parts;
+    m->version = 4u;
+    m->slm4 = b;
+    m->slm4_n = (uint32_t)sz;
+    snprintf(m->name, sizeof m->name, "%s", name);
+    (void)path;
+    return 1;
+}
+
 static int mr_load_file(const char* path, const char* name) {
     if (s_nmodels >= MR_MAX_MODELS) return 0;
     FILE* f = fopen(path, "rb");
     if (!f) return 0;
     MrModel* m = &s_models[s_nmodels];
     memset(m, 0, sizeof *m);
+    {
+        char mg[4];
+        if (fread(mg, 1, 4, f) == 4 && !memcmp(mg, "SLM4", 4)) {
+            const int ok4 = mr_load_slm4(m, f, path, name);
+            fclose(f);
+            if (ok4) { s_nmodels++; psx_mod_counter_add("shadow.models.skinned_loaded", 1); }
+            return ok4;
+        }
+        fseek(f, 0, SEEK_SET);
+    }
     char magic[4];
     uint32_t parts = 0;
     int ok = fread(magic, 1, 4, f) == 4 && (!memcmp(magic, "SLM2", 4) || !memcmp(magic, "SLM3", 4)) &&
@@ -373,7 +411,8 @@ static int mr_model_for(uint32_t obj) {
     const uint32_t n = psx_mod_read_half(obj + 0x64u);
     int found = -1;
     for (int m = 0; m < s_nmodels && found < 0; m++) {
-        if (s_models[m].version != 2u || s_models[m].nparts != n) continue;
+        if (s_models[m].nparts != n) continue;
+        if (s_models[m].version != 2u && !(s_models[m].version == 4u && s_host_ready)) continue;
         int same = 1;
         for (uint32_t k = 0; k < n && same; k++) {
             const uint32_t part = psx_mod_read_word(lst + 4u * k);
@@ -972,9 +1011,101 @@ static void mr_range_map(const MrModel* md, SlHsRange* rg, int tsb, int cba) {
     }
 }
 
+/* R6g: the host mesh of an SLM4 model: vertices in bind space with up to 4 joint weights, each
+ * material range with its own images (decoded here, uploaded by the renderer). */
+static SlHsMesh* mr_host_mesh_v4(MrModel* md) {
+    const uint8_t* b = md->slm4;
+    const uint32_t n = md->slm4_n;
+    uint32_t off = 8u + 2u * md->nparts + ((md->nparts & 1u) ? 2u : 0u) + 48u * md->nparts;
+    uint32_t nmat = 0, nr = 0, total = 0;
+#define RD32(dst) do { if (off + 4u > n) return NULL; memcpy(&(dst), b + off, 4); off += 4u; } while (0)
+    RD32(nmat);
+    if (nmat > 256u) return NULL;
+    typedef struct { uint32_t flags; float col[4], rough, metal; uint32_t at[2], len[2]; } Mat4;
+    Mat4* mats = (Mat4*)calloc(nmat ? nmat : 1, sizeof *mats);
+    if (!mats) return NULL;
+    for (uint32_t i = 0; i < nmat; i++) {
+        if (off + 28u > n) { free(mats); return NULL; }
+        memcpy(&mats[i].flags, b + off, 4); memcpy(mats[i].col, b + off + 4, 16);
+        memcpy(&mats[i].rough, b + off + 20, 4); memcpy(&mats[i].metal, b + off + 24, 4);
+        off += 28u;
+        for (int k = 0; k < 2; k++) {
+            uint32_t len = 0;
+            if (off + 4u > n) { free(mats); return NULL; }
+            memcpy(&len, b + off, 4); off += 4u;
+            if (len > n - off) { free(mats); return NULL; }
+            mats[i].at[k] = off; mats[i].len[k] = len; off += len;
+        }
+    }
+    if (off + 4u > n) { free(mats); return NULL; }
+    memcpy(&nr, b + off, 4); off += 4u;
+    const uint32_t rstart = off;
+    for (uint32_t r = 0; r < nr; r++) {           /* count vertices first */
+        uint32_t mi = 0, nv = 0;
+        if (off + 8u > n) { free(mats); return NULL; }
+        memcpy(&mi, b + off, 4); memcpy(&nv, b + off + 4, 4); off += 8u;
+        if ((uint64_t)nv * 40u > n - off) { free(mats); return NULL; }
+        off += nv * 40u; total += nv;
+    }
+#undef RD32
+    if (!total || nr > SL_HS_MAXMAT + 1u) { free(mats); return NULL; }
+    SlHsVertex* v = (SlHsVertex*)calloc(total, sizeof *v);
+    SlHsMesh* m = (SlHsMesh*)calloc(1, sizeof *m);
+    if (!v || !m) { free(v); free(m); free(mats); return NULL; }
+    off = rstart;
+    uint32_t o = 0;
+    for (uint32_t r = 0; r < nr; r++) {
+        uint32_t mi = 0, nv = 0;
+        memcpy(&mi, b + off, 4); memcpy(&nv, b + off + 4, 4); off += 8u;
+        SlHsRange* rg = &m->range[m->nrange++];
+        rg->mat = -1; rg->first = o; rg->count = nv;
+        if (mi < nmat) {
+            const Mat4* mt = &mats[mi];
+            memcpy(rg->base, mt->col, sizeof rg->base);
+            if (rg->base[3] <= 0.0f) rg->base[3] = 1.0f;
+            rg->pbr[0] = mt->rough; rg->pbr[1] = mt->metal;
+            rg->pbr[2] = (mt->flags & 2u) ? 0.5f : (mt->flags & 8u) ? 0.3f : 0.0f;
+            int w = 0, h = 0, c = 0;
+            if ((mt->flags & 1u) && mt->len[0]) {
+                unsigned char* px = stbi_load_from_memory(b + mt->at[0], (int)mt->len[0], &w, &h, &c, 4);
+                if (px) { rg->tex = px; rg->tex_w = (uint32_t)w; rg->tex_h = (uint32_t)h; }
+            }
+            if ((mt->flags & 4u) && mt->len[1]) {
+                unsigned char* px = stbi_load_from_memory(b + mt->at[1], (int)mt->len[1], &w, &h, &c, 4);
+                if (px) { rg->nrm = px; rg->nrm_w = (uint32_t)w; rg->nrm_h = (uint32_t)h; }
+            }
+        } else {
+            rg->base[0] = rg->base[1] = rg->base[2] = 0.6f; rg->base[3] = 1.0f; rg->pbr[0] = 0.7f;
+        }
+        for (uint32_t i = 0; i < nv; i++, o++, off += 40u) {
+            float f[8]; uint8_t jw[8];
+            memcpy(f, b + off, 32); memcpy(jw, b + off + 32, 8);
+            SlHsVertex* q = &v[o];
+            q->pos[0] = f[0]; q->pos[1] = f[1]; q->pos[2] = f[2];
+            q->nrm[0] = f[3]; q->nrm[1] = f[4]; q->nrm[2] = f[5];
+            q->uv[0] = f[6]; q->uv[1] = f[7];
+            int dom = 0;
+            for (int k = 0; k < 4; k++) {
+                q->jnt[k] = (float)(jw[k] < md->nparts ? jw[k] : 0);
+                q->wgt[k] = (float)jw[4 + k] / 255.0f;
+                if (jw[4 + k] > jw[4 + dom]) dom = k;
+            }
+            q->info[0] = q->jnt[dom]; q->info[1] = -1.0f;
+            q->info[2] = q->jnt[dom];                /* Tenchu 1: the game's light of its main part */
+            q->tint[0] = q->tint[1] = q->tint[2] = 128.0f;
+        }
+    }
+    free(mats);
+    m->v = v; m->nv = total; m->skinned = 1;
+    md->hs = m; md->hs_failed = 0;
+    psx_mod_counter_add("shadow.host.skinned_meshes", 1);
+    return m;
+}
+
 static SlHsMesh* mr_host_mesh(MrModel* md) {
     if (md->hs || md->hs_failed) return md->hs;
     md->hs_failed = 1;
+    if (md->version == 4u) return mr_host_mesh_v4(md);
     if (md->version == 2u && !mr_join_parts(md)) return NULL;
     const MrList* p = &md->all;
     uint32_t nt = 0;
@@ -1103,6 +1234,17 @@ static int mr_host_draw(MrRange* r, float ofx, float ofy) {
             for (int c = 0; c < 3; c++) d.part[i][4 * row + c] = (float)r->mat[i].rt[3 * row + c] / 4096.0f;
             d.part[i][4 * row + 3] = (float)r->mat[i].tr[row];
         }
+    if (md->version == 4u)                        /* R6g: skin matrices = part x inverse bind */
+        for (uint32_t i = 0; i < d.nparts; i++) {
+            const float* P = d.part[i]; const float* I = md->inv[i];
+            float o[12];
+            for (int row = 0; row < 3; row++) {
+                for (int c = 0; c < 3; c++)
+                    o[4 * row + c] = P[4 * row] * I[c] + P[4 * row + 1] * I[4 + c] + P[4 * row + 2] * I[8 + c];
+                o[4 * row + 3] = P[4 * row] * I[3] + P[4 * row + 1] * I[7] + P[4 * row + 2] * I[11] + P[4 * row + 3];
+            }
+            memcpy(d.part[i], o, sizeof o);
+        }
     for (uint32_t k = 0; k < md->hs_nmat; k++) {
         const int live = k < md->nmat;
         d.mat[k][0] = live ? r->live_tsb[k] : md->hs_tsb[k];
@@ -1111,7 +1253,7 @@ static int mr_host_draw(MrRange* r, float ofx, float ofy) {
     if (r->shade_tab) {
         for (int k = 0; k < 256; k++) d.lut[k] = psx_mod_read_word(r->shade_tab + 4u * (uint32_t)k) | 0xFF000000u;
         d.flags |= 1u;
-    } else if (md->version == 2u && s_t1_light) {
+    } else if ((md->version == 2u || md->version == 4u) && s_t1_light) {
         /* Tenchu 1: each part's light as the lighting table (the mesh's vertices index it by
          * part); parts without one stay as the texture is (0x80). */
         for (int k = 0; k < 256; k++) d.lut[k] = 0xFF808080u;
@@ -1426,6 +1568,7 @@ PSX_MOD_CONSTRUCTOR(shadow_legacy_register_model_replace) {
     const char* hs = getenv("SHADOW_HOST_SCENE");
 #if defined(SHADOW_LEGACY_HOST_SCENE)
     s_hs_on = hs && hs[0] == '1' && s_depth_on && sl_host_scene_available();
+    s_host_ready = s_hs_on;
     if (s_hs_on) {
         const char* e;
         if ((e = getenv("SHADOW_HOST_STRENGTH")) && *e) s_host_strength = (float)atof(e);

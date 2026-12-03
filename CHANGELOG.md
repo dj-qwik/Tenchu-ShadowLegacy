@@ -2,6 +2,15 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.9.1-dev] — 2026-12-03 — R6g: modern characters, first slice
+### Added
+- Skinned characters with their own images in the host renderer (SLM4: up to 4 joint weights per
+  vertex, inverse binds, base-colour and normal-map images, roughness / metalness), for
+  Remastered characters that follow the game's animation (`gltf_to_slm.py --skinned`).
+- MPFB pipeline: `tools/assets/t1_modern.py` + `blender_modern.py` build a modern character from
+  MPFB (installed into the project's portable Blender, CC0 system assets), fit it onto the game's
+  skeleton, generate its outfit and write it as SLM4 (`local/packs/modern`). Rikimaru first.
+
 ## [0.9.0-dev] — 2026-12-03 — R6f: Tenchu 1 stages
 ### Added
 - `tools/assets/t1_stage.py`: Tenchu 1 stages to GLB (terrain from MAP.MAD at its 10x block scale,

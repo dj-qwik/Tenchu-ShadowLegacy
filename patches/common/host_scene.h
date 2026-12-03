@@ -12,7 +12,7 @@
 
 #define SL_HS_MAXP 32
 #define SL_HS_MAXMAT 32
-#define SL_HS_MAGIC 0x34484C53u            /* "SLH4" */
+#define SL_HS_MAGIC 0x35484C53u            /* "SLH5" */
 #define SL_HS_SHADOW_TILES 16              /* moon: 4 x 4 tiles of 512 in the atlas' upper half */
 #define SL_HS_TILE_SET 8                   /* per set: real frames use tiles 0..7, Smooth motion's
                                             * in-between frames 8..15 (shadows per game frame);
@@ -25,6 +25,8 @@ typedef struct {
     float uv[2];       /* texel coordinates 0..255 in the material's texture page */
     float info[4];     /* part, material (-1 untextured), lighting index (-1 none), 0 */
     float tint[3];     /* PS1 modulation 0..255 (128 = texture as is) */
+    float jnt[4];      /* R6g skinned meshes (SLM4): up to 4 joints (parts) and their weights; */
+    float wgt[4];      /* all weights 0 = rigid, follows info[0] alone */
 } SlHsVertex;
 
 /* A run of a mesh's vertices that share one material (meshes are sorted by material), with
@@ -39,6 +41,11 @@ typedef struct {
     uint32_t map_w, map_h;
     float map_rect[4];         /* covered page texels: x0, y0, width, height */
     float map_par[4];          /* normal strength, roughness scale, metalness scale, 0 (per material) */
+    /* R6g (SLM4): the material's own images instead of the game's VRAM texture (RGBA8; NULL none) */
+    const uint8_t* tex; uint32_t tex_w, tex_h;      /* base colour (alpha: cut-out) */
+    const uint8_t* nrm; uint32_t nrm_w, nrm_h;      /* tangent-space normal map (OpenGL) */
+    float base[4];                                  /* base colour factor */
+    float pbr[4];                                   /* roughness, metalness, alpha cut-off, 0 */
 } SlHsRange;
 
 /* A host mesh: built once by model_replace.c, uploaded to GL lazily by the renderer. The
@@ -50,6 +57,8 @@ typedef struct {
     SlHsRange range[SL_HS_MAXMAT + 1];
     uint32_t gl_vao, gl_vbo, gl_ready;
     uint32_t gl_map[SL_HS_MAXMAT + 1];       /* the ranges' material maps (0 none) */
+    uint32_t gl_tex[SL_HS_MAXMAT + 1], gl_nrm[SL_HS_MAXMAT + 1];   /* R6g own images (0 none) */
+    uint32_t skinned;                        /* R6g: vertices in bind space with joint weights */
 } SlHsMesh;
 
 /* One character draw, recorded into the render-thread command stream. */

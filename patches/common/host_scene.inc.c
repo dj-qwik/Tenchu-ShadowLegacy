@@ -23,6 +23,7 @@ static uint64_t s_slh_draws = 0, s_slh_skipped = 0;
 static uint64_t s_slh_hd_ranges = 0, s_slh_hd_applied = 0;   /* textured ranges drawn / with an HD image */
 static GLint s_slh_uHd = -1, s_slh_uHdSrc = -1, s_slh_uHdLim = -1, s_slh_uHdMode = -1;
 static GLint s_slh_uMmap = -1, s_slh_uMrect = -1, s_slh_uMpar = -1;   /* R6e material maps */
+static GLint s_slh_uTex = -1, s_slh_uNmap = -1, s_slh_uTexmode = -1, s_slh_uNrmon = -1, s_slh_uBase = -1, s_slh_uTpbr = -1;   /* R6g */
 static uint64_t s_slh_mat_ranges = 0;                                  /* textured ranges drawn with one */
 /* Per range of the current draw: its HD texture (0 none), source rectangle and alpha mode. */
 static GLuint s_slh_hd_tex[SL_HS_MAXMAT + 1];
@@ -64,14 +65,26 @@ static const char* SLSH_VS =
     "#version 330\n"
     "layout(location=0) in vec3 a_pos;\n"
     "layout(location=3) in vec4 a_info;\n"
+    "layout(location=5) in vec4 a_jnt;\n"
+    "layout(location=6) in vec4 a_wgt;\n"
     "uniform vec4 u_part[96];\n"
     "uniform vec4 u_c, u_xl, u_yl, u_zl;   /* sphere (view space), light axes */\n"
     "uniform vec4 u_pp;   /* perspective (torch tiles): on, tan(half angle), near, far; u_c = light */\n"
     "out float v_d;\n"
     "void main(){\n"
-    "  int p = int(a_info.x + 0.5) * 3;\n"
-    "  vec4 r0 = u_part[p], r1 = u_part[p + 1], r2 = u_part[p + 2];\n"
-    "  vec3 vp = vec3(dot(r0.xyz, a_pos) + r0.w, dot(r1.xyz, a_pos) + r1.w, dot(r2.xyz, a_pos) + r2.w);\n"
+    "  vec3 vp = vec3(0.0);\n"
+    "  if (dot(a_wgt, vec4(1.0)) > 0.0) {                 /* R6g: skinned, up to 4 joints */\n"
+    "    for (int i = 0; i < 4; i++) {\n"
+    "      if (a_wgt[i] <= 0.0) continue;\n"
+    "      int p = int(a_jnt[i] + 0.5) * 3;\n"
+    "      vec4 r0 = u_part[p], r1 = u_part[p + 1], r2 = u_part[p + 2];\n"
+    "      vp += a_wgt[i] * vec3(dot(r0.xyz, a_pos) + r0.w, dot(r1.xyz, a_pos) + r1.w, dot(r2.xyz, a_pos) + r2.w);\n"
+    "    }\n"
+    "  } else {\n"
+    "    int p = int(a_info.x + 0.5) * 3;\n"
+    "    vec4 r0 = u_part[p], r1 = u_part[p + 1], r2 = u_part[p + 2];\n"
+    "    vp = vec3(dot(r0.xyz, a_pos) + r0.w, dot(r1.xyz, a_pos) + r1.w, dot(r2.xyz, a_pos) + r2.w);\n"
+    "  }\n"
     "  vec3 q = vp - u_c.xyz;\n"
     "  v_d = dot(q, u_zl.xyz);\n"
     "  if (u_pp.x > 0.5) {\n"
@@ -262,6 +275,8 @@ static const char* SLH_VS =
     "layout(location=2) in vec2 a_uv;\n"
     "layout(location=3) in vec4 a_info;\n"
     "layout(location=4) in vec3 a_tint;\n"
+    "layout(location=5) in vec4 a_jnt;\n"
+    "layout(location=6) in vec4 a_wgt;\n"
     "uniform vec4 u_part[" "96" "];   /* 32 parts x 3 rows: R row (xyz) and translation (w) */\n"
     "uniform vec3 u_proj;            /* h, ofx, ofy */\n"
     "uniform float u_shift, u_xoff, u_xhalf;\n"
@@ -271,11 +286,23 @@ static const char* SLH_VS =
     "flat out int v_mat;\n"
     "out float gl_ClipDistance[1];\n"
     "void main(){\n"
-    "  int p = int(a_info.x + 0.5) * 3;\n"
-    "  vec4 r0 = u_part[p], r1 = u_part[p + 1], r2 = u_part[p + 2];\n"
-    "  vec3 vp = vec3(dot(r0.xyz, a_pos) + r0.w, dot(r1.xyz, a_pos) + r1.w, dot(r2.xyz, a_pos) + r2.w);\n"
+    "  vec3 vp = vec3(0.0), nr = vec3(0.0);\n"
+    "  if (dot(a_wgt, vec4(1.0)) > 0.0) {                 /* R6g: skinned (linear blend, up to 4 joints) */\n"
+    "    for (int i = 0; i < 4; i++) {\n"
+    "      if (a_wgt[i] <= 0.0) continue;\n"
+    "      int p = int(a_jnt[i] + 0.5) * 3;\n"
+    "      vec4 r0 = u_part[p], r1 = u_part[p + 1], r2 = u_part[p + 2];\n"
+    "      vp += a_wgt[i] * vec3(dot(r0.xyz, a_pos) + r0.w, dot(r1.xyz, a_pos) + r1.w, dot(r2.xyz, a_pos) + r2.w);\n"
+    "      nr += a_wgt[i] * vec3(dot(r0.xyz, a_nrm), dot(r1.xyz, a_nrm), dot(r2.xyz, a_nrm));\n"
+    "    }\n"
+    "  } else {\n"
+    "    int p = int(a_info.x + 0.5) * 3;\n"
+    "    vec4 r0 = u_part[p], r1 = u_part[p + 1], r2 = u_part[p + 2];\n"
+    "    vp = vec3(dot(r0.xyz, a_pos) + r0.w, dot(r1.xyz, a_pos) + r1.w, dot(r2.xyz, a_pos) + r2.w);\n"
+    "    nr = vec3(dot(r0.xyz, a_nrm), dot(r1.xyz, a_nrm), dot(r2.xyz, a_nrm));\n"
+    "  }\n"
     "  v_vpos = vp;\n"
-    "  v_nrm = vec3(dot(r0.xyz, a_nrm), dot(r1.xyz, a_nrm), dot(r2.xyz, a_nrm));\n"
+    "  v_nrm = nr;\n"
     "  v_uv = a_uv;\n"
     "  v_mat = int(floor(a_info.y + 0.5));\n"
     "  int shade = int(floor(a_info.z + 0.5));\n"
@@ -310,6 +337,9 @@ static const char* SLH_FS =
     "uniform sampler2D u_mmap;       /* R6e material map: slope u, v (0.5 flat), roughness, metalness */\n"
     "uniform vec4 u_mrect;           /* its page texels: x0, y0, width, height */\n"
     "uniform vec4 u_mpar;            /* on (> 0; 2 / 3 / 4: debug normal / roughness / metalness), normal, roughness, metalness scales */\n"
+    "uniform sampler2D u_tex, u_nmap;  /* R6g: the material's own base colour and normal map (uv 0..1) */\n"
+    "uniform int u_texmode, u_nrmon;   /* 1: base colour image (alpha cut-out at u_tpbr.z), 2: colour only */\n"
+    "uniform vec4 u_base, u_tpbr;      /* base colour factor; roughness, metalness, cut-off, 0 */\n"
     "out vec4 frag;\n"
     "float sl_shadow(vec3 vp){\n"
     "  if (u_sh.x <= 0.0) return 1.0;\n"
@@ -336,9 +366,15 @@ static const char* SLH_FS =
     "  vec2 dux = dFdx(v_uv), duy = dFdy(v_uv);\n"
     "  vec4 mm = vec4(0.5, 0.5, u_pbr.x, 0.0);\n"
     "  if (u_mpar.x > 0.0) mm = texture(u_mmap, (v_uv - u_mrect.xy) / u_mrect.zw);\n"
+    "  vec4 tx = vec4(1.0), nt = vec4(0.5, 0.5, 1.0, 1.0);\n"
+    "  if (u_texmode == 1) tx = texture(u_tex, v_uv);\n"
+    "  if (u_nrmon != 0) nt = texture(u_nmap, v_uv);\n"
     "  vec3 col = v_col;\n"
     "  vec3 base = col * 0.5;                               /* untextured: the colour itself */\n"
-    "  if (v_mat >= 0 && u_hdmode != 0) {\n"
+    "  if (u_texmode != 0) {                                /* R6g: own material */\n"
+    "    if (tx.a < u_tpbr.z) discard;\n"
+    "    base = tx.rgb * u_base.rgb * col;\n"
+    "  } else if (v_mat >= 0 && u_hdmode != 0) {\n"
     "    vec2 sz = vec2(textureSize(u_hd, 0));\n"
     "    vec2 lo = (vec2(u_hdlim.xy) - u_hdsrc.xy) / u_hdsrc.zw + 0.5 / sz;\n"
     "    vec2 hi = (vec2(u_hdlim.zw) + 1.0 - u_hdsrc.xy) / u_hdsrc.zw - 0.5 / sz;\n"
@@ -370,7 +406,15 @@ static const char* SLH_FS =
     "  n = normalize(n);\n"
     "  vec3 V = normalize(-v_vpos);\n"
     "  if (dot(n, V) < 0.0) n = -n;                         /* double-sided, face the camera */\n"
-    "  float rough = u_pbr.x, metal = 0.0;\n"
+    "  float rough = u_texmode != 0 ? u_tpbr.x : u_pbr.x, metal = u_texmode != 0 ? u_tpbr.y : 0.0;\n"
+    "  if (u_nrmon != 0) {                                  /* R6g: tangent-space normal map (OpenGL) */\n"
+    "    vec3 tn = nt.xyz * 2.0 - 1.0;\n"
+    "    vec3 tp = cross(dpy, n), bp = cross(n, dpx);\n"
+    "    vec3 T = tp * dux.x + bp * duy.x, B = tp * dux.y + bp * duy.y;\n"
+    "    float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-30));\n"
+    "    vec3 np = T * im * tn.x - B * im * tn.y + n * tn.z;\n"
+    "    if (dot(np, np) > 1e-8) n = normalize(np);\n"
+    "  }\n"
     "  if (u_mpar.x > 0.0) {                                /* R6e: the material map */\n"
     "    vec2 sl = (mm.rg * 255.0 - 128.0) / 127.0 * 2.0 * u_mpar.y;   /* height slope along u, v */\n"
     "    vec3 tp = cross(dpy, n), bp = cross(n, dpx);       /* cotangent frame (no stored tangents) */\n"
@@ -439,6 +483,12 @@ static int sl_hs_program(void) {
     s_slh_uMmap = p_glGetUniformLocation(s_slh_prog, "u_mmap");
     s_slh_uMrect = p_glGetUniformLocation(s_slh_prog, "u_mrect");
     s_slh_uMpar = p_glGetUniformLocation(s_slh_prog, "u_mpar");
+    s_slh_uTex = p_glGetUniformLocation(s_slh_prog, "u_tex");
+    s_slh_uNmap = p_glGetUniformLocation(s_slh_prog, "u_nmap");
+    s_slh_uTexmode = p_glGetUniformLocation(s_slh_prog, "u_texmode");
+    s_slh_uNrmon = p_glGetUniformLocation(s_slh_prog, "u_nrmon");
+    s_slh_uBase = p_glGetUniformLocation(s_slh_prog, "u_base");
+    s_slh_uTpbr = p_glGetUniformLocation(s_slh_prog, "u_tpbr");
     for (int i = 0; i < SL_HS_MAXMAT; i++) {
         char nm[16];
         snprintf(nm, sizeof nm, "u_mat[%d]", i);
@@ -451,6 +501,39 @@ static int sl_hs_program(void) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 256, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     glBindTexture(GL_TEXTURE_2D, 0);
     return 1;
+}
+
+/* An RGBA8 image as a mip-mapped, repeating texture (unpack state kept). */
+static GLuint sl_hs_upload_rgba(const uint8_t* px, uint32_t w, uint32_t h) {
+    if (!px || !w || !h) return 0;
+    GLint align = 4, row = 0, skr = 0, skp = 0;
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &align);
+    glGetIntegerv(PSXGL_UNPACK_ROW_LENGTH, &row);
+    glGetIntegerv(0x0CF3, &skr);
+    glGetIntegerv(0x0CF4, &skp);
+    GLuint t = 0;
+    glGenTextures(1, &t);
+    glBindTexture(GL_TEXTURE_2D, t);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glPixelStorei(PSXGL_UNPACK_ROW_LENGTH, 0);
+    glPixelStorei(0x0CF3, 0);
+    glPixelStorei(0x0CF4, 0);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)w, (GLsizei)h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, align);
+    glPixelStorei(PSXGL_UNPACK_ROW_LENGTH, row);
+    glPixelStorei(0x0CF3, skr);
+    glPixelStorei(0x0CF4, skp);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    if (p_glGenerateMipmap) {
+        p_glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    } else {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    }
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return t;
 }
 
 static int sl_hs_mesh(SlHsMesh* m) {
@@ -467,7 +550,9 @@ static int sl_hs_mesh(SlHsMesh* m) {
     p_glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, st, (const void*)offsetof(SlHsVertex, uv));
     p_glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, st, (const void*)offsetof(SlHsVertex, info));
     p_glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, st, (const void*)offsetof(SlHsVertex, tint));
-    for (int i = 0; i < 5; i++) p_glEnableVertexAttribArray((GLuint)i);
+    p_glVertexAttribPointer(5, 4, GL_FLOAT, GL_FALSE, st, (const void*)offsetof(SlHsVertex, jnt));
+    p_glVertexAttribPointer(6, 4, GL_FLOAT, GL_FALSE, st, (const void*)offsetof(SlHsVertex, wgt));
+    for (int i = 0; i < 7; i++) p_glEnableVertexAttribArray((GLuint)i);
     p_glBindVertexArray(0);
     /* R6e: the ranges' material maps (decoded by model_replace.c), mip-mapped, clamped. */
     for (uint32_t i = 0; i < m->nrange && i <= SL_HS_MAXMAT; i++) {
@@ -504,6 +589,11 @@ static int sl_hs_mesh(SlHsMesh* m) {
         }
         glBindTexture(GL_TEXTURE_2D, 0);
         m->gl_map[i] = t;
+    }
+    for (uint32_t i = 0; i < m->nrange && i <= SL_HS_MAXMAT; i++) {   /* R6g: own images */
+        const SlHsRange* rg = &m->range[i];
+        m->gl_tex[i] = rg->tex ? sl_hs_upload_rgba(rg->tex, rg->tex_w, rg->tex_h) : 0;
+        m->gl_nrm[i] = rg->nrm ? sl_hs_upload_rgba(rg->nrm, rg->nrm_w, rg->nrm_h) : 0;
     }
     m->gl_ready = 1;
     return 1;
@@ -546,6 +636,20 @@ static void sl_hs_draw_now(const SlHsDraw* d) {
     for (uint32_t i = 0; i < m->nrange && i <= SL_HS_MAXMAT; i++) {
         const SlHsRange* rg = &m->range[i];
         p_glUniform1i(s_slh_uHdMode, s_slh_hd_mode[i]);
+        if (rg->tex || rg->base[3] > 0.0f) {          /* R6g: own material */
+            p_glActiveTexture(PSXGL_TEXTURE0 + 6);
+            glBindTexture(GL_TEXTURE_2D, m->gl_tex[i]);
+            p_glActiveTexture(PSXGL_TEXTURE0 + 7);
+            glBindTexture(GL_TEXTURE_2D, m->gl_nrm[i]);
+            p_glActiveTexture(PSXGL_TEXTURE0);
+            p_glUniform1i(s_slh_uTexmode, m->gl_tex[i] ? 1 : 2);
+            p_glUniform1i(s_slh_uNrmon, m->gl_nrm[i] ? 1 : 0);
+            p_glUniform4fv(s_slh_uBase, 1, rg->base);
+            p_glUniform4fv(s_slh_uTpbr, 1, rg->pbr);
+        } else {
+            p_glUniform1i(s_slh_uTexmode, 0);
+            p_glUniform1i(s_slh_uNrmon, 0);
+        }
         const int mapped = d->matcfg[0] > 0.0f && m->gl_map[i] != 0;
         if (mapped) {
             p_glActiveTexture(PSXGL_TEXTURE0 + 5);
@@ -635,6 +739,8 @@ static void sl_hs_exec(const void* payload, uint32_t bytes) {
     p_glUniform1i(s_slh_uAtlas, 3);
     p_glUniform1i(s_slh_uHd, 4);
     p_glUniform1i(s_slh_uMmap, 5);
+    p_glUniform1i(s_slh_uTex, 6);
+    p_glUniform1i(s_slh_uNmap, 7);
     /* Self-shadowing is left to the post pass (slshadow.glsl), which shadows the characters with
      * the world: doing it here as well darkened them twice. The shader keeps the term (u_sh.x). */
     if (shadowed && 0) {
@@ -677,8 +783,10 @@ static void sl_hs_exec(const void* payload, uint32_t bytes) {
     glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
     p_glBindVertexArray(0);
-    p_glActiveTexture(PSXGL_TEXTURE0 + 5);            /* the material map: not left bound */
-    glBindTexture(GL_TEXTURE_2D, 0);
+    for (int u = 5; u <= 7; u++) {                    /* material maps and own images: not left bound */
+        p_glActiveTexture(PSXGL_TEXTURE0 + (GLenum)u);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
     p_glActiveTexture(PSXGL_TEXTURE0);
     hr_end();
     s_slh_draws++;

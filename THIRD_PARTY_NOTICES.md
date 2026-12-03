@@ -53,6 +53,12 @@ from the player's `local/tools/`. Tenchu 1 file-format facts (DATA.VOL, MAD, AMD
 layouts) were learned from the community decompilation `tenchu-decomp` (reference only, see
 below); our readers are independent implementations. Extracted and generated assets are derived
 from the player's disc and stay local.
+MPFB 2.0.18 (MakeHuman plugin for Blender, GPL-3.0-or-later, installed from the official Blender
+extensions platform into the project's portable Blender) and the MakeHuman system asset pack
+(`makehuman_system_assets_cc0.zip`, CC0, official makehumancommunity.org mirror, 280,737,770
+bytes, SHA-256 `b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107`) generate the
+modern Remastered characters (R6g) on the player's PC; neither is distributed, and our scripts
+only call MPFB's Python services.
 
 Reference-only, **no code used** (no license → all rights reserved):
 Fuuzetsu/tenchu-decomp, Heromachine/Tenchu-SA-Recomp.
