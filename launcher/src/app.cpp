@@ -762,7 +762,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
             choice("Depth fog", "depth_fog", "off", {{"off", "Off"}, {"on", "Night mist"}});
             heading("Assets");
             choice("Character models", "model_pack", "off",
-                   {{"off", "Original (game)"}, {"enhanced-auto", "Enhanced (generated)"}, {"mannequin-test", "Mannequin (test)"}});
+                   {{"off", "Original (game)"}, {"enhanced-auto", "Enhanced (generated)"}, {"mannequin-test", "Mannequin (test)"}, {"modern", "Modern (experimental)"}});
             choice("Character lighting", "character_lighting", "off",
                    {{"off", "Off (game's own)"}, {"on", "Moonlit (experimental)"}});
             choice("Character materials", "character_materials", "on",
@@ -778,6 +778,7 @@ void App::page_settings(ImVec2 a, ImVec2 b) {
             ImGui::TextDisabled("Character models and HD textures are made per game on its page (3D assets / HD textures).");
             ImGui::TextDisabled("Character lighting draws the character models with per-pixel moonlight and moon shadows, plus light and shadows from nearby fires (needs a model pack).");
             ImGui::TextDisabled("Character materials adds surface detail, smoothness and shine made from the models' textures (with Character lighting).");
+            ImGui::TextDisabled("Modern characters are new, realistic models built on your PC (Tenchu 1 Rikimaru so far); they need Character lighting.");
             ImGui::EndTabItem();
         }
         if (tab("Audio", 2)) {

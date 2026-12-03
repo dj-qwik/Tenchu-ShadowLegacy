@@ -198,7 +198,8 @@ def hd_texture_mode(cfg: dict) -> tuple[bool, bool]:
 # patches/common/model_replace.c. Generated packs come from the player's disc and stay local.
 PACKS = ROOT / "local" / "packs"
 MODEL_PACKS = {"off": "Original (game)", "enhanced-auto": "Enhanced (generated)",
-               "mannequin-test": "Mannequin (test)", "original": "Original (round-trip check)"}
+               "mannequin-test": "Mannequin (test)", "original": "Original (round-trip check)",
+               "modern": "Modern (MPFB, needs Character lighting)"}   # R6g: SLM4, host renderer only
 ASSET_GAMES = ("tenchu1", "tenchu2")
 ASSET_GENERATORS = {"tenchu1": "t1_generate.py", "tenchu2": "t2_generate.py"}
 
