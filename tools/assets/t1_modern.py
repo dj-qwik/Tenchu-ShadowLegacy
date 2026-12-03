@@ -56,11 +56,13 @@ def build(target: str, ch: dict, pack: str, preview: bool) -> dict:
         job["preview"] = str(ROOT / "local" / "reports" / "r6g" / f"modern_{name}")
     jf = PACKS / pack / f"job_{name}.json"
     jf.write_text(json.dumps(job), encoding="utf-8")
+    if out.exists():
+        out.unlink()                         # a failed run must not leave the old model looking built
     r = subprocess.run([str(BLENDER), "-b", "-P", str(Path(__file__).resolve().parent / "blender_modern.py"), "--", str(jf)],
                        capture_output=True, text=True, errors="replace")
-    res = {"target": target, "out": str(out), "ok": r.returncode == 0 and out.is_file()}
+    res = {"target": target, "out": str(out), "ok": r.returncode == 0 and out.is_file() and "MODERN_STATS " in r.stdout}
     for line in r.stdout.splitlines():
-        if line.startswith(("MODERN_STATS ", "FIT_MM ")):
+        if line.startswith(("MODERN_STATS ", "FIT_MM ", "OUTFIT ")):
             k, v = line.split(" ", 1)
             res[k.lower()] = json.loads(v)
     if not res["ok"]:
@@ -82,7 +84,8 @@ def main() -> int:
     res = [build(t, cfg[t], a.pack, a.preview) for t in targets]
     d = PACKS / a.pack
     (d / "pack.json").write_text(json.dumps({"format": 2, "id": a.pack, "name": "Modern (MPFB)", "author": "Shadow Legacy generator",
-                                             "licence": "MPFB CC0 assets; skeleton from your disc: do not share",
+                                             "licence": "; ".join(["MPFB CC0 assets"] + sorted({c["clothes_credit"] for c in cfg.values() if c.get("clothes_credit")})
+                                                                  + ["skeleton from your disc: do not share"]),
                                              "shareable": False, "modern": True,
                                              "games": {"tenchu1": [{"target": t, "file": f"tenchu1/{Path(t).stem.lower()}.slm"} for t in cfg]}},
                                             indent=1), encoding="utf-8")

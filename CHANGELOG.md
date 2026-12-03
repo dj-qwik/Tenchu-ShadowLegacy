@@ -2,6 +2,18 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.9.2-dev] — 2026-12-03 — R6g: a real ninja outfit for the modern Rikimaru
+### Changed
+- The modern Rikimaru wears an authored ninja suit instead of the generated garments: "F_Ninja" by
+  Mindfront (MakeHuman community pack suits03, CC BY 4.0; credited in THIRD_PARTY_NOTICES and the
+  pack's `pack.json`): hood, face mask with an eye slit, wrapped jacket, belt, trousers, wrapped
+  shins, tabi, with its own colour and normal maps. Characters list authored clothes under
+  "clothes" in `modern_characters.json`; the generated outfit remains the fallback.
+### Fixed
+- Modern characters: skin around the eyes stays under a mask (no lidless eyes in the slit); the
+  body height for the fit ignores skin hidden by clothes (was 1.6 % too tall under a hood); the
+  Blender preview no longer cuts half the head away when clothes hide skin.
+
 ## [0.9.1-dev] — 2026-12-03 — R6g: modern characters, first slice
 ### Added
 - Skinned characters with their own images in the host renderer (SLM4: up to 4 joint weights per

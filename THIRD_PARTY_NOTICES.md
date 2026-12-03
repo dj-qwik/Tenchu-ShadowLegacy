@@ -59,6 +59,12 @@ extensions platform into the project's portable Blender) and the MakeHuman syste
 bytes, SHA-256 `b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107`) generate the
 modern Remastered characters (R6g) on the player's PC; neither is distributed, and our scripts
 only call MPFB's Python services.
+Outfit: "F_Ninja" by Mindfront (Sweden), from the MakeHuman community asset pack "suits03"
+(`suits03_cc-by.zip`, official makehumancommunity.org mirror, 105,317,876 bytes, SHA-256
+`74ace28794d27186a3f3ee26058f16906fe3c46f9f7e35a9ac7f622cd5e821eb`), licensed CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). It is fitted to the modern Rikimaru on the player's
+PC (refit to the body, skin under it hidden except around the eyes, drawn opaque); it is not
+distributed, and the credit is kept in the generated pack's `pack.json`.
 
 Reference-only, **no code used** (no license → all rights reserved):
 Fuuzetsu/tenchu-decomp, Heromachine/Tenchu-SA-Recomp.
