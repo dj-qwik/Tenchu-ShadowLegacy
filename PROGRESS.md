@@ -78,6 +78,9 @@ _Last updated: 2026-12-02. Phase 6 (Remastered): R0–R6c done, R6d (host scene 
     now sit on a full neck, arms and legs join the body without gaps, and faces look the right way
     round from every side. Proportions are the game's own (rounded), not remodelled.
     Tenchu 2's Enhanced models were fitted the same way: shoulders, arms and legs as full as the game's own.
+26. Tenchu 1 replacement lighting (2026-12-03, your Echigoya report): Echigoya's face in his cutscene
+    should look like the original game's (warm, eyes and mouth visible), and all replacement characters
+    should be as bright or dark as the scene around them (no more glowing at night).
 21. Play-test fixes 2 (2026-12-02): with HD textures on, check text in both games (Tenchu 1 title
     copyright, character select, items screen; Tenchu 2 title menu, memory card screen — not
     captured here —, kanji, briefing), the loading orbs (rounded HD again), and the enhanced

@@ -239,6 +239,9 @@ typedef struct {
     uint32_t obj;                     /* the character drawn (Tenchu 1: groups its parts) */
     int hosted;                       /* Tenchu 1: 1 when the host layer drew its whole character */
     uint32_t shade_tab;               /* Tenchu 2: the game's lighting table (0 = none) */
+    uint32_t light;                   /* Tenchu 1: the game's mean vertex colour for this part (0x00BBGGRR,
+                                       * 0 = none): its lighting, applied to the replacement */
+    uint32_t plight[MR_MAXP];         /* Tenchu 1 host draws: each part's light */
     uint16_t live_tsb[MR_MAXP], live_cba[MR_MAXP];   /* Tenchu 2: materials as loaded now */
     int32_t h, ofx, ofy;
     uint32_t nmat;
@@ -298,6 +301,37 @@ static uint32_t mr_hash(uint32_t lo, uint32_t hi) {
 
 static int mr_debug_cmd(const char* args, char* reply, int cap);
 static int s_debug;
+static int s_t1_light = 1;            /* SHADOW_T1_GAME_LIGHT=0: off (A/B tests) */
+
+/* Tenchu 1 lights its characters per vertex (the GTE's colour for each corner, in the packets
+ * it writes): without it a replacement showed its texture at full brightness, washed out in the
+ * lantern-lit rooms (Echigoya's pale face became a white hole, user report 2026-12-03). The mean
+ * colour of the part's textured / shaded primitives carries the scene's tint and the part's
+ * brightness. Packets are walked by their tags in the range the part draw filled. */
+static uint32_t mr_part_light(uint32_t lo, uint32_t hi) {
+    uint32_t sum[3] = {0, 0, 0}, n = 0;
+    for (uint32_t a = lo; a + 4u < hi;) {
+        const uint32_t len = psx_mod_read_word(a) >> 24;
+        if (len == 0u || len > 16u) { a += 4u; continue; }
+        const uint32_t w0 = psx_mod_read_word(a + 4u), code = w0 >> 24;
+        int at[4] = {-1, -1, -1, -1};
+        if ((code & 0xFCu) == 0x34u) { at[0] = 0; at[1] = 3; at[2] = 6; }                     /* GT3 */
+        else if ((code & 0xFCu) == 0x3Cu) { at[0] = 0; at[1] = 3; at[2] = 6; at[3] = 9; }       /* GT4 */
+        else if ((code & 0xFCu) == 0x30u) { at[0] = 0; at[1] = 2; at[2] = 4; }                  /* G3 */
+        else if ((code & 0xFCu) == 0x38u) { at[0] = 0; at[1] = 2; at[2] = 4; at[3] = 6; }       /* G4 */
+        else if ((code & 0xF4u) == 0x24u || (code & 0xF8u) == 0x20u || (code & 0xF8u) == 0x28u) at[0] = 0;   /* F/FT */
+        if (at[0] >= 0 && !((code & 0x04u) && (code & 0x01u))) {    /* raw textures ignore the colour */
+            for (int k = 0; k < 4; k++) {
+                if (at[k] < 0 || (uint32_t)at[k] + 1u > len) continue;
+                const uint32_t c = psx_mod_read_word(a + 4u + 4u * (uint32_t)at[k]);
+                sum[0] += c & 0xFFu; sum[1] += c >> 8 & 0xFFu; sum[2] += c >> 16 & 0xFFu; n++;
+            }
+        }
+        a += 4u * (len + 1u);
+    }
+    if (!n) return 0;
+    return (sum[0] / n) | ((sum[1] / n) << 8) | ((sum[2] / n) << 16);
+}
 
 static void mr_store(MrRange* r, uint32_t obj, uint32_t part) {
     static int cmd_done = 0;
@@ -308,6 +342,8 @@ static void mr_store(MrRange* r, uint32_t obj, uint32_t part) {
     r->emitted = 0;
     r->obj = obj;
     r->hosted = 0;
+    r->light = (s_t1_light && r->part >= 0) ? mr_part_light(r->lo, r->hi) : 0u;
+    if (r->light) psx_mod_counter_add("shadow.models.game_lit", 1);
     mr_note_epoch(obj, part);
     r->epoch = s_epoch;
     s_rng[s_rng_next++ % MR_RANGES] = *r;
@@ -939,7 +975,8 @@ static SlHsMesh* mr_host_mesh(MrModel* md) {
             }
             q->uv[0] = t->uv[k][0] + 0.5f; q->uv[1] = t->uv[k][1] + 0.5f;
             q->info[0] = t->part[k]; q->info[1] = (float)mat;
-            q->info[2] = (t->vflags >> k & 1u) ? (float)t->shade[k] : -1.0f;
+            q->info[2] = (t->vflags >> k & 1u) ? (float)t->shade[k]
+                       : md->version == 2u ? (float)t->part[k] : -1.0f;   /* Tenchu 1: its part's light */
             q->tint[0] = t->rgb[k][0]; q->tint[1] = t->rgb[k][1]; q->tint[2] = t->rgb[k][2];
         }
       }
@@ -976,11 +1013,12 @@ static int mr_host_draw_parts(MrRange* r, float ofx, float ofy) {
         if (q->checked == 0) q->checked = mr_hash(q->lo, q->hi) == q->hash ? 1 : -1;
         if (q->checked < 0) continue;
         g.mat[q->part] = q->mat[0];
+        g.plight[q->part] = q->light;
         mine[q->part] = q;
         have |= 1u << q->part;
     }
     for (uint32_t k = 0; k < md->nparts; k++)
-        if (!(have >> k & 1u)) { memset(&g.mat[k], 0, sizeof g.mat[k]); g.mat[k].tr[2] = -4096; }
+        if (!(have >> k & 1u)) { memset(&g.mat[k], 0, sizeof g.mat[k]); g.mat[k].tr[2] = -4096; g.plight[k] = 0; }
     const int ok = mr_host_draw(&g, ofx, ofy);
     for (uint32_t k = 0; k < md->nparts; k++)
         if (mine[k]) mine[k]->hosted = ok ? 1 : -1;
@@ -1016,6 +1054,13 @@ static int mr_host_draw(MrRange* r, float ofx, float ofy) {
     }
     if (r->shade_tab) {
         for (int k = 0; k < 256; k++) d.lut[k] = psx_mod_read_word(r->shade_tab + 4u * (uint32_t)k) | 0xFF000000u;
+        d.flags |= 1u;
+    } else if (md->version == 2u && s_t1_light) {
+        /* Tenchu 1: each part's light as the lighting table (the mesh's vertices index it by
+         * part); parts without one stay as the texture is (0x80). */
+        for (int k = 0; k < 256; k++) d.lut[k] = 0xFF808080u;
+        for (uint32_t k = 0; k < md->nparts && k < 256u; k++)
+            if (r->plight[k]) d.lut[k] = r->plight[k] | 0xFF000000u;
         d.flags |= 1u;
     }
     if (sl_moon_view[3] > 0.0f) {
@@ -1113,6 +1158,14 @@ static uint32_t mr_colour(const MrRange* r, const MrTri* t, int k, uint32_t* lut
         for (int ch = 0; ch < 3; ch++) {
             const uint32_t e = lut[s] >> (8 * ch) & 0xFFu, tint = t->rgb[k][ch];
             uint32_t v = e * tint / 128u;
+            out |= (v > 255u ? 255u : v) << (8 * ch);
+        }
+        c = out;
+    }
+    if (r->light) {                    /* Tenchu 1: the game's lighting of this part */
+        uint32_t out = 0;
+        for (int ch = 0; ch < 3; ch++) {
+            const uint32_t v = (c >> (8 * ch) & 0xFFu) * (r->light >> (8 * ch) & 0xFFu) / 128u;
             out |= (v > 255u ? 255u : v) << (8 * ch);
         }
         c = out;
@@ -1286,6 +1339,8 @@ PSX_MOD_CONSTRUCTOR(shadow_legacy_register_model_replace) {
     s_on = 1;
     const char* dbg = getenv("SHADOW_MODEL_DEBUG");
     s_debug = dbg ? atoi(dbg) : 0;   /* its command is registered on the first draw (registry not up yet) */
+    { const char* gl = getenv("SHADOW_T1_GAME_LIGHT");          /* 0: replacements ignore the game's lighting (A/B) */
+      if (gl && gl[0] == '0') s_t1_light = 0; }
     const char* dep = getenv("PSX_PGXP_DEPTH");
     s_depth_on = dep && dep[0] == '1';
     const char* hs = getenv("SHADOW_HOST_SCENE");

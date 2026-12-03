@@ -97,3 +97,25 @@ shoulders, thinner arms and legs, thin scabbard). The whole-mesh path is fitted 
 regenerated (831 material maps). Training Course shot (old / fitted): fuller shoulders, arms, hands,
 sword guard and scabbard. Shots: `local/reports/r6e/t2_fit_cmp.png`.
 
+## Replacements take the game's lighting (2026-12-03)
+User report: Echigoya (end of mission 1, lantern-lit room) showed "a big hole where his face
+should be". Reproduced from the user's quick save (local start point `echi`, the user's own
+launcher settings: Character lighting off, Smooth motion, FSR, 16:9, HD textures): the face
+texture was there, but at full brightness. Tenchu 1 lights characters per vertex (the colour the
+GTE computes for each corner, written into the packets); our replacements drew their textures as
+they are (0x80), so in the warm, dim room his pale face became a white blank with only the
+dark eye band left, and everything looked flat and too bright (at night too). Not HD textures (same
+without them) and not geometry.
+Fix (`model_replace.c`): when a part is recorded, the mean colour of the game's own primitives
+in its packet range (gouraud and flat, raw-textured ones skipped) is kept as that part's light.
+The PS1-path replacement multiplies its vertex colours by it; the host layer uses it as Tenchu 1's
+lighting table (each vertex indexed by its part), as Tenchu 2's per-vertex table is used.
+`SHADOW_T1_GAME_LIGHT=0` turns it off (A/B); counter `shadow.models.game_lit`.
+
+Results (A): the `echi` scene with the user's settings: warm skin, eyes and mouth visible, collar
+and hands in the original's tones, both on the PS1 path and with Character lighting; mission 2 at
+night: the replacement as dark as the original game's model. Shots:
+`local/reports/r6e/echi_scene/` (`face_fix.png`, `face_host.png`), `local/reports/r6e/m2_light_cmp.png`.
+Limits: one colour per part (the game's shading inside a part is not reproduced; with Character
+lighting the per-pixel moonlight adds it back). Not checked in play (M).
+

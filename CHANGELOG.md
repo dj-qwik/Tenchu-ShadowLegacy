@@ -2,6 +2,14 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.12-dev] — 2026-12-03 — Tenchu 1 replacements take the game's lighting
+### Fixed
+- Tenchu 1 replacement characters ignored the game's per-vertex lighting and drew their textures
+  at full brightness: flat and too bright everywhere, and Echigoya's pale face turned into a
+  white "hole" in his lantern-lit room (user report, reproduced from the user's save). Each part
+  now takes the mean colour the game computed for its own primitives, on the PS1 path and with
+  Character lighting. `SHADOW_T1_GAME_LIGHT=0` for A/B tests.
+
 ## [0.8.11-dev] — 2026-12-03 — Material map uploads keep the GL unpack state
 ### Fixed
 - Material-map uploads now set and restore the GL unpack state (row length, skips, alignment)
