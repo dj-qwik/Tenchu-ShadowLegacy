@@ -90,3 +90,10 @@ Results (A): all 55 characters re-enhanced in 15 s, none failed; Blender turnaro
 closed shoulders, elbows and knees, and the original proportions. Shots:
 `local/reports/r6e/t1_fit_cmp.png`. Not checked in play (M).
 
+Tenchu 2 (same day, on request): its continuous meshes have no gaps at the joints but thinned the
+same way (mean 32 mm per vertex over 267 characters, weapons and items; Rikimaru 25 mm: narrower
+shoulders, thinner arms and legs, thin scabbard). The whole-mesh path is fitted the same way now
+(mean 1.2 mm left, worst 8 mm; 267 / 267 in 33 s, none failed) and the pack's Tenchu 2 section was
+regenerated (831 material maps). Training Course shot (old / fitted): fuller shoulders, arms, hands,
+sword guard and scabbard. Shots: `local/reports/r6e/t2_fit_cmp.png`.
+

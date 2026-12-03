@@ -14,7 +14,8 @@ over a few rounds, until the subdivided surface passes through the original vert
 (--fit=N rounds, default 6; 0 = plain subdivision). Parts stay
 rigid (100% to their bone), so the result can replace the original per part in the game.
 Continuous meshes (Tenchu 2: faces bridge the parts at the joints) are enhanced whole instead,
-so the joints stay closed; each new vertex then follows its strongest joint.
+so the joints stay closed; each new vertex then follows its strongest joint. They are fitted the
+same way (their limbs thinned too, 2026-12-03).
 Optional --budget=N decimates the result to at most N x the original's triangles (default 0:
 off). The renderer and Smooth motion's frame generation pay per triangle (2026-12-01: a 6x
 Tenchu 2 Rikimaru took presented frames from ~157/s to ~100/s, ~132/s at 2x), but the user
@@ -115,6 +116,14 @@ def enhance_continuous(mesh, arm, out, levels, tris_before):
     sub.levels = sub.render_levels = levels
     sub.uv_smooth = "PRESERVE_BOUNDARIES"
     bpy.context.view_layer.objects.active = mesh
+    fit = [0.0, 0.0]
+    if FIT > 0:                                     # thinner limbs otherwise (as Tenchu 1's parts)
+        for m in mesh.modifiers:
+            if m.type == "ARMATURE":
+                m.show_viewport = False
+        fit = fit_subdivision(mesh, sub)
+        for m in mesh.modifiers:
+            m.show_viewport = True
     bpy.ops.object.modifier_apply(modifier=sub.name)
     budget_decimate(mesh, tris_before)
     mesh.name = "enhanced"
@@ -122,7 +131,8 @@ def enhance_continuous(mesh, arm, out, levels, tris_before):
     bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_skins=True, export_animations=False,
                               export_apply=False)
     print("ENHANCE_STATS " + json.dumps({"mode": "continuous", "triangles_before": tris_before,
-                                         "triangles_after": tris_after, "levels": levels}))
+                                         "triangles_after": tris_after, "levels": levels,
+                                         "fit_error_mm": [round(1000 * fit[0], 2), round(1000 * fit[1], 2)]}))
 
 
 def enhance(src, out, levels):
