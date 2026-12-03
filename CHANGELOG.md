@@ -2,6 +2,13 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.9.0-dev] — 2026-12-03 — R6f: Tenchu 1 stages
+### Added
+- `tools/assets/t1_stage.py`: Tenchu 1 stages to GLB (terrain from MAP.MAD at its 10x block scale,
+  props from OBJECTS.MAD placed by STAGE.CON, collision floors from STAGE.ACM as a translucent
+  overlay coloured by surface; `--camera` adds the game's view). All 12 stages; checked against the
+  running game's camera and in Blender. `tools/test_t1_stage.py`.
+
 ## [0.8.15-dev] — 2026-12-03 — Smooth motion keeps replacement characters whole
 ### Fixed
 - With Smooth motion on, replacement characters on the original drawing path (Character lighting
