@@ -306,6 +306,8 @@ static void mr_reg_cmd(void) {      /* "shadow.models" (developers; "tex": live 
 }
 static int s_debug;
 static int s_t1_light = 1;            /* SHADOW_T1_GAME_LIGHT=0: off (A/B tests) */
+static int s_sort_tex = 0;            /* SHADOW_MODEL_SORT=tex: texture-first order (A/B tests) */
+static int s_fg_ids = 1;              /* SHADOW_MODEL_FG_IDS=0: no Smooth motion identities (A/B) */
 
 /* Tenchu 1 lights its characters per vertex (the GTE's colour for each corner, in the packets
  * it writes): without it a replacement showed its texture at full brightness, washed out in the
@@ -752,7 +754,17 @@ void __wrap_gr_draw_textured_rect_scaled(int x, int y, int w, int h, int u0, int
     __real_gr_draw_textured_rect_scaled(x, y, w, h, u0, v0, u1, v1, clut_x, clut_y, texpage);
 }
 
-typedef struct { float sx[3], sy[3], z[3], depth; const MrTri* t; uint32_t key; } MrOut;
+typedef struct { float sx[3], sy[3], z[3], depth; const MrTri* t; uint32_t key; float cx[3], cy[3]; } MrOut;
+/* Smooth motion (frame generation) moves each vertex between two real frames by its projection
+ * identity and camera-space position (gpu.c reports them for the game's own triangles). The
+ * replacement's triangles are drawn inside the dropped original's draw, so they inherited that one
+ * triangle's identities or none, and held the newer pose while the world moved: limbs popped at
+ * the game's 30 fps, or tore into slivers (user report 2026-12-03). Each replacement vertex now gets
+ * its own identity (character, part, triangle, corner; top byte 0xA5) and its camera-space
+ * position; the patched camera fit (fg_objects_patch.cmake) treats these as moving objects only. */
+extern void gl_renderer_fg_source(const uint32_t id[3], const int32_t pc[9], const int32_t h[3],
+                                  const int32_t x[3], const int32_t y[3]);
+extern int gl_renderer_frame_generation(void);
 static MrOut* s_out = NULL;
 
 /* ---- R6d host scene layer (SHADOW_HOST_SCENE=1; docs/phase6/R6D_HOST_SCENE.md) ----
@@ -1243,6 +1255,7 @@ static void mr_emit(MrRange* r, int offx, int offy) {
             const float y = (m->rt[3] * vx + m->rt[4] * vy + m->rt[5] * vz) / 4096.0f + (float)m->tr[1];
             const float z = (m->rt[6] * vx + m->rt[7] * vy + m->rt[8] * vz) / 4096.0f + (float)m->tr[2];
             if (z < 32.0f) { ok = 0; break; }
+            o->cx[k] = x; o->cy[k] = y;
             o->sx[k] = ofx + h * x / z;
             o->sy[k] = ofy + h * y / z;
             o->z[k] = z > 65535.0f ? 65535.0f : z;
@@ -1255,9 +1268,15 @@ static void mr_emit(MrRange* r, int offx, int offy) {
          * test to hide what lies behind, which does not always hold (Smooth motion's redraws):
          * the inside of Echigoya's head was then painted over his face (user report 2026-12-03). */
         o->key = (s_depth_on && (t->flags & 2u)) ? 0x80000000u : 0u;
+        if (s_sort_tex && s_depth_on && !(t->flags & 2u) && (t->flags & 1u)) {   /* A/B: the old order */
+            const int live = r->part < 0 && t->mat < md->nmat;
+            const uint32_t tsb = live ? r->live_tsb[t->mat] : t->tsb, cba = live ? r->live_cba[t->mat] : t->cba;
+            o->key = 1u + (((tsb & 0x1FFu) << 16 | cba) & 0x7FFFFFFEu);
+        }
         n++;
     }
     qsort(s_out, n, sizeof(MrOut), mr_cmp);
+    const int fg_on = s_fg_ids && gl_renderer_frame_generation();
     uint32_t lut[256], have[8] = {0};
     int semi = -2;                                         /* forces the first triangle's state */
     __real_gr_set_texture_window(0);
@@ -1278,6 +1297,21 @@ static void mr_emit(MrRange* r, int offx, int offy) {
             q[k] = 1.0f / o->z[k];
             if (q[k] > qmax) qmax = q[k];
             col[k] = mr_colour(r, t, k, lut, have);
+        }
+        if (fg_on) {                           /* this vertex's identity for Smooth motion */
+            uint32_t id[3]; int32_t pc[9], hh[3];
+            const uint32_t ti = (uint32_t)(t - p->t);
+            for (int k = 0; k < 3; k++) {
+                uint32_t hsh = 2166136261u;
+                const uint32_t w[4] = {r->obj ^ 0x5A17E000u, (uint32_t)r->model << 8 | (uint32_t)(r->part + 1), ti, (uint32_t)k};
+                for (int q = 0; q < 4; q++) { hsh ^= w[q]; hsh *= 16777619u; }
+                id[k] = (hsh & 0x00FFFFFFu) | 0xA5000000u;   /* marker: an object to Smooth motion (fg_objects_patch.cmake) */
+                if (s_fg_ids == 2) id[k] = 0;              /* test: records without identities */
+                if (s_fg_ids == 1 && k > 0) id[k] = 0;     /* one corner per triangle: the others follow it (neighbour rule) */
+                pc[3 * k] = (int32_t)lrintf(o->cx[k]); pc[3 * k + 1] = (int32_t)lrintf(o->cy[k]);
+                pc[3 * k + 2] = (int32_t)lrintf(o->z[k]); hh[k] = (int32_t)h;
+            }
+            gl_renderer_fg_source(id, pc, hh, ix, iy);
         }
         gr_set_depth_triangle(1, o->z[0], o->z[1], o->z[2]);
         __real_gr_set_precise_triangle(1, fx[0], fy[0], fx[1], fy[1], fx[2], fy[2]);
@@ -1381,6 +1415,12 @@ PSX_MOD_CONSTRUCTOR(shadow_legacy_register_model_replace) {
     s_debug = dbg ? atoi(dbg) : 0;   /* its command is registered on the first draw (registry not up yet) */
     { const char* gl = getenv("SHADOW_T1_GAME_LIGHT");          /* 0: replacements ignore the game's lighting (A/B) */
       if (gl && gl[0] == '0') s_t1_light = 0; }
+    { const char* so = getenv("SHADOW_MODEL_SORT");
+      if (so && !strcmp(so, "tex")) s_sort_tex = 1; }
+    { const char* fi = getenv("SHADOW_MODEL_FG_IDS");
+      if (fi && fi[0] == '0') s_fg_ids = 0;
+      if (fi && fi[0] == '2') s_fg_ids = 2;
+      if (fi && fi[0] == '3') s_fg_ids = 3; }                 /* every corner (A/B) */
     const char* dep = getenv("PSX_PGXP_DEPTH");
     s_depth_on = dep && dep[0] == '1';
     const char* hs = getenv("SHADOW_HOST_SCENE");

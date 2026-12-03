@@ -55,6 +55,9 @@ function(shadow_legacy_apply_patches)
   if(NOT SHADOW_LEGACY_NO_FG_PATCH)
     include("${SHADOW_LEGACY_PATCH_DIR}/fg_buffer_patch.cmake")
     shadow_legacy_patch_fg_buffers()
+    # Replacement characters' vertices stay out of Smooth motion's camera fit (objects only).
+    include("${SHADOW_LEGACY_PATCH_DIR}/fg_objects_patch.cmake")
+    shadow_legacy_patch_fg_objects()
   endif()
   # Widescreen HUD corner anchoring (docs/phase5/HUD_WIDESCREEN.md): a guarded wrap of the
   # title's sprite routine that tags HUD packets; inert at 4:3. Title from the source folder.

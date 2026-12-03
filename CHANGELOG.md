@@ -2,6 +2,14 @@
 
 Format: Keep a Changelog. Versions are project checkpoints, not playable releases, until stated.
 
+## [0.8.15-dev] — 2026-12-03 — Smooth motion keeps replacement characters whole
+### Fixed
+- With Smooth motion on, replacement characters on the original drawing path (Character lighting
+  off) broke into shards and popped in the in-between frames (user report). Their triangles now
+  report identities to the frame generator (one corner each) and a patched copy of its camera fit
+  (`patches/common/fg_objects_patch.cmake`) treats them as moving objects. Costs about a tenth of
+  the presented frame rate on this laptop with Enhanced characters on screen.
+
 ## [0.8.14-dev] — 2026-12-03 — Tenchu 1 faces keep their expression
 ### Fixed
 - Tenchu 1 Enhanced models: heads of the 15-part humans keep the game's own shape (rounding bent

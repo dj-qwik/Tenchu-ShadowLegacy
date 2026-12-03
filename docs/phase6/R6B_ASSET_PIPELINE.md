@@ -153,3 +153,29 @@ the head of Tenchu 1's 15-part humans (part02, 48 of 55 characters) as the game 
 `local/reports/r6e/echi_scene/hanbe_keephead_cmp.png` (original / before / now).
 Tenchu 2's Enhanced models are unchanged by this (no report there).
 
+## Smooth motion: replacement characters tore apart (2026-12-03)
+User report: "a lot of flicker on all the characters, certain parts popping in and out" (Smooth
+motion on, Character lighting off). Bursts of consecutive composed frames (`present_shot` with
+`PSX_PRESENT_SHOT_BURST`) in the `echi` scene, the user's settings: in Smooth motion's in-between
+frames, Hanbe's hand and face broke into shards and his sword arm jumped, then snapped back on
+every real frame.
+Cause: Smooth motion moves a vertex between two real frames by its projection identity and
+camera-space position, which the emulator reports for the game's own triangles. The replacement's
+triangles had none, so the in-between frames could not move them with the character.
+Fix, two parts:
+- `model_replace.c` reports an identity (character, part, triangle; top byte 0xA5) and the
+  camera-space position for one corner of each replacement triangle (the frame generator moves
+  the other corners with it, its "neighbour" rule). One corner instead of three keeps the pairing
+  cost down: with all corners the pairing took 4.4 ms per real frame instead of 0.6 ms
+  (`SHADOW_MODEL_FG_IDS`: 0 off, 3 every corner, 2 test records without identities).
+- `patches/common/fg_objects_patch.cmake` (new; patched copy of the framework's `frame_gen.c`,
+  anchor-checked like `fg_buffer_patch.cmake`): marked vertices are left out of the camera fit
+  (sampling, inlier counts, minimums), so thousands of moving character vertices cannot outvote
+  the world (with them counted, every in-between frame of the fight was rejected), and are placed
+  as moving objects, as the game's own characters are.
+Results (A, Hanbe fight from the `echi` point): body, hands and face whole in every frame, the arm
+moving through the in-between frames. Cost (mission 2 quick start, the user's settings, walking, 3
+alternating runs): about 57 vs 64 presented frames per second; with Character lighting the host
+layer interpolates characters itself and is unaffected. Shots: `local/reports/r6e/zoom_f_off.png`
+(torn), `zoom_f3_one.png` (now).
+
